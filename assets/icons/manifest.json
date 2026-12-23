@@ -145,6 +145,20 @@
       "darkAssetPath": "assets/icons/dark/usage.svg"
     },
     {
+      "slug": "allowances",
+      "title": "Allowances",
+      "pluginName": "rcarmo.allowances",
+      "issueNumber": 30,
+      "tier": "tier2",
+      "tierLabel": "OBS",
+      "roamManifestIcon": "dock_to_right",
+      "subtitle": "Subscription & Credit Meters",
+      "summary": "Kintsugi and PiClaw subscription windows, pace markers, reset forecasts, and multi-account credit balances.",
+      "assetPath": "assets/icons/allowances.svg",
+      "lightAssetPath": "assets/icons/light/allowances.svg",
+      "darkAssetPath": "assets/icons/dark/allowances.svg"
+    },
+    {
       "slug": "telemetry",
       "title": "Telemetry",
       "pluginName": "rcarmo.telemetry",
@@ -215,6 +229,20 @@
       "darkAssetPath": "assets/icons/dark/images.svg"
     },
     {
+      "slug": "themes",
+      "title": "Themes",
+      "pluginName": "rcarmo.themes",
+      "issueNumber": null,
+      "tier": "tier3",
+      "tierLabel": "STUDIO",
+      "roamManifestIcon": "visibility",
+      "subtitle": "56 Palettes & Accent Tint",
+      "summary": "Fifty-six UI, syntax, and terminal colour palettes adapted from PiClaw with custom Default accent tinting.",
+      "assetPath": "assets/icons/themes.svg",
+      "lightAssetPath": "assets/icons/light/themes.svg",
+      "darkAssetPath": "assets/icons/dark/themes.svg"
+    },
+    {
       "slug": "powertoys",
       "title": "PowerToys",
       "pluginName": "rcarmo.powertoys",
@@ -222,8 +250,8 @@
       "tier": "tier3",
       "tierLabel": "STUDIO",
       "roamManifestIcon": "build",
-      "subtitle": "UX Tweaks & Shell Polish",
-      "summary": "Modular opt-in client UX tweaks, dynamic tab title/favicon status updates, HTML/shell refinements, and shortcuts.",
+      "subtitle": "Composer Resize & UX Tweaks",
+      "summary": "Opt-in Pi Roam UX enhancements gated by personal preferences, starting with a vertically resizable compose box.",
       "assetPath": "assets/icons/powertoys.svg",
       "lightAssetPath": "assets/icons/light/powertoys.svg",
       "darkAssetPath": "assets/icons/dark/powertoys.svg"

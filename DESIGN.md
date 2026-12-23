@@ -116,7 +116,7 @@ When implementing `plugins/<slug>/`:
    - Embedded directly as inline `<svg>` across the web catalog (`build.ts`) and OpenGraph cards.
    - *(Note on Pi Roam’s **Settings → Plugins** Markdown viewer: `plugins/chrome/plugin-view.tsx` renders `README.md` via `@earendil-works/elanor-markdown` with raw HTML disabled—`'svg'` is in `undrawnElements` and prints as `&lt;svg&gt;` text, `safeSrc()` strips `data:` URLs to plain alt text, and Pi Roam’s baseline `img-src 'self' data: blob:` CSP blocks external `https://` URLs. Keep `plugins/<slug>/README.md` pure text CommonMark without CSP workarounds.)*
 2. **Theme-Adaptive React Component (`plugins/<slug>/icon.tsx`):**
-   - Generated via `renderPluginIconTsx(slug, "<Pascal>Icon")` with `size = 20` default (matching `@earendil-works/elanor-icons-react`). Uses `var(--pmw-bg, var(--semantic-color-background-surface, #F7F7F5))` and `var(--pmw-wire, var(--semantic-color-text-primary, #1D2330))` so our custom **Pi Mosaic & Wire** icon renders natively inside `thingPage`, `appView`, `+ New` dialogs, and workspace sidebars once the plugin is switched **On**.
+   - Generated via `renderPluginIconTsx(slug, "<Pascal>Icon")` with `size = 20` default (matching `@earendil-works/elanor-icons-react`). At small UI sizes (`<= 24px`, such as `20px` sidebar navigation and command menu rows), it omits the outer squircle pill outline and corner registration ticks (`viewBox="8 8 48 48"`, `stroke="var(--pmw-wire, currentColor)"`) to sit natively beside Elanor icons; at larger sizes (`> 24px`), it renders the full 4-layer `64×64` tile.
 3. **Host Manifest Token (`plugins/<slug>/plugin.json`):** Because Pi Roam’s **Settings → This Pi → Plugins** list inspects `plugin.json` *without executing plugin code*, it exclusively maps `"icon"` against Pi Roam’s built-in 87-icon Material `PLUGIN_ICONS` table (`shown-plugins.ts`) and falls back to `ShapesIcon` (`"shapes"`) when unset. Always choose a distinct semantic token from the roster below rather than `"shapes"`.
 4. **Maintainer Metadata (`plugins/<slug>/package.json`):** Declare `"roam": { "owner": "<github-login>", "contributors": [...], "tags": [...] }`. `sync-catalog.ts` publishes `owner` and `contributors` into `catalog.json`, `build.ts` displays `@login` attribution chips, and `.github/workflows/triage-issues.yml` automatically applies `plugin:<slug>` and notifies `@owner` on matching new issues.
 
@@ -132,12 +132,14 @@ When implementing `plugins/<slug>/`:
 | #24 | `plan` | `rcarmo.plan` | `CORE` | `assets/icons/{light,dark}/plan.svg` | `"view_agenda"` |
 | #4 | `notify` | `rcarmo.notify` | `CORE` | `assets/icons/{light,dark}/notify.svg` | `"bolt"` |
 | #5 | `usage` | `rcarmo.usage` | `OBS` | `assets/icons/{light,dark}/usage.svg` | `"monitoring"` |
+| #30 | `allowances` | `rcarmo.allowances` | `OBS` | `assets/icons/{light,dark}/allowances.svg` | `"dock_to_right"` |
 | #6 | `telemetry` | `rcarmo.telemetry` | `OBS` | `assets/icons/{light,dark}/telemetry.svg` | `"steps"` |
 | #7 | `editor` | `rcarmo.editor` | `STUDIO` | `assets/icons/{light,dark}/editor.svg` | `"code"` |
 | #8 | `office` | `rcarmo.office` | `STUDIO` | `assets/icons/{light,dark}/office.svg` | `"description"` |
 | #9 | `drawio` | `rcarmo.drawio` | `STUDIO` | `assets/icons/{light,dark}/drawio.svg` | `"draw"` |
 | #10 | `images` | `rcarmo.images` | `STUDIO` | `assets/icons/{light,dark}/images.svg` | `"image"` |
-| #27 | `powertoys` | `rcarmo.powertoys` | `STUDIO` | `assets/icons/{light,dark}/powertoys.svg` | `"build"` |
+| Shipped | `themes` | `rcarmo.themes` | `STUDIO` | `assets/icons/{light,dark}/themes.svg` | `"visibility"` |
+| Shipped | `powertoys` | `rcarmo.powertoys` | `STUDIO` | `assets/icons/{light,dark}/powertoys.svg` | `"build"` |
 | #11 | `proxmox` | `rcarmo.proxmox` | `INFRA` | `assets/icons/{light,dark}/proxmox.svg` | `"computer"` |
 | #12 | `portainer` | `rcarmo.portainer` | `INFRA` | `assets/icons/{light,dark}/portainer.svg` | `"layers"` |
 | #13 | `restic` | `rcarmo.restic` | `INFRA` | `assets/icons/{light,dark}/restic.svg` | `"archive"` |

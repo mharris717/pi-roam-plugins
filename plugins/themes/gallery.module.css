@@ -1,0 +1,175 @@
+.section {
+	display: flex;
+	flex-direction: column;
+	gap: var(--semantic-dimension-space-gap-medium);
+}
+
+.lead {
+	margin: 0;
+	color: var(--semantic-color-text-secondary);
+	font: var(--semantic-typography-ui-secondary);
+}
+
+.toolbar {
+	display: flex;
+	flex-wrap: wrap;
+	align-items: center;
+	gap: var(--semantic-dimension-space-gap-small);
+}
+
+.searchInput {
+	flex: 1 1 12rem;
+	min-inline-size: 0;
+	padding: var(--semantic-dimension-space-control-padding-block-small)
+		var(--semantic-dimension-space-control-padding-inline-medium);
+	border: var(--semantic-dimension-border-width-default) solid var(--semantic-color-border-primary);
+	border-radius: var(--semantic-dimension-radius-small);
+	background: var(--semantic-color-background-surface);
+	color: var(--semantic-color-text-primary);
+	font: var(--semantic-typography-ui-primary);
+}
+
+.searchInput:focus-visible {
+	outline: var(--semantic-dimension-border-width-focus-ring) solid var(--semantic-color-focus-ring);
+	outline-offset: 0;
+}
+
+.filterGroup {
+	display: inline-flex;
+	gap: var(--semantic-dimension-space-gap-xx-small);
+}
+
+.filterChip {
+	padding: var(--semantic-dimension-space-control-padding-block-small)
+		var(--semantic-dimension-space-control-padding-inline-small);
+	border: var(--semantic-dimension-border-width-default) solid var(--semantic-color-border-secondary);
+	border-radius: var(--semantic-dimension-radius-small);
+	background: var(--semantic-color-background-surface);
+	color: var(--semantic-color-text-secondary);
+	font: var(--semantic-typography-ui-secondary);
+	cursor: pointer;
+}
+
+.filterChip[aria-pressed="true"] {
+	border-color: var(--semantic-color-background-fill-selected);
+	background: var(--semantic-color-background-fill-secondary-information);
+	color: var(--semantic-color-text-on-secondary-fill-information);
+}
+
+.grid {
+	display: grid;
+	grid-template-columns: repeat(auto-fill, minmax(13.5rem, 1fr));
+	gap: var(--semantic-dimension-space-gap-small);
+}
+
+.card {
+	display: flex;
+	flex-direction: column;
+	gap: var(--semantic-dimension-space-gap-x-small);
+	padding: var(--semantic-dimension-space-padding-small);
+	border: var(--semantic-dimension-border-width-default) solid var(--semantic-color-border-secondary);
+	border-radius: var(--semantic-dimension-radius-medium);
+	background: var(--semantic-color-background-surface);
+	color: var(--semantic-color-text-primary);
+	text-align: start;
+	cursor: pointer;
+	transition:
+		border-color var(--semantic-transition-feedback),
+		background-color var(--semantic-transition-feedback);
+}
+
+.card:hover {
+	background: var(--semantic-color-background-fill-secondary-hover);
+}
+
+.card[data-active="true"] {
+	border-color: var(--semantic-color-background-fill-selected);
+	box-shadow: inset 0 0 0 1px var(--semantic-color-background-fill-selected);
+}
+
+.card:focus-visible {
+	outline: var(--semantic-dimension-border-width-focus-ring) solid var(--semantic-color-focus-ring);
+	outline-offset: 1px;
+}
+
+.cardHead {
+	display: flex;
+	align-items: center;
+	justify-content: space-between;
+	gap: var(--semantic-dimension-space-gap-x-small);
+	min-inline-size: 0;
+}
+
+.cardTitle {
+	overflow: hidden;
+	text-overflow: ellipsis;
+	white-space: nowrap;
+	font: var(--semantic-typography-ui-primary);
+	font-weight: var(--semantic-font-weight-ui-emphasis);
+}
+
+.badgeRow {
+	display: inline-flex;
+	align-items: center;
+	gap: 4px;
+	flex: none;
+}
+
+.badge {
+	padding: 1px 6px;
+	border-radius: var(--semantic-dimension-radius-small);
+	background: var(--semantic-color-background-fill-secondary);
+	color: var(--semantic-color-text-secondary);
+	font: var(--semantic-typography-code-secondary);
+}
+
+.swatches {
+	display: flex;
+	align-items: center;
+	gap: 5px;
+}
+
+.swatch {
+	inline-size: 16px;
+	block-size: 16px;
+	border-radius: 999px;
+	border: 1px solid rgba(128, 128, 128, 0.35);
+	flex: none;
+}
+
+.tintBox {
+	display: flex;
+	flex-direction: column;
+	gap: var(--semantic-dimension-space-gap-x-small);
+	padding: var(--semantic-dimension-space-padding-small);
+	border: var(--semantic-dimension-border-width-default) solid var(--semantic-color-border-secondary);
+	border-radius: var(--semantic-dimension-radius-medium);
+	background: var(--semantic-color-background-surface);
+}
+
+.tintRow {
+	display: flex;
+	flex-wrap: wrap;
+	align-items: center;
+	gap: var(--semantic-dimension-space-gap-small);
+}
+
+.tintSwatches {
+	display: inline-flex;
+	flex-wrap: wrap;
+	gap: 6px;
+}
+
+.tintDot {
+	inline-size: 24px;
+	block-size: 24px;
+	padding: 0;
+	border-radius: 999px;
+	border: 2px solid var(--semantic-color-border-primary);
+	cursor: pointer;
+}
+
+.tintDot[aria-pressed="true"] {
+	outline: 2px solid var(--semantic-color-focus-ring);
+	outline-offset: 2px;
+}

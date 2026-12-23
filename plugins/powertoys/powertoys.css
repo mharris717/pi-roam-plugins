@@ -1,0 +1,93 @@
+/* Unlayered PowerToys compose-box thumb dragger, height override, and solo Invite chip suppression. */
+
+[data-powertoys-composer-handle] {
+	position: absolute;
+	inset-block-start: -7px;
+	inset-inline: 0;
+	block-size: 14px;
+	display: flex;
+	align-items: center;
+	justify-content: center;
+	cursor: row-resize;
+	touch-action: none;
+	-webkit-user-select: none;
+	user-select: none;
+	z-index: 2;
+}
+
+[data-powertoys-composer-handle]::before {
+	content: "";
+	inline-size: 36px;
+	block-size: 4px;
+	border-radius: 999px;
+	background: color-mix(in srgb, var(--semantic-color-border-primary) 72%, var(--semantic-color-text-secondary) 28%);
+	transition:
+		background-color var(--semantic-transition-feedback),
+		transform var(--semantic-transition-feedback);
+}
+
+[data-powertoys-composer-handle]:hover::before,
+[data-powertoys-composer-handle][data-dragging]::before,
+[data-powertoys-composer-handle]:focus-visible::before,
+[data-composer-field]:focus-within > [data-powertoys-composer-handle]::before {
+	background: var(--semantic-color-background-fill-selected);
+}
+
+[data-powertoys-composer-handle][data-dragging]::before {
+	transform: scaleX(1.08);
+}
+
+[data-powertoys-composer-handle]:focus-visible {
+	outline: none;
+}
+
+[data-powertoys-composer-handle]:focus-visible::before {
+	box-shadow: 0 0 0 var(--semantic-dimension-border-width-focus-halo) var(--semantic-color-focus-halo);
+}
+
+[data-composer-field][data-powertoys-resized] > :has([data-message]) {
+	block-size: var(--powertoys-composer-height);
+	max-block-size: min(50dvh, 520px);
+}
+
+[data-composer-field][data-powertoys-resized] [data-message] {
+	min-block-size: var(--powertoys-composer-height);
+}
+
+@media (pointer: coarse) {
+	[data-composer-field][data-powertoys-resized] > :has([data-message]) {
+		max-block-size: min(45dvh, 520px);
+	}
+}
+
+/* Hide the solo "Invite people to this session" chip (`[data-coding-here-share]`) above the compose box,
+ * collapsing `.dockLine` and `--transcript-dock-overlap` when no subagent bar or collaborator chip is present. */
+:root[data-powertoys-hide-invite] [data-coding-here-share] {
+	display: none;
+}
+
+:root[data-powertoys-hide-invite]
+	[data-main-foot]
+	> :has(> [data-coding-here-share]):not(:has(> :not(:empty, [data-coding-here-share]))) {
+	display: none;
+}
+
+:root[data-powertoys-hide-invite]
+	:has(> * [data-main-foot] > [data-coding-here-share]):not(
+		:has([data-subagents-bar], [data-coding-here]:not([data-coding-here-share]))
+	) {
+	--transcript-dock-overlap: 0px;
+}
+
+@media (forced-colors: active) {
+	[data-powertoys-composer-handle]::before {
+		background: ButtonText;
+		forced-color-adjust: none;
+	}
+
+	[data-powertoys-composer-handle]:hover::before,
+	[data-powertoys-composer-handle][data-dragging]::before,
+	[data-powertoys-composer-handle]:focus-visible::before {
+		background: Highlight;
+	}
+}

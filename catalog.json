@@ -3,6 +3,47 @@
   "source": "git:github.com/rcarmo/pi-roam-plugins",
   "plugins": [
     {
+      "slug": "powertoys",
+      "pluginName": "rcarmo.powertoys",
+      "packageName": "@rcarmo/pi-roam-plugin-powertoys",
+      "title": "PowerToys",
+      "version": "0.2.0",
+      "description": "Opt-in Pi Roam UX enhancements: resizable compose box, hiding the solo Invite chip, and live contextual browser titles.",
+      "icon": "build",
+      "iconSvg": "plugins/powertoys/icon.svg",
+      "default": "off",
+      "path": "plugins/powertoys",
+      "facets": [
+        "server",
+        "web"
+      ],
+      "requires": [
+        "pi.chrome",
+        "pi.commands",
+        "pi.preferences",
+        "pi.sessions",
+        "pi.transcript"
+      ],
+      "tags": [
+        "composer",
+        "powertoys",
+        "title",
+        "ux"
+      ],
+      "compatibleVersions": "^1.10.0",
+      "homepage": "https://rcarmo.github.io/pi-roam-plugins/plugins/powertoys/",
+      "install": {
+        "source": "git:github.com/rcarmo/pi-roam-plugins",
+        "enable": "pi-roam plugin on rcarmo.powertoys"
+      },
+      "updatedAt": "2026-12-23",
+      "owner": {
+        "login": "rcarmo",
+        "url": "https://github.com/rcarmo"
+      },
+      "contributors": []
+    },
+    {
       "slug": "sample",
       "pluginName": "rcarmo.sample",
       "packageName": "@rcarmo/pi-roam-plugin-sample",
@@ -28,6 +69,45 @@
       "install": {
         "source": "git:github.com/rcarmo/pi-roam-plugins",
         "enable": "pi-roam plugin on rcarmo.sample"
+      },
+      "updatedAt": "2026-12-23",
+      "owner": {
+        "login": "rcarmo",
+        "url": "https://github.com/rcarmo"
+      },
+      "contributors": []
+    },
+    {
+      "slug": "themes",
+      "pluginName": "rcarmo.themes",
+      "packageName": "@rcarmo/pi-roam-plugin-themes",
+      "title": "Themes",
+      "version": "0.1.1",
+      "description": "Fifty-six UI, syntax, and terminal colour palettes adapted from PiClaw with custom Default accent tinting.",
+      "icon": "visibility",
+      "iconSvg": "plugins/themes/icon.svg",
+      "default": "off",
+      "path": "plugins/themes",
+      "facets": [
+        "server",
+        "web"
+      ],
+      "requires": [
+        "pi.chrome",
+        "pi.commands",
+        "pi.preferences"
+      ],
+      "tags": [
+        "appearance",
+        "palettes",
+        "syntax",
+        "themes"
+      ],
+      "compatibleVersions": "^1.10.0",
+      "homepage": "https://rcarmo.github.io/pi-roam-plugins/plugins/themes/",
+      "install": {
+        "source": "git:github.com/rcarmo/pi-roam-plugins",
+        "enable": "pi-roam plugin on rcarmo.themes"
       },
       "updatedAt": "2026-12-23",
       "owner": {

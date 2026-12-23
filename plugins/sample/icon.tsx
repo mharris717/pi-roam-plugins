@@ -7,12 +7,15 @@ export interface SampleIconProps extends SVGProps<SVGSVGElement> {
 
 export function SampleIcon({ size = 20, ...props }: SampleIconProps) {
 	const named = props["aria-label"] != null || props["aria-labelledby"] != null;
+	const rawSize = props.width ?? size;
+	const numericSize = typeof rawSize === "number" ? rawSize : Number.parseFloat(String(rawSize));
+	const compact = Number.isFinite(numericSize) && numericSize <= 24;
 	return (
 		<svg
 			{...props}
 			xmlns="http://www.w3.org/2000/svg"
-			viewBox="0 0 64 64"
-			width={props.width ?? size}
+			viewBox={compact ? "8 8 48 48" : "0 0 64 64"}
+			width={rawSize}
 			height={props.height ?? size}
 			fill="none"
 			role={props.role ?? (named ? "img" : undefined)}
@@ -20,25 +23,33 @@ export function SampleIcon({ size = 20, ...props }: SampleIconProps) {
 			focusable={props.focusable ?? "false"}
 			data-sample-icon=""
 		>
-			<rect
-				x="2"
-				y="2"
-				width="60"
-				height="60"
-				rx="14"
-				fill="var(--pmw-bg, var(--semantic-color-background-surface, #F7F7F5))"
-				stroke="var(--pmw-frame, var(--semantic-color-border-secondary, #D4D7DF))"
-				strokeWidth="1.5"
-			/>
-			<path
-				d="M10 13V10H13M54 13V10H51M10 51V54H13M54 51V54H51"
-				stroke="var(--pmw-frame, var(--semantic-color-border-secondary, #D4D7DF))"
-				strokeWidth="1.2"
-				strokeLinecap="round"
-			/>
+			{compact ? null : (
+				<>
+					<rect
+						x="2"
+						y="2"
+						width="60"
+						height="60"
+						rx="14"
+						fill="var(--pmw-bg, var(--semantic-color-background-surface, #F7F7F5))"
+						stroke="var(--pmw-frame, var(--semantic-color-border-secondary, #D4D7DF))"
+						strokeWidth="1.5"
+					/>
+					<path
+						d="M10 13V10H13M54 13V10H51M10 51V54H13M54 51V54H51"
+						stroke="var(--pmw-frame, var(--semantic-color-border-secondary, #D4D7DF))"
+						strokeWidth="1.2"
+						strokeLinecap="round"
+					/>
+				</>
+			)}
 			<g
-				stroke="var(--pmw-wire, var(--semantic-color-text-primary, #1D2330))"
-				strokeWidth="1.8"
+				stroke={
+					compact
+						? "var(--pmw-wire, currentColor)"
+						: "var(--pmw-wire, var(--semantic-color-text-primary, #1D2330))"
+				}
+				strokeWidth={compact ? "2.2" : "1.8"}
 				strokeLinecap="round"
 				strokeLinejoin="round"
 				fill="none"

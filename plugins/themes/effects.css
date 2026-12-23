@@ -1,0 +1,145 @@
+/* Selection tint and SynthWave '84 / SynthWave '84 Full visual effects for `rcarmo.themes`. */
+
+:root[data-pi-theme] ::selection,
+:root[data-pi-tint] ::selection {
+	background: var(--rcarmo-themes-selection, rgba(29, 155, 240, 0.24));
+}
+
+/* SynthWave '84 steady syntax & primary-action glow */
+:root[data-pi-theme="synthwave-84"] span[style*="--semantic-color-text-code-keyword"] {
+	text-shadow:
+		0 0 2px rgba(254, 222, 93, 0.55),
+		0 0 8px rgba(254, 222, 93, 0.35);
+}
+
+:root[data-pi-theme="synthwave-84"] span[style*="--semantic-color-text-code-string"] {
+	text-shadow:
+		0 0 2px rgba(255, 139, 57, 0.55),
+		0 0 8px rgba(255, 139, 57, 0.35);
+}
+
+:root[data-pi-theme="synthwave-84"] span[style*="--semantic-color-text-code-function"] {
+	text-shadow:
+		0 0 2px rgba(54, 249, 246, 0.55),
+		0 0 8px rgba(54, 249, 246, 0.35);
+}
+
+:root[data-pi-theme="synthwave-84"] [data-hierarchy="primary"] {
+	box-shadow:
+		0 0 6px rgba(254, 68, 80, 0.45),
+		0 0 14px rgba(255, 126, 219, 0.25);
+}
+
+/* SynthWave '84 Full neon cores, composer scanlines & event-paused motion */
+:root[data-pi-theme="synthwave-84-full"] body {
+	text-shadow:
+		0 0 2px rgba(255, 245, 251, 0.38),
+		0 0 8px rgba(255, 43, 173, 0.55),
+		0 0 18px rgba(54, 249, 246, 0.38);
+	animation: rcarmo-synthwave-ui 6s ease-in-out infinite;
+}
+
+:root[data-pi-theme="synthwave-84-full"] [data-composer-field] {
+	border-color: #ff7edb;
+	background-image:
+		repeating-linear-gradient(0deg, transparent 0 3px, rgba(54, 249, 246, 0.035) 3px 4px),
+		linear-gradient(110deg, rgba(255, 43, 173, 0.09), transparent 45%, rgba(54, 249, 246, 0.07));
+	box-shadow:
+		0 0 4px #ff7edb,
+		0 0 14px rgba(255, 43, 173, 0.55),
+		0 0 28px rgba(54, 249, 246, 0.35);
+	animation: rcarmo-synthwave-compose 4.8s ease-in-out infinite;
+}
+
+:root[data-pi-theme="synthwave-84-full"] [data-composer-field]:focus-within {
+	border-color: #36f9f6;
+}
+
+:root[data-pi-theme="synthwave-84-full"] span[style*="--semantic-color-text-code-keyword"] {
+	--semantic-color-text-code-keyword: #f4eee4;
+	text-shadow:
+		0 0 2px #393a33,
+		0 0 6px #f39f05,
+		0 0 14px rgba(243, 159, 5, 0.65);
+}
+
+:root[data-pi-theme="synthwave-84-full"] span[style*="--semantic-color-text-code-string"] {
+	--semantic-color-text-code-string: #ffe8cf;
+	text-shadow:
+		0 0 2px #301809,
+		0 0 6px #ff8b39,
+		0 0 14px rgba(255, 139, 57, 0.65);
+}
+
+:root[data-pi-theme="synthwave-84-full"] span[style*="--semantic-color-text-code-function"] {
+	--semantic-color-text-code-function: #fff5fb;
+	text-shadow:
+		0 0 2px #100c0f,
+		0 0 6px #ff2bad,
+		0 0 14px rgba(255, 43, 173, 0.65);
+}
+
+:root[data-pi-theme="synthwave-84-full"] span[style*="--semantic-color-text-code-number"],
+:root[data-pi-theme="synthwave-84-full"] span[style*="--semantic-color-text-code-type"] {
+	--semantic-color-text-code-number: #fdfdfd;
+	--semantic-color-text-code-type: #fdfdfd;
+	text-shadow:
+		0 0 2px #001716,
+		0 0 6px #03edf9,
+		0 0 14px rgba(3, 237, 249, 0.65);
+}
+
+@keyframes rcarmo-synthwave-ui {
+	0%,
+	100% {
+		text-shadow:
+			0 0 2px rgba(255, 245, 251, 0.35),
+			0 0 8px rgba(255, 43, 173, 0.5),
+			0 0 18px rgba(54, 249, 246, 0.35);
+	}
+	50% {
+		text-shadow:
+			0 0 3px rgba(255, 245, 251, 0.55),
+			0 0 12px rgba(255, 43, 173, 0.78),
+			0 0 24px rgba(54, 249, 246, 0.58);
+	}
+}
+
+@keyframes rcarmo-synthwave-compose {
+	0%,
+	100% {
+		box-shadow:
+			0 0 4px #ff7edb,
+			0 0 14px rgba(255, 43, 173, 0.55),
+			0 0 28px rgba(54, 249, 246, 0.35);
+	}
+	50% {
+		box-shadow:
+			0 0 4px #36f9f6,
+			0 0 20px rgba(255, 43, 173, 0.8),
+			0 0 40px rgba(54, 249, 246, 0.55);
+	}
+}
+
+:root[data-theme-motion="paused"][data-pi-theme="synthwave-84-full"] body,
+:root[data-theme-motion="paused"][data-pi-theme="synthwave-84-full"] [data-composer-field] {
+	animation-play-state: paused;
+}
+
+@media (prefers-reduced-motion: reduce) {
+	:root[data-pi-theme="synthwave-84-full"][data-pi-theme="synthwave-84-full"] body,
+	:root[data-pi-theme="synthwave-84-full"][data-pi-theme="synthwave-84-full"] [data-composer-field] {
+		animation: none;
+	}
+}
+
+@media (forced-colors: active) {
+	:root[data-pi-theme="synthwave-84"][data-pi-theme="synthwave-84"] *,
+	:root[data-pi-theme="synthwave-84-full"][data-pi-theme="synthwave-84-full"] body,
+	:root[data-pi-theme="synthwave-84-full"][data-pi-theme="synthwave-84-full"] * {
+		background-image: none;
+		text-shadow: none;
+		box-shadow: none;
+		animation: none;
+	}
+}

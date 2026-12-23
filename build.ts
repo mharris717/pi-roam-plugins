@@ -16,6 +16,7 @@ import {
 	DARK_ICON_THEME,
 	ICON_ITEMS,
 	LIGHT_ICON_THEME,
+	renderMosaicGlyphInner,
 	renderMosaicIconInner,
 	TIER_COLOR_TOKEN,
 } from "./scripts/generate-icons.ts";
@@ -37,8 +38,11 @@ mkdirSync(join(OUT, "assets", "og"), { recursive: true });
 writeFileSync(join(OUT, ".nojekyll"), "");
 writeFileSync(join(OUT, "catalog.json"), `${JSON.stringify(catalog, null, 2)}\n`);
 
-// Copy adaptive, light/, dark/, manifest.json, and contact-sheet.svg recursively
+// Copy adaptive, light/, dark/, manifest.json, contact-sheet.svg, and screenshots/ recursively
 cpSync(join(ROOT, "assets", "icons"), join(OUT, "assets", "icons"), { recursive: true });
+if (existsSync(join(ROOT, "assets", "screenshots"))) {
+	cpSync(join(ROOT, "assets", "screenshots"), join(OUT, "assets", "screenshots"), { recursive: true });
+}
 
 function esc(text: string): string {
 	return String(text ?? "")
@@ -48,10 +52,13 @@ function esc(text: string): string {
 		.replaceAll('"', "&quot;");
 }
 
-/** Inlines an adaptive SVG using `--pmw-*` CSS variables set on `:root`. */
+/** Inlines an adaptive SVG using `--pmw-*` CSS variables set on `:root` (frameless at `<= 24px`). */
 function inlineIcon(slug: string, size: number, cls = "icon-svg"): string {
 	const targetSlug = ICON_ITEMS.some((i) => i.slug === slug) ? slug : "sample";
-	return `<svg class="${cls}" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" width="${size}" height="${size}" fill="none" aria-hidden="true">\n${renderMosaicIconInner(targetSlug, "adaptive")}\n</svg>`;
+	const compact = size <= 24;
+	const vb = compact ? "8 8 48 48" : "0 0 64 64";
+	const inner = compact ? renderMosaicGlyphInner(targetSlug, "adaptive") : renderMosaicIconInner(targetSlug, "adaptive");
+	return `<svg class="${cls}" xmlns="http://www.w3.org/2000/svg" viewBox="${vb}" width="${size}" height="${size}" fill="none" aria-hidden="true">\n${inner}\n</svg>`;
 }
 
 const OCTOCAT_SVG = `<svg width="11" height="11" viewBox="0 0 16 16" fill="currentColor" aria-hidden="true"><path d="M8 0C3.58 0 0 3.58 0 8c0 3.54 2.29 6.53 5.47 7.59.4.07.55-.17.55-.38 0-.19-.01-.82-.01-1.49-2.01.37-2.53-.49-2.69-.94-.09-.23-.48-.94-.82-1.13-.28-.15-.68-.52-.01-.53.63-.01 1.08.58 1.23.82.72 1.21 1.87.87 2.33.66.07-.52.28-.87.51-1.07-1.78-.2-3.64-.89-3.64-3.95 0-.87.31-1.59.82-2.15-.08-.2-.36-1.02.08-2.12 0 0 .67-.21 2.2.82.64-.18 1.32-.27 2-.27.68 0 1.36.09 2 .27 1.53-1.04 2.2-.82 2.2-.82.44 1.1.16 1.92.08 2.12.51.56.82 1.27.82 2.15 0 3.07-1.87 3.75-3.65 3.95.29.25.54.73.54 1.48 0 1.07-.01 1.93-.01 2.2 0 .21.15.46.55.38A8.013 8.013 0 0016 8c0-4.42-3.58-8-8-8z"/></svg>`;

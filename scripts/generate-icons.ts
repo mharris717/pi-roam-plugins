@@ -179,6 +179,18 @@ export const ICON_ITEMS: readonly IconManifestItem[] = [
 		...itemPaths("usage"),
 	},
 	{
+		slug: "allowances",
+		title: "Allowances",
+		pluginName: "rcarmo.allowances",
+		issueNumber: 30,
+		tier: "tier2",
+		tierLabel: "OBS",
+		roamManifestIcon: "dock_to_right",
+		subtitle: "Subscription & Credit Meters",
+		summary: "Kintsugi and PiClaw subscription windows, pace markers, reset forecasts, and multi-account credit balances.",
+		...itemPaths("allowances"),
+	},
+	{
 		slug: "telemetry",
 		title: "Telemetry",
 		pluginName: "rcarmo.telemetry",
@@ -239,6 +251,18 @@ export const ICON_ITEMS: readonly IconManifestItem[] = [
 		...itemPaths("images"),
 	},
 	{
+		slug: "themes",
+		title: "Themes",
+		pluginName: "rcarmo.themes",
+		issueNumber: null,
+		tier: "tier3",
+		tierLabel: "STUDIO",
+		roamManifestIcon: "visibility",
+		subtitle: "56 Palettes & Accent Tint",
+		summary: "Fifty-six UI, syntax, and terminal colour palettes adapted from PiClaw with custom Default accent tinting.",
+		...itemPaths("themes"),
+	},
+	{
 		slug: "powertoys",
 		title: "PowerToys",
 		pluginName: "rcarmo.powertoys",
@@ -246,8 +270,8 @@ export const ICON_ITEMS: readonly IconManifestItem[] = [
 		tier: "tier3",
 		tierLabel: "STUDIO",
 		roamManifestIcon: "build",
-		subtitle: "UX Tweaks & Shell Polish",
-		summary: "Modular opt-in client UX tweaks, dynamic tab title/favicon status updates, HTML/shell refinements, and shortcuts.",
+		subtitle: "Composer Resize & UX Tweaks",
+		summary: "Opt-in Pi Roam UX enhancements gated by personal preferences, starting with a vertically resizable compose box.",
 		...itemPaths("powertoys"),
 	},
 	{
@@ -581,6 +605,52 @@ export const ICON_SPECS: Record<string, IconGeometrySpec> = {
 			},
 		],
 	},
+	allowances: {
+		wire: [
+			`<rect x="14" y="15" width="36" height="34" rx="4"/>`,
+			`<path d="M25 15V49M29 25H46M29 35H46M29 45H46"/>`,
+		],
+		groups: [
+			{
+				originX: 17.5,
+				originY: 20,
+				cellSize: 4.5,
+				cells: [
+					[0, 0, "blue"],
+					[1, 0, "cyan"],
+				],
+			},
+			{
+				originX: 29,
+				originY: 18.5,
+				cellSize: 4.4,
+				cells: [
+					[0, 0, "green"],
+					[0, 1, "green"],
+					[0, 2, "cyan"],
+				],
+			},
+			{
+				originX: 29,
+				originY: 28.5,
+				cellSize: 4.4,
+				cells: [
+					[0, 0, "blue"],
+					[0, 1, "yellow"],
+					[0, 2, "coral"],
+				],
+			},
+			{
+				originX: 29,
+				originY: 38.5,
+				cellSize: 4.4,
+				cells: [
+					[0, 0, "green"],
+					[0, 1, "cyan"],
+				],
+			},
+		],
+	},
 	telemetry: {
 		wire: [`<rect x="14" y="15" width="36" height="34" rx="4"/>`, `<line x1="20" y1="15" x2="20" y2="49"/>`],
 		groups: [
@@ -677,6 +747,31 @@ export const ICON_SPECS: Record<string, IconGeometrySpec> = {
 					[1, 4, "yellow"],
 					[2, 3, "coral"],
 					[2, 4, "yellow"],
+				],
+			},
+		],
+	},
+	themes: {
+		wire: [
+			`<rect x="14" y="15" width="36" height="34" rx="5"/>`,
+			`<path d="M14 23H50"/>`,
+			`<circle cx="19" cy="19" r="1.2"/>`,
+		],
+		groups: [
+			{
+				originX: 20,
+				originY: 26.5,
+				cellSize: 6.2,
+				cells: [
+					[0, 0, "coral"],
+					[0, 1, "yellow"],
+					[0, 2, "green"],
+					[1, 0, "blue"],
+					[1, 1, "cyan"],
+					[1, 2, "violet"],
+					[2, 0, "claw"],
+					[2, 1, "yellow"],
+					[2, 2, "blue"],
 				],
 			},
 		],
@@ -950,6 +1045,22 @@ export function renderMosaicIconInner(slug: string, scheme: IconColorScheme = "a
 }
 
 /**
+ * Renders only the inner wireframe + mosaic cells (no outer squircle pill outline or corner ticks),
+ * used at small icon sizes (`<= 24px`) with `viewBox="8 8 48 48"` so small icons match native UI icons.
+ */
+export function renderMosaicGlyphInner(slug: string, scheme: IconColorScheme = "adaptive"): string {
+	const spec = ICON_SPECS[slug];
+	if (!spec) throw new Error(`Unknown icon slug: ${slug}`);
+	const colors = resolveColorMap(scheme);
+	return [
+		`  <g stroke="${colors.wireStroke}" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" fill="none">`,
+		...spec.wire.map((w) => `    ${w}`),
+		`  </g>`,
+		renderCellsXml(spec, colors.cell, "  "),
+	].join("\n");
+}
+
+/**
  * Renders a complete standalone `<svg>` document.
  * `"adaptive"` embeds the `:root` / `@media (prefers-color-scheme: dark)` token block;
  * `"light"` and `"dark"` emit pure static attribute-only SVGs.
@@ -991,12 +1102,15 @@ export interface ${componentName}Props extends SVGProps<SVGSVGElement> {
 
 export function ${componentName}({ size = 20, ...props }: ${componentName}Props) {
 	const named = props["aria-label"] != null || props["aria-labelledby"] != null;
+	const rawSize = props.width ?? size;
+	const numericSize = typeof rawSize === "number" ? rawSize : Number.parseFloat(String(rawSize));
+	const compact = Number.isFinite(numericSize) && numericSize <= 24;
 	return (
 		<svg
 			{...props}
 			xmlns="http://www.w3.org/2000/svg"
-			viewBox="0 0 64 64"
-			width={props.width ?? size}
+			viewBox={compact ? "8 8 48 48" : "0 0 64 64"}
+			width={rawSize}
 			height={props.height ?? size}
 			fill="none"
 			role={props.role ?? (named ? "img" : undefined)}
@@ -1004,25 +1118,33 @@ export function ${componentName}({ size = 20, ...props }: ${componentName}Props)
 			focusable={props.focusable ?? "false"}
 			data-${slug}-icon=""
 		>
-			<rect
-				x="2"
-				y="2"
-				width="60"
-				height="60"
-				rx="14"
-				fill="var(--pmw-bg, var(--semantic-color-background-surface, ${LIGHT_ICON_THEME.tileBg}))"
-				stroke="var(--pmw-frame, var(--semantic-color-border-secondary, ${LIGHT_ICON_THEME.tileStroke}))"
-				strokeWidth="1.5"
-			/>
-			<path
-				d="M10 13V10H13M54 13V10H51M10 51V54H13M54 51V54H51"
-				stroke="var(--pmw-frame, var(--semantic-color-border-secondary, ${LIGHT_ICON_THEME.tileStroke}))"
-				strokeWidth="1.2"
-				strokeLinecap="round"
-			/>
+			{compact ? null : (
+				<>
+					<rect
+						x="2"
+						y="2"
+						width="60"
+						height="60"
+						rx="14"
+						fill="var(--pmw-bg, var(--semantic-color-background-surface, ${LIGHT_ICON_THEME.tileBg}))"
+						stroke="var(--pmw-frame, var(--semantic-color-border-secondary, ${LIGHT_ICON_THEME.tileStroke}))"
+						strokeWidth="1.5"
+					/>
+					<path
+						d="M10 13V10H13M54 13V10H51M10 51V54H13M54 51V54H51"
+						stroke="var(--pmw-frame, var(--semantic-color-border-secondary, ${LIGHT_ICON_THEME.tileStroke}))"
+						strokeWidth="1.2"
+						strokeLinecap="round"
+					/>
+				</>
+			)}
 			<g
-				stroke="var(--pmw-wire, var(--semantic-color-text-primary, ${LIGHT_ICON_THEME.wireStroke}))"
-				strokeWidth="1.8"
+				stroke={
+					compact
+						? "var(--pmw-wire, currentColor)"
+						: "var(--pmw-wire, var(--semantic-color-text-primary, ${LIGHT_ICON_THEME.wireStroke}))"
+				}
+				strokeWidth={compact ? "2.2" : "1.8"}
 				strokeLinecap="round"
 				strokeLinejoin="round"
 				fill="none"
@@ -1066,6 +1188,7 @@ export function renderContactSheet(): string {
 		const y = startY + row * (cardH + gapY);
 		const darkInner = renderMosaicIconInner(item.slug, "dark");
 		const lightInner = renderMosaicIconInner(item.slug, "light");
+		const smallGlyphInner = renderMosaicGlyphInner(item.slug, "light");
 		const accent = LIGHT_ICON_THEME.cells[TIER_COLOR_TOKEN[item.tier]];
 		const issueText = item.issueNumber !== null ? `#${item.issueNumber}` : item.slug === "brand" ? "REPO" : "v0.1";
 
@@ -1081,8 +1204,8 @@ ${darkInner}
     <svg x="119" y="30" width="52" height="52" viewBox="0 0 64 64" fill="none">
 ${lightInner}
     </svg>
-    <svg x="176" y="60" width="22" height="22" viewBox="0 0 64 64" fill="none">
-${lightInner}
+    <svg x="176" y="60" width="22" height="22" viewBox="8 8 48 48" fill="none">
+${smallGlyphInner}
     </svg>
     <rect x="14" y="108" width="46" height="16" rx="4" fill="${accent}" fill-opacity="0.15"/>
     <text x="37" y="119" font-size="9" font-weight="600" fill="${accent}" text-anchor="middle" letter-spacing="0.07em" font-family="system-ui, -apple-system, BlinkMacSystemFont, sans-serif">${escapeXml(item.tierLabel)}</text>
@@ -1140,6 +1263,11 @@ if (import.meta.main) {
 			if (!entry.isDirectory() || entry.name.startsWith(".")) continue;
 			if (ICON_SPECS[entry.name]) {
 				writeFileSync(join(pluginsDir, entry.name, "icon.svg"), renderMosaicIcon(entry.name, "adaptive"), "utf8");
+				const tsxPath = join(pluginsDir, entry.name, "icon.tsx");
+				if (existsSync(tsxPath)) {
+					const compName = `${entry.name[0]!.toUpperCase()}${entry.name.slice(1)}Icon`;
+					writeFileSync(tsxPath, renderPluginIconTsx(entry.name, compName), "utf8");
+				}
 			}
 		}
 	}
