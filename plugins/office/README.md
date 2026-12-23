@@ -22,7 +22,7 @@ Ask an agent about a file, such as "What changed between budget-2025.xlsx and bu
 - **Read documents**: the text as Markdown with its tables, links, notes and comments. An agent can ask for some pages, slides or one sheet.
 - **Read spreadsheet cells**: values to compute with, and the formulas behind them.
 
-Turn single tools off under **Office** in the settings of This Pi, a workspace or a session.
+Turn single tools off in **Settings**, under **Agent tools → Office**, for the whole Pi or for one project or session.
 
 ## How it works
 
