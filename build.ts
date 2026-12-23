@@ -778,7 +778,7 @@ function renderShell(opts: {
 ${opts.body}
   </main>
   <footer>
-    <span>Set in system book serifs &amp; <a href="${r}design/">Pi Mosaic &amp; Wire</a> — adapts automatically to system light &amp; dark defaults.</span>
+    <span>Community &amp; operator plugins for Pi Roam · <a href="${r}design/">Design</a></span>
     <span><a href="${REPO_URL}">rcarmo/pi-roam-plugins</a> · MIT License</span>
   </footer>
   <script>
@@ -888,8 +888,8 @@ writeFileSync(
 		ogImage: "assets/og/design.svg",
 		rootRel: "../",
 		activeNav: "design",
-		body: `    <div class="topical">Visual Specification · System Light &amp; Dark</div>
-    <img class="sheet-preview" src="../assets/icons/contact-sheet.svg" alt="Pi Mosaic & Wire 20-icon dark and light asset sheet"/>
+		body: `    <div class="topical">Visual Specification</div>
+    <img class="sheet-preview" src="../assets/icons/contact-sheet.svg" alt="Pi Mosaic & Wire icon sheet"/>
     <article class="prose wide-tables">${designHtml}</article>`,
 	}),
 );
@@ -946,10 +946,6 @@ const roadmapCardsHtml = plannedItems
           </div>
         </div>
         <p class="card-desc">${esc(item.summary)}</p>
-        <div class="meta-row">
-          <span class="facet-pill">icon ready</span>
-          <span class="facet-pill">manifest: ${esc(item.roamManifestIcon ?? "shapes")}</span>
-        </div>
       </article>`;
 	})
 	.join("\n");
@@ -982,8 +978,6 @@ const indexBody = `    <header class="blueprint-frame hero">
       <div class="stats-bar">
         <span class="stat-pill">${catalog.plugins.length} Available</span>
         <span class="stat-pill">${plannedItems.length} Planned</span>
-        <span class="stat-pill">System Light &amp; Dark</span>
-        <span class="stat-pill">Raw TypeScript · Zero Tarballs</span>
       </div>
     </header>
 
@@ -1003,7 +997,7 @@ const indexBody = `    <header class="blueprint-frame hero">
     <section id="available-section">
       <div class="section-head">
         <h2>Available Plugins</h2>
-        <span class="section-note">Shipped in plugins/*</span>
+        <span class="section-note">Ready to install</span>
       </div>
       <div class="grid" id="shipped-grid">
 ${shippedCardsHtml}
@@ -1013,7 +1007,7 @@ ${shippedCardsHtml}
     <section id="roadmap">
       <div class="section-head">
         <h2>Planned Roadmap</h2>
-        <span class="section-note">Pre-built icons in assets/icons/* · Tracked in GitHub Issues</span>
+        <span class="section-note">Tracked in GitHub Issues</span>
       </div>
       <div class="grid" id="roadmap-grid">
 ${roadmapCardsHtml}
@@ -1054,7 +1048,7 @@ writeFileSync(
 	join(OUT, "index.html"),
 	renderShell({
 		title: "pi-roam-plugins — Plugin Catalog & Roadmap",
-		description: "Community and operator plugins for Pi Roam, styled with system book serifs and the Pi Mosaic & Wire design system.",
+		description: "Community and operator plugins for Pi Roam.",
 		ogImage: "assets/og/index.svg",
 		rootRel: "",
 		activeNav: "catalog",

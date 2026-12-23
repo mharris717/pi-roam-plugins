@@ -43,13 +43,13 @@ pi-roam plugin on rcarmo.sample
 
 | Icon | Plugin | ID | Version | Maintainer | Facets | Description |
 |---|---|---|---|---|---|---|
-| <picture><source media="(prefers-color-scheme: dark)" srcset="assets/icons/dark/sample.svg" /><img src="assets/icons/light/sample.svg" width="36" height="36" alt="Sample counter" /></picture> | [`sample`](plugins/sample/) | `rcarmo.sample` | `0.1.5` | [`@rcarmo`](https://github.com/rcarmo) | `server`, `web` | Starter reference plugin demonstrating a Pi Roam thing kind, live server state, light/dark-adaptive **Pi Mosaic & Wire** icon (`SampleIcon`), React view, and automated tests. |
+| <picture><source media="(prefers-color-scheme: dark)" srcset="assets/icons/dark/sample.svg" /><img src="assets/icons/light/sample.svg" width="36" height="36" alt="Sample counter" /></picture> | [`sample`](plugins/sample/) | `rcarmo.sample` | `0.1.5` | [`@rcarmo`](https://github.com/rcarmo) | `server`, `web` | Starter reference plugin demonstrating a Pi Roam thing kind, live server state, React view, and automated tests. |
 
 ---
 
-## Planned Roadmap & Pre-Built Icon Assets
+## Planned Roadmap
 
-All roadmap icons follow the **[Pi Mosaic & Wire](DESIGN.md)** dual-scheme specification—rendering a `#F7F7F5` paper tile with `#1D2330` dark lines in light mode and a `#16181F` slate tile with `#B8C4D6` light lines in dark mode—and are pre-committed under [`assets/icons/`](assets/icons/) (`light/`, `dark/`, and adaptive root `.svg`):
+Planned capabilities tracked in [GitHub Issues](https://github.com/rcarmo/pi-roam-plugins/issues):
 
 <p><img src="assets/icons/contact-sheet.svg" width="100%" alt="Pi Mosaic & Wire 23-icon dark and light asset sheet" /></p>
 
