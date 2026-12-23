@@ -1,0 +1,41 @@
+{
+	"name": "@rcarmo/pi-roam-plugin-images",
+	"version": "0.1.0",
+	"description": "Image gallery, comparison loupe, and brush-mask inpainting, with deterministic WASM image processing tools for agents.",
+	"type": "module",
+	"license": "MIT",
+	"homepage": "https://rcarmo.github.io/pi-roam-plugins/plugins/images/",
+	"exports": {
+		"./contract": "./contract.ts",
+		"./contract.web": "./contract.web.ts"
+	},
+	"engines": {
+		"node": ">=26.15.1"
+	},
+	"dependencies": {
+		"@imagemagick/magick-wasm": "0.0.47",
+		"@resvg/resvg-wasm": "2.6.2",
+		"dejavu-fonts-ttf": "2.37.3",
+		"gifenc": "1.0.3"
+	},
+	"peerDependencies": {
+		"@earendil-works/pi-roam": "^1.10.0"
+	},
+	"devDependencies": {
+		"@earendil-works/pi-roam": "^1.11.0"
+	},
+	"roam": {
+		"owner": "rcarmo",
+		"contributors": [
+			"mharris717"
+		],
+		"tags": [
+			"gif",
+			"images",
+			"inpainting",
+			"mask",
+			"svg",
+			"wasm"
+		]
+	}
+}
