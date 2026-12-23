@@ -332,11 +332,18 @@ export class DreamService {
 	}
 
 	/** Stops the Dream under way, its session's run with it. */
-	async stop(notes: NotesId, ctx: ServerCtx): Promise<void> {
+	async stop(notes: NotesId): Promise<void> {
 		const { running, cancel } = this.#of(notes);
 		if (running === null) return;
 		cancel?.(new DreamEnd("stopped"));
-		if (running.session !== null) await (await ctx.get(SessionControl, { session: running.session })).stop({}, ctx);
+		const { session } = running;
+		// As the server: a session's control takes no one else, and who may stop a Dream was asked before.
+		if (session !== null) {
+			await this.#deps.host.root(
+				async (root) => (await root.get(SessionControl, { session })).stop({}, root),
+				this.#context,
+			);
+		}
 	}
 
 	/** Runs one Dream to its end and records how it ended. */

@@ -383,8 +383,12 @@ describe("while a Dream is under way", () => {
 	it("Stop ends it and changes no note", async () => {
 		await w.session("Work", "Hello.", ["Hi."]);
 		const notes = await w.notes({ model: await w.model([JOURNAL]) });
-		const service = await asked(notes);
-		await w.asServer((ctx) => service.stop(notes, ctx));
+		await w.holding(w.owner, notes, async (ref, ctx) => {
+			await ref.dream!({}, ctx);
+			// Once its session was made: that one's run is stopped too.
+			await until(ref.status!, ({ running }) => running?.session != null, ctx);
+			await ref.stop!(ctx);
+		});
 		const result = await w.ended(notes);
 		assert.deepEqual([result.outcome, result.cause], ["failed", "stopped"], JSON.stringify(result));
 		assert.deepEqual(await readdir(w.folder), []);

@@ -146,7 +146,7 @@ export default defineFacet((host) => {
 					return null;
 				},
 				stop: async (ctx) => {
-					await (await theService(ctx)).stop(thing, ctx);
+					await (await theService(ctx)).stop(thing);
 					return null;
 				},
 				rebuild: async (ctx) => {

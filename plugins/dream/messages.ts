@@ -49,6 +49,7 @@ export const messages = dreamPlugin.messages({
 		done: (at: number) => `Dreamed ${formatTime(at, WHEN)}`,
 		skipped: (at: number) => `Skipped ${formatTime(at, WHEN)}`,
 		failed: (at: number) => `Failed ${formatTime(at, WHEN)}`,
+		stoppedAt: (at: number) => `Stopped ${formatTime(at, WHEN)}`,
 		byHand: "By hand",
 		byNight: "Nightly",
 		dreamsHeading: "Dreams",
@@ -87,7 +88,7 @@ export const messages = dreamPlugin.messages({
 		causeTimedOut: "The model took more than 30 minutes.",
 		causeBadAnswer: "The model's answer had no notes in the form Dream reads. No note was changed.",
 		causeInterrupted: "The server stopped while it ran.",
-		causeStopped: "It was stopped.",
+		causeStopped: "It was stopped before it was done.",
 		causeFailed: "Something went wrong.",
 	},
 });

@@ -146,10 +146,11 @@ function SessionLink({ session }: { readonly session: NonNullable<DreamResult["s
 
 function Last({ last }: { readonly last: DreamResult }) {
 	const { t } = useMessages(messages);
+	const stopped = last.cause === "stopped";
 	return (
 		<div data-dream-last={last.cause ?? last.outcome}>
-			<Text className={last.outcome === "failed" ? `${styles.state} ${styles.failed}` : styles.state}>
-				{t(last.outcome, last.endedAt)}
+			<Text className={last.outcome === "failed" && !stopped ? `${styles.state} ${styles.failed}` : styles.state}>
+				{t(stopped ? "stoppedAt" : last.outcome, last.endedAt)}
 			</Text>
 			{last.cause !== null && (
 				<RowNote>

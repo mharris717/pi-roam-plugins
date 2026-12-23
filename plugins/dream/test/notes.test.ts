@@ -153,7 +153,7 @@ describe("Dream's own files", () => {
 	it("add each Dream to its day", () => {
 		const entry = { day: "2026-01-02", time: "03:00", journal: "- x", sessions: ["Fix\nlogin"] };
 		const first = journalText(undefined, entry);
-		assert.equal(first, "# 2026-01-02\n\n## Dream at 03:00\n\n- x\n\nFrom session: Fix login.\n");
+		assert.equal(first, "# 2026-01-02\n\n## Dream at 03:00\n\n- x\n\nSessions read:\n\n- Fix login\n");
 		assert.ok(journalText(first, { ...entry, time: "04:00" }).startsWith(first.trimEnd()));
 	});
 });
