@@ -1,0 +1,8 @@
+# Changelog
+
+## [0.1.0] - 2026-12-23
+
+- Initial release of `rcarmo.notify` (`Notify`): notification channels (`rcarmo.notify.push`) that send Pushover, Web Push, and webhook alerts when a session's run finishes or fails, or when an agent is waiting for an answer.
+- Added per-channel triggers, a minimum priority, quiet hours by time zone, and suppression for sessions the person is looking at.
+- Added the `rcarmo__notify__push__send` Code Mode tool for agents' own notifications, limited to 20 in 10 minutes per channel.
+- Pushover keys, VAPID private keys, and browser subscriptions are stored only in Pi's secrets; device policy can restrict where channels send.

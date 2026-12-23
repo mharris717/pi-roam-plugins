@@ -1,0 +1,160 @@
+// Turns the live list of sessions into the moments someone wants to hear of: a run finished, a run failed, a session
+// waits on a person. What already held when the tracker started is never news, so a restart repeats nothing.
+
+/** What the tracker reads of a session's row. */
+export type SessionFacts = {
+	readonly session: string;
+	readonly name: string;
+	readonly attention: "none" | "working" | "needs-you" | "failed";
+	readonly touchedAt: number;
+	/** `undefined` until the session's worker reported once. */
+	readonly run: "idle" | "busy" | "failed" | "stopped" | undefined;
+	readonly answeredAt: number;
+};
+
+/** A moment worth a notification. */
+export type Moment = {
+	readonly event: "completed" | "failed" | "needs-you";
+	readonly session: string;
+	/** `undefined` for a session whose row hasn't come yet. */
+	readonly name: string | undefined;
+};
+
+type Known = {
+	name: string | undefined;
+	phase: "rest" | "working" | "needs-you" | "failed";
+	/** The last answer told, or old when the session was first seen. */
+	answered: number;
+	/** The newest answer its row says. */
+	latest: number;
+	pending: ReturnType<typeof setTimeout> | undefined;
+	/** The requests still open. */
+	open: ReadonlySet<string>;
+};
+
+/**
+ * How long a run must have ended before it is told: a queued message or a retry starts the next run at once, and two
+ * runs back to back are one piece of work to whoever waits for them.
+ */
+export const SETTLE_MS = 1500;
+
+/** The most sessions remembered; the ones touched longest ago go first, and only ones at rest. */
+const MAX_KNOWN = 5000;
+
+/** Follows sessions and calls `tell` for each moment. */
+export class SessionTracker {
+	readonly #known = new Map<string, Known>();
+	readonly #startedAt: number;
+	readonly #tell: (moment: Moment) => void;
+	readonly #settleMs: number;
+
+	constructor(startedAt: number, tell: (moment: Moment) => void, settleMs = SETTLE_MS) {
+		this.#startedAt = startedAt;
+		this.#tell = tell;
+		this.#settleMs = settleMs;
+	}
+
+	/** The sessions as they are now. */
+	observe(rows: readonly SessionFacts[]): void {
+		for (const row of rows) this.#row(row);
+		this.#prune();
+	}
+
+	/** Session `session`'s open requests as they are now, each with when it was raised. */
+	requests(session: string, open: readonly { readonly request: string; readonly raisedAt: number }[]): void {
+		const known = this.#of(session, 0);
+		const fresh = open.filter(({ request, raisedAt }) => raisedAt >= this.#startedAt && !known.open.has(request));
+		known.open = new Set(open.map(({ request }) => request));
+		// Several raised at once are one thing to come and look at.
+		if (fresh.length > 0) this.#tell({ event: "needs-you", session, name: known.name });
+	}
+
+	/** Forgets what is pending. */
+	close(): void {
+		for (const known of this.#known.values()) clearTimeout(known.pending);
+		this.#known.clear();
+	}
+
+	#of(session: string, answeredAt: number): Known {
+		const found = this.#known.get(session);
+		if (found !== undefined) return found;
+		const known: Known = {
+			name: undefined,
+			phase: "rest",
+			answered: Math.min(answeredAt, this.#startedAt),
+			latest: answeredAt,
+			pending: undefined,
+			open: new Set(),
+		};
+		this.#known.set(session, known);
+		return known;
+	}
+
+	#row(row: SessionFacts): void {
+		const seen = this.#known.has(row.session);
+		const known = this.#of(row.session, row.answeredAt);
+		known.name = row.name;
+		known.latest = Math.max(known.latest, row.answeredAt);
+		const phase = phaseOf(row);
+		const before = known.phase;
+		known.phase = phase;
+		if (phase !== "rest" && phase !== before) {
+			clearTimeout(known.pending);
+			known.pending = undefined;
+		}
+		const news = seen || row.touchedAt >= this.#startedAt;
+		switch (phase) {
+			case "working":
+				return;
+			case "failed":
+				if (before !== "failed" && news) this.#settle(known, row, "failed");
+				return;
+			case "needs-you":
+				if (before !== "needs-you" && news && known.open.size === 0) {
+					this.#tell({ event: "needs-you", session: row.session, name: row.name });
+				}
+				return;
+			case "rest":
+				// Stopped by a person: they know. Its answer so far is no news later either.
+				if (row.run === "stopped") {
+					clearTimeout(known.pending);
+					known.pending = undefined;
+					known.answered = known.latest;
+				} else if (before === "failed") {
+					clearTimeout(known.pending);
+					known.pending = undefined;
+				}
+				if (row.run === "idle" && row.answeredAt > known.answered && known.pending === undefined) {
+					this.#settle(known, row, "completed");
+				}
+		}
+	}
+
+	#settle(known: Known, row: SessionFacts, event: "completed" | "failed"): void {
+		clearTimeout(known.pending);
+		known.pending = setTimeout(() => {
+			known.pending = undefined;
+			known.answered = known.latest;
+			// It ended its turn by asking: that was told, and is what matters.
+			if (event === "completed" && known.open.size > 0) return;
+			this.#tell({ event, session: row.session, name: known.name });
+		}, this.#settleMs);
+		known.pending.unref?.();
+	}
+
+	#prune(): void {
+		if (this.#known.size <= MAX_KNOWN) return;
+		for (const [session, known] of this.#known) {
+			if (this.#known.size <= MAX_KNOWN) return;
+			if (known.phase === "rest" && known.pending === undefined && known.open.size === 0)
+				this.#known.delete(session);
+		}
+	}
+}
+
+function phaseOf(row: SessionFacts): Known["phase"] {
+	if (row.attention === "failed" || row.run === "failed") return "failed";
+	if (row.attention === "needs-you") return "needs-you";
+	if (row.attention === "working" || row.run === "busy") return "working";
+	return "rest";
+}

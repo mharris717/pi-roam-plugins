@@ -1,0 +1,315 @@
+// The parts that decide, encrypt and send, each alone: quiet hours, the moments told, Web Push's own standard and the
+// requests each service gets.
+import assert from "node:assert/strict";
+import { createDecipheriv, createECDH, createHmac, createPublicKey, verify } from "node:crypto";
+import { it, mock } from "node:test";
+import { type ChannelSettings, DEFAULT_SETTINGS } from "../contract.ts";
+import { type Note, PUSHOVER_URL, sendPushover, sendWebhook, sendWebPush } from "../deliver.ts";
+import { deviceLabel } from "../device.ts";
+import { clockAt, heldBack, isQuiet, knownTimeZone } from "../routing.ts";
+import { webhookAddress } from "../store.ts";
+import { type Moment, type SessionFacts, SessionTracker } from "../tracker.ts";
+import {
+	encryptPayload,
+	isPushEndpoint,
+	isUsableSubscription,
+	MAX_PAYLOAD_BYTES,
+	newVapidKeys,
+	vapidAuthorization,
+} from "../webpush.ts";
+
+const NOTE: Note = {
+	event: "failed",
+	title: "Fix login",
+	message: "The run failed.",
+	priority: "high",
+	session: "s1",
+	path: "/at/w/s1",
+	url: "https://pi.example/at/w/s1",
+	at: Date.UTC(2026, 11, 23, 12, 0, 0),
+};
+
+/** RFC 8291's own example (section 5 and appendix A). */
+const RFC = {
+	text: "When I grow up, I want to be a watermelon",
+	ours: "yfWPiYE-n46HLnH0KqZOF1fJJU3MYrct3AELtAQ-oRw",
+	theirs: "q1dXpw3UpT5VOmu_cf_v6ih07Aems3njxI-JWgLcM94",
+	p256dh: "BCVxsr7N_eNgVRqvHtD0zTZsEc6-VV-JvLexhqUzORcxaOzi6-AYWXvTBHm4bjyPjs7Vd8pZGH6SRpkNtoIAiw4",
+	auth: "BTBZMqHH6r4Tts7J_aSIgg",
+	salt: "DGv6ra1nlYgDCS1FRnbzlw",
+	message:
+		"DGv6ra1nlYgDCS1FRnbzlwAAEABBBP4z9KsN6nGRTbVYI_c7VJSPQTBtkgcy27mlmlMoZIIgDll6e3vCYLocInmYWAmS6TlzAC8wEqKK6PBru3jl7A_yl95bQpu6cVPTpK4Mqgkf1CXztLVBSt2Ks3oZwbuwXPXLWyouBWLVWGNWQexSgSxsj_Qulcy4a-fN",
+};
+const bytes = (text: string) => Buffer.from(text, "base64url");
+
+/** Decrypts one `aes128gcm` record as the browser holding `RFC.theirs` would. */
+function decrypted(record: Buffer): string {
+	const hkdf = (salt: Buffer, secret: Buffer, info: Buffer, length: number) =>
+		createHmac("sha256", createHmac("sha256", salt).update(secret).digest())
+			.update(info)
+			.update(Buffer.from([1]))
+			.digest()
+			.subarray(0, length);
+	const salt = record.subarray(0, 16);
+	const sender = record.subarray(21, 21 + record[20]!);
+	const body = record.subarray(21 + record[20]!);
+	const ecdh = createECDH("prime256v1");
+	ecdh.setPrivateKey(bytes(RFC.theirs));
+	const info = Buffer.concat([Buffer.from("WebPush: info\0"), bytes(RFC.p256dh), sender]);
+	const secret = hkdf(bytes(RFC.auth), ecdh.computeSecret(sender), info, 32);
+	const key = hkdf(salt, secret, Buffer.from("Content-Encoding: aes128gcm\0"), 16);
+	const nonce = hkdf(salt, secret, Buffer.from("Content-Encoding: nonce\0"), 12);
+	const decipher = createDecipheriv("aes-128-gcm", key, nonce);
+	decipher.setAuthTag(body.subarray(-16));
+	const plain = Buffer.concat([decipher.update(body.subarray(0, -16)), decipher.final()]);
+	assert.equal(plain.at(-1), 2, "the last record's mark");
+	return plain.subarray(0, -1).toString();
+}
+
+it("encrypts RFC 8291's example to the byte", () => {
+	const made = encryptPayload(Buffer.from(RFC.text), RFC, { privateKey: bytes(RFC.ours), salt: bytes(RFC.salt) });
+	assert.equal(made.toString("base64url"), RFC.message);
+	assert.equal(decrypted(encryptPayload(Buffer.from("fresh keys and salt"), RFC)), "fresh keys and salt");
+	assert.throws(() => encryptPayload(Buffer.alloc(MAX_PAYLOAD_BYTES + 1), RFC), RangeError);
+});
+
+it("signs VAPID claims a push service can check with the public key alone", () => {
+	const keys = newVapidKeys();
+	const now = Date.UTC(2026, 0, 1);
+	const header = vapidAuthorization("https://fcm.googleapis.com/fcm/send/abc", keys, "https://example.com/", now);
+	const [, token, key] = /^vapid t=([^,]+), k=(.+)$/.exec(header)!;
+	assert.equal(key, keys.publicKey);
+	const [head, claims, signature] = token!.split(".");
+	assert.deepEqual(JSON.parse(bytes(head!).toString()), { typ: "JWT", alg: "ES256" });
+	assert.deepEqual(JSON.parse(bytes(claims!).toString()), {
+		aud: "https://fcm.googleapis.com",
+		exp: now / 1000 + 12 * 60 * 60,
+		sub: "https://example.com/",
+	});
+	const point = bytes(keys.publicKey);
+	const jwk = {
+		kty: "EC",
+		crv: "P-256",
+		x: point.subarray(1, 33).toString("base64url"),
+		y: point.subarray(33).toString("base64url"),
+	};
+	const publicKey = createPublicKey({ format: "jwk", key: jwk });
+	const signed = Buffer.from(`${head}.${claims}`);
+	assert.ok(verify("sha256", signed, { key: publicKey, dsaEncoding: "ieee-p1363" }, bytes(signature!)));
+});
+
+it("takes subscriptions at browsers' push services only", () => {
+	const endpoints = [
+		"https://fcm.googleapis.com/fcm/send/abc",
+		"https://updates.push.services.mozilla.com/wpush/v2/abc",
+		"https://web.push.apple.com/abc",
+		"https://wns2-am3p.notify.windows.com/w/?token=abc",
+	];
+	for (const endpoint of endpoints) assert.ok(isPushEndpoint(endpoint), endpoint);
+	const others = [
+		"http://fcm.googleapis.com/x",
+		"https://127.0.0.1/x",
+		"https://fcm.googleapis.com.evil.example/x",
+		"https://evilpush.apple.com.example/x",
+		"https://notpush.apple.com/x",
+		"https://fcm.googleapis.com:8443/x",
+		"https://user@fcm.googleapis.com/x",
+		"not an address",
+	];
+	for (const endpoint of others) assert.ok(!isPushEndpoint(endpoint), endpoint);
+	const endpoint = endpoints[0]!;
+	assert.ok(isUsableSubscription({ endpoint, p256dh: RFC.p256dh, auth: RFC.auth }));
+	assert.ok(!isUsableSubscription({ endpoint, p256dh: RFC.p256dh, auth: "c2hvcnQ" }), "a short auth secret");
+	const offCurve = Buffer.alloc(65, 7);
+	offCurve[0] = 4;
+	assert.ok(!isUsableSubscription({ endpoint, p256dh: offCurve.toString("base64url"), auth: RFC.auth }));
+});
+
+it("keeps webhook addresses that are http or https without a sign-in in them", () => {
+	assert.equal(webhookAddress(" https://ntfy.example/roam#x "), "https://ntfy.example/roam");
+	assert.equal(webhookAddress("http://192.168.1.10:8123/api/webhook/x"), "http://192.168.1.10:8123/api/webhook/x");
+	for (const bad of ["", "ntfy.example", "file:///etc/passwd", "https://user:pw@example.com/"])
+		assert.equal(webhookAddress(bad), undefined, bad);
+});
+
+it("reads quiet hours on their own time zone's clock, over midnight too", () => {
+	const quiet = { on: true, start: "22:00", end: "08:00", timeZone: "Europe/Lisbon", highPasses: true };
+	const at = (hour: number, minute = 0) => Date.UTC(2026, 0, 10, hour, minute);
+	assert.equal(clockAt(at(0), "Europe/Lisbon"), "00:00");
+	assert.deepEqual(
+		[at(21, 59), at(22), at(3), at(7, 59), at(8)].map((now) => isQuiet(quiet, now)),
+		[false, true, true, true, false],
+	);
+	// 22:00 UTC is 17:00 in New York and 07:00 in Tokyo.
+	assert.equal(isQuiet({ ...quiet, timeZone: "America/New_York" }, at(22)), false);
+	assert.equal(isQuiet({ ...quiet, timeZone: "Asia/Tokyo" }, at(22)), true);
+	// In summer Lisbon is an hour ahead of UTC.
+	assert.equal(isQuiet(quiet, Date.UTC(2026, 6, 10, 21, 30)), true);
+	assert.equal(isQuiet({ ...quiet, start: "09:00", end: "17:00" }, at(12)), true);
+	assert.equal(isQuiet({ ...quiet, on: false }, at(3)), false);
+	assert.equal(isQuiet({ ...quiet, start: "08:00" }, at(8)), false, "no hours at all");
+	assert.ok(knownTimeZone("Asia/Tokyo"));
+	assert.ok(!knownTimeZone("Mars/Olympus"));
+});
+
+it("holds back by switch, priority and quiet hours, and never a test", () => {
+	const night = Date.UTC(2026, 0, 10, 3);
+	const settings: ChannelSettings = { ...DEFAULT_SETTINGS, quiet: { ...DEFAULT_SETTINGS.quiet, on: true } };
+	assert.equal(heldBack(settings, "completed", "normal", night), "quiet-hours");
+	assert.equal(heldBack(settings, "failed", "high", night), undefined, "high priority passes");
+	const strict = { ...settings, quiet: { ...settings.quiet, highPasses: false } };
+	assert.equal(heldBack(strict, "failed", "high", night), "quiet-hours");
+	assert.equal(heldBack({ ...DEFAULT_SETTINGS, completed: false }, "completed", "normal", night), "off");
+	assert.equal(heldBack({ ...DEFAULT_SETTINGS, needsYou: false }, "needs-you", "high", night), "off");
+	assert.equal(heldBack({ ...DEFAULT_SETTINGS, minPriority: "high" }, "completed", "normal", night), "priority");
+	assert.equal(heldBack({ ...strict, minPriority: "high" }, "test", "low", night), undefined);
+});
+
+it("tells each moment once, and nothing that was so before it started", () => {
+	mock.timers.enable({ apis: ["setTimeout"] });
+	try {
+		const told: string[] = [];
+		const tracker = new SessionTracker(1000, (moment: Moment) => told.push(`${moment.event} ${moment.name}`), 100);
+		const row = (over: Partial<SessionFacts>): SessionFacts => ({
+			session: "s1",
+			name: "One",
+			attention: "none",
+			touchedAt: 900,
+			run: "idle",
+			answeredAt: 900,
+			...over,
+		});
+		const see = (over: Partial<SessionFacts>) => tracker.observe([row(over)]);
+		const taken = () => {
+			mock.timers.tick(200);
+			return told.splice(0);
+		};
+		see({});
+		tracker.observe([row({ session: "s0", name: "Old failure", attention: "failed", run: "failed" })]);
+		assert.deepEqual(taken(), [], "the state at the start is no news");
+
+		see({ attention: "working", run: "busy", answeredAt: 1100 });
+		assert.deepEqual(taken(), [], "an answer between tool calls doesn't end the run");
+		see({ answeredAt: 1200, touchedAt: 1200 });
+		see({ answeredAt: 1200, touchedAt: 1201 });
+		assert.deepEqual(taken(), ["completed One"]);
+		see({ answeredAt: 1200, touchedAt: 1300 });
+		assert.deepEqual(taken(), [], "seen again");
+
+		see({ attention: "working", run: "busy", answeredAt: 1200 });
+		see({ answeredAt: 1400 });
+		see({ attention: "working", run: "busy", answeredAt: 1400 });
+		assert.deepEqual(taken(), [], "the next run began at once");
+		see({ answeredAt: 1500 });
+		assert.deepEqual(taken(), ["completed One"], "one notice for both");
+
+		see({ answeredAt: 1600 });
+		see({ answeredAt: 1650 });
+		assert.deepEqual(taken(), ["completed One"]);
+		see({ answeredAt: 1650, touchedAt: 1660 });
+		assert.deepEqual(taken(), [], "the newer answer was told with it");
+
+		see({ attention: "working", run: "busy", answeredAt: 1650 });
+		see({ run: "stopped", answeredAt: 1700 });
+		see({ answeredAt: 1700 });
+		assert.deepEqual(taken(), [], "stopped by a person");
+
+		see({ attention: "failed", run: "failed", answeredAt: 1700 });
+		see({ attention: "failed", run: "failed", answeredAt: 1700, touchedAt: 1800 });
+		assert.deepEqual(taken(), ["failed One"]);
+
+		tracker.requests("s1", [
+			{ request: "old", raisedAt: 10 },
+			{ request: "q1", raisedAt: 2000 },
+		]);
+		tracker.requests("s1", [{ request: "q1", raisedAt: 2000 }]);
+		see({ answeredAt: 2100 });
+		assert.deepEqual(taken(), ["needs-you One"], "the turn that ended by asking isn't told twice");
+		tracker.requests("s1", []);
+		see({ answeredAt: 2200 });
+		assert.deepEqual(taken(), ["completed One"]);
+
+		tracker.observe([row({ session: "s2", name: "Quick", touchedAt: 2300, answeredAt: 2300 })]);
+		assert.deepEqual(taken(), ["completed Quick"], "a run that began and ended between two looks");
+		see({ answeredAt: 2400 });
+		tracker.close();
+		assert.deepEqual(taken(), [], "nothing after its close");
+	} finally {
+		mock.timers.reset();
+	}
+});
+
+/** A `fetch` that answers `status` and keeps what it was asked. */
+function answering(status: number) {
+	const asked: { url: string; init: RequestInit }[] = [];
+	const fetch = async (url: string, init: RequestInit) => {
+		asked.push({ url, init });
+		return new Response(null, { status });
+	};
+	return { asked, fetch };
+}
+
+it("posts Pushover's form with its own priorities", async () => {
+	const { asked, fetch } = answering(200);
+	const sent = await sendPushover(fetch, { token: "a".repeat(30), user: "u".repeat(30) }, NOTE);
+	assert.deepEqual(sent, { outcome: "sent", status: 200 });
+	assert.equal(asked[0]!.url, PUSHOVER_URL);
+	assert.equal(asked[0]!.init.redirect, "manual");
+	assert.deepEqual(Object.fromEntries(asked[0]!.init.body as URLSearchParams), {
+		token: "a".repeat(30),
+		user: "u".repeat(30),
+		title: "Fix login",
+		message: "The run failed.",
+		priority: "1",
+		timestamp: String(NOTE.at / 1000),
+		url: "https://pi.example/at/w/s1",
+	});
+});
+
+it("says how a webhook ended, and whether another try may help", async () => {
+	const outcome = async (status: number) => sendWebhook(answering(status).fetch, "https://hook.example/", NOTE);
+	assert.deepEqual(await outcome(204), { outcome: "sent", status: 204 });
+	assert.deepEqual(await outcome(404), { outcome: "refused", status: 404, retry: false });
+	assert.deepEqual(await outcome(429), { outcome: "refused", status: 429, retry: true });
+	assert.deepEqual(await outcome(503), { outcome: "refused", status: 503, retry: true });
+	assert.deepEqual(await outcome(302), { outcome: "refused", status: 302, retry: false }, "never followed");
+	const down = () => Promise.reject(new Error("ECONNREFUSED https://hook.example/secret"));
+	assert.deepEqual(await sendWebhook(down, "https://hook.example/secret", NOTE), {
+		outcome: "unreachable",
+		retry: true,
+	});
+});
+
+it("sends a device an encrypted push it can read, cut to a push's size, and knows when it is gone", async () => {
+	const subscription = { endpoint: "https://fcm.googleapis.com/fcm/send/abc", p256dh: RFC.p256dh, auth: RFC.auth };
+	const { asked, fetch } = answering(201);
+	const keys = newVapidKeys();
+	await sendWebPush(fetch, keys, subscription, NOTE);
+	const { url, init } = asked[0]!;
+	assert.equal(url, subscription.endpoint);
+	const headers = new Headers(init.headers);
+	assert.equal(headers.get("content-encoding"), "aes128gcm");
+	assert.equal(headers.get("urgency"), "high");
+	assert.match(headers.get("authorization")!, /^vapid t=.+, k=/);
+	assert.deepEqual(JSON.parse(decrypted(Buffer.from(init.body as Uint8Array))), {
+		title: "Fix login",
+		message: "The run failed.",
+		priority: "high",
+		path: "/at/w/s1",
+		tag: "s1",
+	});
+	await sendWebPush(fetch, keys, subscription, { ...NOTE, message: "漢".repeat(1000) });
+	const long = JSON.parse(decrypted(Buffer.from(asked[1]!.init.body as Uint8Array))) as { message: string };
+	assert.match(long.message, /^漢{500,}…$/);
+	assert.equal((await sendWebPush(answering(410).fetch, keys, subscription, NOTE)).gone, true);
+	assert.equal((await sendWebPush(answering(500).fetch, keys, subscription, NOTE)).gone, undefined);
+});
+
+it("names a browser by its own name, not the ones it also claims", () => {
+	const mac = "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko)";
+	assert.equal(deviceLabel(`${mac} Chrome/140.0 Safari/537.36 Edg/140.0`), "Edge on Mac");
+	assert.equal(deviceLabel(`${mac} Version/18.0 Safari/605.1.15`), "Safari on Mac");
+	const android = "Mozilla/5.0 (Linux; Android 15) AppleWebKit/537.36 Chrome/140.0 Mobile Safari/537.36";
+	assert.equal(deviceLabel(android), "Chrome on Android");
+	assert.equal(deviceLabel("curl/8"), "Browser");
+});
