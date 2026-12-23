@@ -2,13 +2,17 @@
   <rect x="2" y="2" width="60" height="60" rx="14" fill="#16181F" stroke="#2B3240" stroke-width="1.5"/>
   <path d="M10 13V10H13M54 13V10H51M10 51V54H13M54 51V54H51" stroke="#2B3240" stroke-width="1.2" stroke-linecap="round"/>
   <g stroke="#B8C4D6" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" fill="none">
-    <path d="M22 27V21A10 10 0 0 1 42 21V27"/>
-    <rect x="16" y="27" width="32" height="22" rx="4"/>
+    <polygon points="32,13 49,22.5 49,41.5 32,51 15,41.5 15,22.5"/>
+    <path d="M15 22.5L32 32L49 22.5M32 32V51"/>
   </g>
-  <rect x="23.5" y="32.5" width="5" height="5" rx="0.8" fill="#6AB98E"/>
-  <rect x="29.5" y="32.5" width="5" height="5" rx="0.8" fill="#F1BE58"/>
-  <rect x="35.5" y="32.5" width="5" height="5" rx="0.8" fill="#6AB98E"/>
-  <rect x="23.5" y="38.5" width="5" height="5" rx="0.8" fill="#83CCD2"/>
-  <rect x="29.5" y="38.5" width="5" height="5" rx="0.8" fill="#F08F88"/>
-  <rect x="35.5" y="38.5" width="5" height="5" rx="0.8" fill="#83CCD2"/>
+  <polygon points="32,16.42 36.76,19.08 32,21.74 27.24,19.08" fill="#F1BE58"/>
+  <polygon points="38.12,19.84 42.88,22.5 38.12,25.16 33.36,22.5" fill="#F08F88"/>
+  <polygon points="32,23.26 36.76,25.92 32,28.58 27.24,25.92" fill="#F1BE58"/>
+  <polygon points="18.06,27.63 22.82,30.29 22.82,35.61 18.06,32.95" fill="#4D9ABF"/>
+  <polygon points="24.18,31.05 28.94,33.71 28.94,39.03 24.18,36.37" fill="#83CCD2"/>
+  <polygon points="18.06,34.47 22.82,37.13 22.82,42.45 18.06,39.79" fill="#6AB98E"/>
+  <polygon points="24.18,37.89 28.94,40.55 28.94,45.87 24.18,43.21" fill="#4D9ABF"/>
+  <polygon points="35.06,33.71 39.82,31.05 39.82,36.37 35.06,39.03" fill="#F08F88"/>
+  <polygon points="41.18,30.29 45.94,27.63 45.94,32.95 41.18,35.61" fill="#6AB98E"/>
+  <polygon points="35.06,40.55 39.82,37.89 39.82,43.21 35.06,45.87" fill="#F1BE58"/>
 </svg>

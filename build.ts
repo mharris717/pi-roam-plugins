@@ -1013,7 +1013,7 @@ ${shippedCardsHtml}
     <section id="roadmap">
       <div class="section-head">
         <h2>Planned Roadmap</h2>
-        <span class="section-note">Pre-built icons in assets/icons/* · Issues #1–#18</span>
+        <span class="section-note">Pre-built icons in assets/icons/* · Tracked in GitHub Issues</span>
       </div>
       <div class="grid" id="roadmap-grid">
 ${roadmapCardsHtml}

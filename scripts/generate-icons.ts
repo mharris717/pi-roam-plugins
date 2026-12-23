@@ -138,9 +138,21 @@ export const ICON_ITEMS: readonly IconManifestItem[] = [
 		tier: "tier1",
 		tierLabel: "CORE",
 		roamManifestIcon: "task_alt",
-		subtitle: "Goal Loops & Checks",
-		summary: "Structured workspace objectives, acceptance rubrics, milestone checkpoints, and autonomous progress loops.",
+		subtitle: "Goal Loops & Budgets",
+		summary: "Bounded autonomous goal continuation loops with token/time budgets and no-progress circuit breakers.",
 		...itemPaths("goals"),
+	},
+	{
+		slug: "plan",
+		title: "Plan",
+		pluginName: "rcarmo.plan",
+		issueNumber: 24,
+		tier: "tier1",
+		tierLabel: "CORE",
+		roamManifestIcon: "view_agenda",
+		subtitle: "Session Plan Checklist",
+		summary: "Live 3-state session checklist, side-pane editor, read/write/edit/patch/update tool, and prefix-safe context.",
+		...itemPaths("plan"),
 	},
 	{
 		slug: "notify",
@@ -257,10 +269,22 @@ export const ICON_ITEMS: readonly IconManifestItem[] = [
 		issueNumber: 13,
 		tier: "tier4",
 		tierLabel: "INFRA",
-		roamManifestIcon: "lock",
+		roamManifestIcon: "archive",
 		subtitle: "Encrypted Backups",
 		summary: "Encrypted Restic repository browser, snapshot diffing, retention policy checks, and verifiable restore drills.",
 		...itemPaths("restic"),
+	},
+	{
+		slug: "keepass",
+		title: "KeePass",
+		pluginName: "rcarmo.keepass",
+		issueNumber: 25,
+		tier: "tier4",
+		tierLabel: "INFRA",
+		roamManifestIcon: "key",
+		subtitle: "KDBX Vault & OTP",
+		summary: "Wrapper for keepass-mcp providing pi.secrets-unlocked .kdbx lookup, live TOTP codes, and SSH key inspection.",
+		...itemPaths("keepass"),
 	},
 	{
 		slug: "browser",
@@ -344,6 +368,35 @@ interface CellSpec {
 interface IconGeometrySpec {
 	wire: readonly string[];
 	groups: readonly CellSpec[];
+	polygons?: readonly (readonly [string, CellColor])[];
+}
+
+function fmtCoord(n: number): string {
+	return Number(n.toFixed(2)).toString();
+}
+
+/**
+ * Projects a 2x2 grid of mosaic squares onto an isometric parallelogram face
+ * defined by `origin` and edge vectors `u` and `v`, preserving crisp inter-cell
+ * and wireframe gaps in 3D perspective.
+ */
+function isoFaceQuads(
+	origin: readonly [number, number],
+	u: readonly [number, number],
+	v: readonly [number, number],
+	cells: readonly (readonly [number, number, CellColor])[],
+): readonly (readonly [string, CellColor])[] {
+	const bands: readonly [number, number][] = [
+		[0.18, 0.46],
+		[0.54, 0.82],
+	];
+	const pt = (s: number, t: number) =>
+		`${fmtCoord(origin[0] + s * u[0] + t * v[0])},${fmtCoord(origin[1] + s * u[1] + t * v[1])}`;
+	return cells.map(([col, row, color]) => {
+		const [s0, s1] = bands[col]!;
+		const [t0, t1] = bands[row]!;
+		return [[pt(s0, t0), pt(s1, t0), pt(s1, t1), pt(s0, t1)].join(" "), color] as const;
+	});
 }
 
 export const ICON_SPECS: Record<string, IconGeometrySpec> = {
@@ -440,6 +493,37 @@ export const ICON_SPECS: Record<string, IconGeometrySpec> = {
 					[1, 1, "coral"],
 					[1, 2, "cyan"],
 					[2, 1, "yellow"],
+				],
+			},
+		],
+	},
+	plan: {
+		wire: [
+			`<rect x="25" y="12" width="14" height="5" rx="2"/>`,
+			`<path d="M25 14.5H18.5C16.6 14.5 15 16.1 15 18V47.5C15 49.4 16.6 51 18.5 51H45.5C47.4 51 49 49.4 49 47.5V18C49 16.1 47.4 14.5 45.5 14.5H39"/>`,
+			`<rect x="20" y="40" width="4.8" height="4.8" rx="0.9"/>`,
+			`<line x1="28.5" y1="42.4" x2="41.5" y2="42.4"/>`,
+		],
+		groups: [
+			{ originX: 20, originY: 22, cellSize: 4.8, cells: [[0, 0, "green"]] },
+			{
+				originX: 28.5,
+				originY: 22,
+				cellSize: 4.8,
+				cells: [
+					[0, 0, "blue"],
+					[0, 1, "blue"],
+					[0, 2, "cyan"],
+				],
+			},
+			{ originX: 20, originY: 31, cellSize: 4.8, cells: [[0, 0, "coral"]] },
+			{
+				originX: 28.5,
+				originY: 31,
+				cellSize: 4.8,
+				cells: [
+					[0, 0, "yellow"],
+					[0, 1, "yellow"],
 				],
 			},
 		],
@@ -617,6 +701,31 @@ export const ICON_SPECS: Record<string, IconGeometrySpec> = {
 		],
 	},
 	restic: {
+		wire: [
+			`<polygon points="32,13 49,22.5 49,41.5 32,51 15,41.5 15,22.5"/>`,
+			`<path d="M15 22.5L32 32L49 22.5M32 32V51"/>`,
+		],
+		groups: [],
+		polygons: [
+			...isoFaceQuads([32, 13], [17, 9.5], [-17, 9.5], [
+				[0, 0, "yellow"],
+				[1, 0, "coral"],
+				[1, 1, "yellow"],
+			]),
+			...isoFaceQuads([15, 22.5], [17, 9.5], [0, 19], [
+				[0, 0, "blue"],
+				[1, 0, "cyan"],
+				[0, 1, "green"],
+				[1, 1, "blue"],
+			]),
+			...isoFaceQuads([32, 32], [17, -9.5], [0, 19], [
+				[0, 0, "coral"],
+				[1, 0, "green"],
+				[0, 1, "yellow"],
+			]),
+		],
+	},
+	keepass: {
 		wire: [`<path d="M22 27V21A10 10 0 0 1 42 21V27"/>`, `<rect x="16" y="27" width="32" height="22" rx="4"/>`],
 		groups: [
 			{
@@ -760,21 +869,24 @@ function resolveColorMap(scheme: IconColorScheme): {
 export const ADAPTIVE_SVG_STYLE = `<style>:root{color-scheme:light dark;--pmw-bg:${LIGHT_ICON_THEME.tileBg};--pmw-frame:${LIGHT_ICON_THEME.tileStroke};--pmw-wire:${LIGHT_ICON_THEME.wireStroke};--pmw-coral:${LIGHT_ICON_THEME.cells.coral};--pmw-blue:${LIGHT_ICON_THEME.cells.blue};--pmw-yellow:${LIGHT_ICON_THEME.cells.yellow};--pmw-cyan:${LIGHT_ICON_THEME.cells.cyan};--pmw-green:${LIGHT_ICON_THEME.cells.green};--pmw-violet:${LIGHT_ICON_THEME.cells.violet};--pmw-claw:${LIGHT_ICON_THEME.cells.claw}}@media(prefers-color-scheme:dark){:root{--pmw-bg:${DARK_ICON_THEME.tileBg};--pmw-frame:${DARK_ICON_THEME.tileStroke};--pmw-wire:${DARK_ICON_THEME.wireStroke};--pmw-coral:${DARK_ICON_THEME.cells.coral};--pmw-blue:${DARK_ICON_THEME.cells.blue};--pmw-yellow:${DARK_ICON_THEME.cells.yellow};--pmw-cyan:${DARK_ICON_THEME.cells.cyan};--pmw-green:${DARK_ICON_THEME.cells.green};--pmw-violet:${DARK_ICON_THEME.cells.violet};--pmw-claw:${DARK_ICON_THEME.cells.claw}}}</style>`;
 
 function renderCellsXml(
-	groups: readonly CellSpec[],
+	spec: IconGeometrySpec,
 	cellColorFn: (c: CellColor) => string,
 	indent = "  ",
 ): string {
-	const rects: string[] = [];
-	for (const g of groups) {
+	const elements: string[] = [];
+	for (const g of spec.groups) {
 		const pitch = g.cellSize + 1;
 		for (const [row, col, color] of g.cells) {
 			const x = fmtNum(g.originX + col * pitch);
 			const y = fmtNum(g.originY + row * pitch);
 			const s = fmtNum(g.cellSize);
-			rects.push(`${indent}<rect x="${x}" y="${y}" width="${s}" height="${s}" rx="0.8" fill="${cellColorFn(color)}"/>`);
+			elements.push(`${indent}<rect x="${x}" y="${y}" width="${s}" height="${s}" rx="0.8" fill="${cellColorFn(color)}"/>`);
 		}
 	}
-	return rects.join("\n");
+	for (const [points, color] of spec.polygons ?? []) {
+		elements.push(`${indent}<polygon points="${points}" fill="${cellColorFn(color)}"/>`);
+	}
+	return elements.join("\n");
 }
 
 /**
@@ -793,7 +905,7 @@ export function renderMosaicIconInner(slug: string, scheme: IconColorScheme = "a
 		`  <g stroke="${colors.wireStroke}" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" fill="none">`,
 		...spec.wire.map((w) => `    ${w}`),
 		`  </g>`,
-		renderCellsXml(spec.groups, colors.cell, "  "),
+		renderCellsXml(spec, colors.cell, "  "),
 	].join("\n");
 }
 
@@ -826,7 +938,7 @@ export function renderPluginIconTsx(slug: string, componentName: string): string
 	if (!spec) throw new Error(`Unknown icon slug: ${slug}`);
 	const wireLines = spec.wire.map((w) => svgElementToJsx(w, "\t\t\t\t")).join("\n");
 	const cellLines = renderCellsXml(
-		spec.groups,
+		spec,
 		(c) => `var(--pmw-${c}, ${LIGHT_ICON_THEME.cells[c]})`,
 		"\t\t\t",
 	);

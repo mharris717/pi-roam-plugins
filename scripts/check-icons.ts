@@ -114,9 +114,12 @@ export function validateMosaicSvg(svg: string, label: string, scheme: IconColorS
 		}
 	}
 
-	const cellMatches = [...svg.matchAll(/<rect\b[^>]*\brx="0\.8"[^>]*\bfill="([^"]+)"\s*\/>/g)];
-	if (cellMatches.length === 0) {
-		errors.push(`${label}: must contain at least one Layer 4 Pi Mosaic cell (<rect ... rx="0.8" fill="..."/>)`);
+	const rectCells = [...svg.matchAll(/<rect\b[^>]*\brx="0\.8"[^>]*\bfill="([^"]+)"\s*\/>/g)];
+	const polyCells = [...svg.matchAll(/^\s*<polygon\b[^>]*\bpoints="[^"]+"[^>]*\bfill="([^"]+)"\s*\/>/gm)];
+	if (rectCells.length + polyCells.length === 0) {
+		errors.push(
+			`${label}: must contain at least one Layer 4 Pi Mosaic cell (<rect ... rx="0.8"/> or perspective <polygon ... fill="..."/>)`,
+		);
 	}
 
 	return errors;
