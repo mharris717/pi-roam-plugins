@@ -23,12 +23,12 @@ export function openOpenSheet(file: PackageFile): Workbook {
 	};
 }
 
-/** An element's attributes by their local names. */
+/** An element's attributes by their local names; the first counts where LibreOffice repeats one as its own. */
 type Attributes = Readonly<Record<string, string | undefined>>;
 
 function localNamed(attributes: Readonly<Record<string, string>>): Attributes {
 	const named: Record<string, string> = Object.create(null);
-	for (const key in attributes) named[localName(key)] = attributes[key] ?? "";
+	for (const key in attributes) named[localName(key)] ??= attributes[key] ?? "";
 	return named;
 }
 
