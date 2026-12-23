@@ -2,13 +2,16 @@
 // adapted from `rcarmo/piclaw` (`runtime/src/agent-pool/subscription-allowances/index.ts`).
 
 import { createHash } from "node:crypto";
+import type { KindName } from "@earendil-works/pi-roam/v1";
 import type { ProviderId } from "@earendil-works/pi-roam/v1/providers";
 import {
 	boundedUsageFetcher,
 	type Fetcher,
 	fetchAnthropicSubscriptionUsage,
 	fetchCodexSubscriptionUsage,
+	fetchDeepSeekUsage,
 	fetchGitHubCopilotSubscriptionUsage,
+	fetchMoonshotUsage,
 	fetchOpenCodeGoSubscriptionUsage,
 	fetchOpenRouterUsage,
 	fetchRadiusUsage,
@@ -19,11 +22,13 @@ import { SubscriptionUsageError } from "./window-math.ts";
 
 export interface ResolvedAllowanceCredential {
 	readonly providerId: ProviderId;
+	readonly thingKind?: KindName | undefined;
 	readonly accountName: string;
 	readonly provider: AllowanceProvider;
 	readonly token: string;
 	readonly accountId?: string | undefined;
 	readonly enterpriseUrl?: string | undefined;
+	readonly gatewayUrl?: string | undefined;
 }
 
 export interface AllowanceServiceOptions {
@@ -41,7 +46,15 @@ function defaultRedact(text: string, secret: string): string {
 
 function credentialDigest(cred: ResolvedAllowanceCredential): string {
 	return createHash("sha256")
-		.update(JSON.stringify([cred.provider, cred.token, cred.accountId ?? "", cred.enterpriseUrl ?? ""]))
+		.update(
+			JSON.stringify([
+				cred.provider,
+				cred.token,
+				cred.accountId ?? "",
+				cred.enterpriseUrl ?? "",
+				cred.gatewayUrl ?? "",
+			]),
+		)
 		.digest("hex");
 }
 
@@ -50,17 +63,24 @@ async function queryProvider(cred: ResolvedAllowanceCredential, fetchUsage: Fetc
 		case "anthropic":
 			return fetchAnthropicSubscriptionUsage(cred.token, fetchUsage);
 		case "openai-codex":
+		case "openai":
 			return fetchCodexSubscriptionUsage(cred.token, fetchUsage, cred.accountId);
 		case "github-copilot":
 			return fetchGitHubCopilotSubscriptionUsage(cred.token, fetchUsage, cred.enterpriseUrl);
 		case "opencode-go":
 			return fetchOpenCodeGoSubscriptionUsage(cred.token, fetchUsage);
 		case "radius":
-			return fetchRadiusUsage(cred.token, fetchUsage);
+			return fetchRadiusUsage(cred.token, fetchUsage, cred.gatewayUrl);
 		case "xai":
 			return fetchXaiSubscriptionUsage(cred.token, fetchUsage);
 		case "openrouter":
 			return fetchOpenRouterUsage(cred.token, fetchUsage);
+		case "deepseek":
+			return fetchDeepSeekUsage(cred.token, fetchUsage);
+		case "moonshotai":
+			return fetchMoonshotUsage(cred.token, fetchUsage, "global");
+		case "moonshotai-cn":
+			return fetchMoonshotUsage(cred.token, fetchUsage, "cn");
 	}
 }
 
@@ -92,9 +112,15 @@ export function createAllowanceService(options: AllowanceServiceOptions) {
 			cached = undefined;
 		}
 		if (cached && now() < (manual ? cached.manual : cached.next)) {
-			return cached.account.accountName === cred.accountName
+			const sameMeta =
+				cached.account.accountName === cred.accountName && cached.account.thingKind === cred.thingKind;
+			return sameMeta
 				? cached.account
-				: { ...cached.account, accountName: cred.accountName };
+				: {
+						...cached.account,
+						accountName: cred.accountName,
+						...(cred.thingKind !== undefined ? { thingKind: cred.thingKind } : {}),
+					};
 		}
 
 		let account: AllowanceAccount;
@@ -103,6 +129,7 @@ export function createAllowanceService(options: AllowanceServiceOptions) {
 			const usage = await queryProvider(cred, fetchUsage);
 			account = {
 				providerId: cred.providerId,
+				...(cred.thingKind !== undefined ? { thingKind: cred.thingKind } : {}),
 				accountName: cred.accountName,
 				provider: cred.provider,
 				usage,
@@ -116,6 +143,7 @@ export function createAllowanceService(options: AllowanceServiceOptions) {
 			const rawMessage = err instanceof SubscriptionUsageError ? err.message : "Unable to check allowances.";
 			account = {
 				providerId: cred.providerId,
+				...(cred.thingKind !== undefined ? { thingKind: cred.thingKind } : {}),
 				accountName: cred.accountName,
 				provider: cred.provider,
 				usage: cached?.account.usage ?? null,
@@ -157,8 +185,13 @@ export function createAllowanceService(options: AllowanceServiceOptions) {
 		return req;
 	}
 
-	return async (filterProviderId?: ProviderId | undefined, manual = false): Promise<AllowanceAccount[]> => {
-		const discovered = await options.listAccounts();
+	return async (
+		filterProviderId?: ProviderId | undefined,
+		manual = false,
+		listOverride?: () => Promise<readonly ResolvedAllowanceCredential[]>,
+	): Promise<AllowanceAccount[]> => {
+		const listFn = listOverride ?? options.listAccounts;
+		const discovered = await listFn();
 		const byId = new Map(discovered.map((c) => [c.providerId, c]));
 		for (const id of cache.keys()) {
 			if (!byId.has(id)) cache.delete(id);
@@ -169,7 +202,7 @@ export function createAllowanceService(options: AllowanceServiceOptions) {
 		const settled = await Promise.all(
 			targets.map((cred) =>
 				readOne(cred, manual, async () => {
-					const latest = (await options.listAccounts()).find((c) => c.providerId === cred.providerId);
+					const latest = (await listFn()).find((c) => c.providerId === cred.providerId);
 					return latest ? credentialDigest(latest) : null;
 				}),
 			),

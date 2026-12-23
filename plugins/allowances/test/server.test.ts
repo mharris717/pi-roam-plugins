@@ -11,7 +11,9 @@ import { testPlugin } from "@earendil-works/pi-roam/v1/testing";
 import {
 	fetchAnthropicSubscriptionUsage,
 	fetchCodexSubscriptionUsage,
+	fetchDeepSeekUsage,
 	fetchGitHubCopilotSubscriptionUsage,
+	fetchMoonshotUsage,
 	fetchOpenCodeGoSubscriptionUsage,
 	fetchOpenRouterUsage,
 	fetchRadiusUsage,
@@ -35,7 +37,7 @@ function jsonResponse(body: unknown, status = 200, headers?: Record<string, stri
 	});
 }
 
-it("normalises payloads across all seven subscription and credit usage adapters", async () => {
+it("normalises payloads across all eleven Pi Roam subscription and credit usage adapters", async () => {
 	const anthropic = await fetchAnthropicSubscriptionUsage("tok-ant", async () =>
 		jsonResponse({
 			five_hour: { utilization: 42, resets_at: "2026-12-23T20:00:00Z" },
@@ -128,6 +130,36 @@ it("normalises payloads across all seven subscription and credit usage adapters"
 	);
 	assert.equal(openrouter.windows[0]?.usedPercent, 30);
 	assert.equal(openrouter.balance?.available, 35);
+
+	const deepseek = await fetchDeepSeekUsage("ds_123", async () =>
+		jsonResponse({
+			is_available: true,
+			balance_infos: [
+				{ currency: "USD", total_balance: "18.75", topped_up_balance: "20.00", granted_balance: "0.00" },
+			],
+		}),
+	);
+	assert.equal(deepseek.balance?.currency, "USD");
+	assert.equal(deepseek.balance?.available, 18.75);
+
+	const moonshot = await fetchMoonshotUsage("ms_123", async () =>
+		jsonResponse({
+			data: { available_balance: 32.4, cash_balance: 30.0, voucher_balance: 2.4 },
+		}),
+	);
+	assert.equal(moonshot.balance?.currency, "USD");
+	assert.equal(moonshot.balance?.available, 32.4);
+
+	const moonshotCn = await fetchMoonshotUsage(
+		"ms_cn_123",
+		async (url) => {
+			assert.equal(url, "https://api.moonshot.cn/v1/users/me/balance");
+			return jsonResponse({ data: { available_balance: 88.0 } });
+		},
+		"cn",
+	);
+	assert.equal(moonshotCn.balance?.currency, "CNY");
+	assert.equal(moonshotCn.balance?.available, 88);
 });
 
 it("computes linear pacing, caches with Retry-After cooldowns, and scrubs secrets from errors", async () => {

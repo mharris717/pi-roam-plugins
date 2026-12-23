@@ -9,7 +9,7 @@ export const messages = allowancesPlugin.messages({
 			"Owner-only subscription window, pacing, and prepaid credit meters adapted from Kintsugi and PiClaw.",
 		railShowLabel: "Show allowances in the sidebar",
 		railShowDescription:
-			"Display a collapsible allowance meter section at the top of the Coding sidebar above Pinned and Places.",
+			"Pin a fixed allowance meter pane at the bottom of the Coding sidebar (and a compact gauge when collapsed).",
 		commandOpenPane: "Open allowances pane",
 		commandToggleSidebar: "Toggle sidebar allowances",
 		commandOpenSettings: "Open allowances settings…",

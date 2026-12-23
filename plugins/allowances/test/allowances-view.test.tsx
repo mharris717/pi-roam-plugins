@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { afterEach, beforeEach, it } from "node:test";
-import { allow, constant, BACKGROUND_CONTEXT as context } from "@earendil-works/pi-roam/v1";
+import { allow, constant, BACKGROUND_CONTEXT as context, type KindName } from "@earendil-works/pi-roam/v1";
 import { ModelProvider } from "@earendil-works/pi-roam/v1/providers";
 import { ids } from "@earendil-works/pi-roam/v1/testing";
 import { type PageStandIns, pageStandIns } from "@earendil-works/pi-roam/v1/testing/page";
@@ -13,56 +13,62 @@ import allowancesWeb from "../web.tsx";
 const pi = ids.workspace("pi");
 const ownerPerson = ids.person("owner");
 
-const SAMPLE_ACCOUNTS: AllowanceAccount[] = [
-	{
-		providerId: ids.thing("codex", ModelProvider),
-		accountName: "Codex Team",
-		provider: "openai-codex",
-		stale: false,
-		error: null,
-		usage: {
-			plan: "team",
-			checkedAt: "2026-12-23T16:00:00Z",
-			allowed: true,
-			limitReached: false,
-			windows: [
-				{
-					limitName: "Codex",
-					meteredFeature: null,
-					kind: "primary",
-					usedPercent: 44,
-					durationSeconds: 18_000,
-					resetsAt: "2026-12-23T20:00:00Z",
-				},
-			],
-		},
+const copilotId = ids.thing("copilot", ModelProvider);
+const radiusId = ids.thing("radius", ModelProvider);
+
+const COPILOT_ACCOUNT: AllowanceAccount = {
+	providerId: copilotId,
+	thingKind: "pi.providers.github-copilot" as KindName,
+	accountName: "GitHub Copilot",
+	provider: "github-copilot",
+	stale: false,
+	error: null,
+	usage: {
+		plan: "individual_pro",
+		checkedAt: "2026-12-23T16:00:00Z",
+		allowed: true,
+		limitReached: false,
+		windows: [
+			{
+				limitName: "Premium requests",
+				meteredFeature: null,
+				kind: "primary",
+				usedPercent: 35,
+				durationSeconds: 2_592_000,
+				resetsAt: "2027-01-01T00:00:00Z",
+			},
+		],
 	},
-	{
-		providerId: ids.thing("radius", ModelProvider),
-		accountName: "Radius Credits",
-		provider: "radius",
-		stale: false,
-		error: null,
-		usage: {
-			plan: null,
-			checkedAt: "2026-12-23T16:00:00Z",
-			allowed: null,
-			limitReached: null,
-			windows: [],
-			balance: { currency: "USD", available: 84.2, monthSpend: 15.8 },
-		},
+};
+
+const RADIUS_ACCOUNT: AllowanceAccount = {
+	providerId: radiusId,
+	thingKind: "pi.providers.radius" as KindName,
+	accountName: "Radius Credits",
+	provider: "radius",
+	stale: false,
+	error: null,
+	usage: {
+		plan: null,
+		checkedAt: "2026-12-23T16:00:00Z",
+		allowed: null,
+		limitReached: null,
+		windows: [],
+		balance: { currency: "USD", available: 84.2, monthSpend: 15.8 },
 	},
-];
+};
 
 function Root() {
 	const Page = useRegistry(PageRoot);
 	return Page === undefined ? null : <Page />;
 }
 
-let page: PageStandIns;
+let page: PageStandIns | undefined;
+let servedAccounts: AllowanceAccount[] = [];
 let listCalls = 0;
 
-beforeEach(async () => {
+async function startPage(accounts: AllowanceAccount[], address = "/?modal=pi.chrome.me/allowances") {
+	servedAccounts = accounts;
 	listCalls = 0;
 	page = await pageStandIns(
 		{
@@ -78,9 +84,13 @@ beforeEach(async () => {
 						host.serve(
 							Allowances,
 							() => ({
-								list: async () => {
+								list: async ({ providerId }) => {
 									listCalls++;
-									return { accounts: SAMPLE_ACCOUNTS };
+									const filtered =
+										providerId !== undefined
+											? servedAccounts.filter((a) => a.providerId === providerId)
+											: servedAccounts;
+									return { accounts: filtered };
 								},
 							}),
 							{ admit: () => constant(allow({})) },
@@ -94,6 +104,7 @@ beforeEach(async () => {
 				"chrome",
 				"commands",
 				"preferences",
+				"providers",
 				"sessions",
 				"transcript",
 				"mentions",
@@ -101,49 +112,102 @@ beforeEach(async () => {
 				"coding",
 			],
 			facets: [{ name: "rcarmo.allowances", facet: allowancesWeb }],
-			address: "/?modal=pi.chrome.me/allowances",
+			address,
 		},
 		context,
 	);
 	page.render(<Root />);
+	return page;
+}
+
+beforeEach(() => {
+	page = undefined;
 });
 
-afterEach(() => page.close(context));
+afterEach(async () => {
+	if (page !== undefined) {
+		await page.close(context);
+		page = undefined;
+	}
+});
 
-it("renders the Allowances rail gauges and preference section without internal dialog icons, and toggles cleanly", async () => {
+it("hides the sidebar dock and pacing legend completely when no supported provider is connected", async () => {
+	const activePage = await startPage([]);
 	await waitFor(() => {
-		assert.ok(document.querySelector("[data-allowances-settings]") !== null, "renders Allowances preference section");
-		const rail = document.querySelector("[data-allowances-rail]");
-		assert.ok(rail !== null, "renders Allowances sidebar rail panel");
-		assert.equal(rail.querySelectorAll("[data-allowance-account]").length, 2, "renders both provider accounts");
+		assert.ok(document.querySelector("[data-allowances-settings]") !== null);
+		assert.equal(listCalls, 1);
 	});
 
-	assert.ok(
-		document.querySelector('[role="dialog"] [data-allowances-icon]') !== null,
-		"renders AllowancesIcon on left preference tab",
-	);
-	assert.equal(
-		document.querySelector("[data-allowances-settings] [data-allowances-icon]"),
-		null,
-		"omits plugin icon inside dialog content pane",
-	);
-	assert.equal(listCalls, 1);
+	assert.equal(document.querySelector("[data-allowances-rail]"), null, "no empty sidebar pane when 0 accounts");
+	assert.equal(document.querySelector("[data-allowances-legend]"), null, "no legend when 0 accounts");
+	assert.equal(document.querySelector("[data-allowances-compact]"), null, "no compact gauge when 0 accounts");
+	assert.deepEqual(activePage.errors, []);
+});
 
-	const refreshBtn = document.querySelector<HTMLButtonElement>("[data-allowances-refresh]");
-	assert.ok(refreshBtn !== null);
-	await page.user.click(refreshBtn);
-	await waitFor(() => assert.equal(listCalls, 2, "manual refresh triggers list({ refresh: true })"));
+it("docks at the bottom of the sidebar, updates with the active chat provider, and shows a compact gauge when collapsed", async () => {
+	const activePage = await startPage([RADIUS_ACCOUNT, COPILOT_ACCOUNT]);
 
-	// Unchecking the sidebar preference hides the rail panel immediately
+	await waitFor(() => {
+		assert.ok(document.querySelector("[data-allowances-settings]") !== null);
+		const rail = document.querySelector<HTMLElement>("[data-allowances-rail]");
+		assert.ok(rail !== null, "renders fixed bottom sidebar pane");
+		assert.equal(rail.querySelectorAll("[data-allowance-account]").length, 2, "renders both connected providers");
+		assert.ok(
+			rail.querySelector("[data-allowances-legend]") !== null,
+			"renders legend when window provider connected",
+		);
+	});
+
+	// Verify the dock sits at the bottom of the sidebar immediately before `[data-coding-rail-foot]` (not inside scroll)
+	const dock = document.querySelector<HTMLElement>("[data-coding-sidebar] [data-rcarmo-rail-dock]");
+	const foot = document.querySelector<HTMLElement>("[data-coding-sidebar] [data-coding-rail-foot]");
+	const slot = dock?.querySelector<HTMLElement>('[data-rcarmo-rail-slot="allowances"]') ?? null;
+	assert.ok(dock !== null && foot !== null && slot !== null, "mounts bottom dock slot");
+	assert.equal(dock.nextElementSibling, foot, "docks immediately above [data-coding-rail-foot]");
+	assert.equal(dock.closest("[data-coding-rail-scroll]"), null, "sits outside scrolling places/sessions list");
+	assert.equal(slot.style.order, "10", "reserves order 10 so CPU pane at order 20 docks below it");
+
+	// Simulate active chat composer switching its selected model/provider to GitHub Copilot
+	const fakeComposer = document.createElement("div");
+	fakeComposer.setAttribute("data-focused", "");
+	fakeComposer.innerHTML = `<div data-composer-root=""><span><span data-providers-name="">Claude Sonnet</span><span>(GitHub Copilot)</span></span></div>`;
+	document.body.append(fakeComposer);
+
+	await waitFor(() => {
+		const rail = document.querySelector<HTMLElement>("[data-allowances-rail]")!;
+		const cards = [...rail.querySelectorAll<HTMLDetailsElement>("[data-allowance-account]")];
+		assert.equal(cards[0]?.dataset.allowanceAccount, copilotId, "moves active chat provider to top");
+		assert.equal(cards[0]?.open, true, "expands active chat provider");
+		assert.equal(cards[1]?.open, false, "collapses inactive provider in compact bottom rail");
+	});
+
+	// Collapse the desktop sidebar and verify the active allowance icon/ring gauge stays visible
+	const collapseBtn = document.querySelector<HTMLElement>("[data-coding-rail-collapse]");
+	assert.ok(collapseBtn !== null, "finds sidebar collapse trigger");
+	await activePage.user.click(collapseBtn);
+
+	await waitFor(() => {
+		const compact = document.querySelector<HTMLElement>("[data-coding-sidebar] [data-allowances-compact]");
+		assert.ok(compact !== null, "renders compact allowance gauge when sidebar is collapsed");
+		assert.equal(compact.dataset.allowancesCompact, copilotId, "compact gauge tracks active chat provider");
+		assert.ok(
+			compact.querySelector('[data-provider-mark="github-copilot"]') !== null,
+			"renders native GitHub Copilot ProviderMark inside collapsed ring gauge",
+		);
+	});
+
+	// Expand sidebar again and uncheck preference -> hides sidebar pane cleanly
+	await activePage.user.click(collapseBtn);
 	const railCheckbox = document.querySelector<HTMLElement>(
 		"[data-allowances-rail-checkbox][role='checkbox'], [data-allowances-rail-checkbox] [role='checkbox']",
 	);
 	assert.ok(railCheckbox !== null);
-	await page.user.click(railCheckbox);
+	await activePage.user.click(railCheckbox);
 
 	await waitFor(() => {
-		assert.equal(document.querySelector("[data-allowances-rail]"), null, "hides sidebar rail panel when unchecked");
+		assert.equal(document.querySelector("[data-allowances-rail]"), null, "hides sidebar pane when unchecked");
 	});
 
-	assert.deepEqual(page.errors, []);
+	fakeComposer.remove();
+	assert.deepEqual(activePage.errors, []);
 });

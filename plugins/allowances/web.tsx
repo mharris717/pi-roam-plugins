@@ -1,11 +1,13 @@
-// Web facet for `rcarmo.allowances`: contributes the owner-only collapsible sidebar meter (`CodingRailSections`),
+// Web facet for `rcarmo.allowances`: contributes the owner-only fixed bottom sidebar meter
+// (above `[data-coding-rail-foot]`, with a compact circular gauge when the sidebar is collapsed),
 // the splittable session `AllowancesPane` (`SessionParts`), `Your preferences -> Allowances`, and ⌘K commands.
 
 import "./allowances.css";
-import { IconButton, Stack } from "@earendil-works/elanor-react";
+import { IconButton, Stack, Tooltip } from "@earendil-works/elanor-react";
 import {
 	BACKGROUND_CONTEXT,
 	defineFacet,
+	type KindName,
 	type SessionId,
 	Translations,
 	withAbortSignal,
@@ -31,18 +33,18 @@ import {
 	useMessages,
 } from "@earendil-works/pi-roam/v1/web";
 import { MeModalRoute } from "@earendil-works/pi-roam/v1/web/chrome";
-import { CodingRailSections } from "@earendil-works/pi-roam/v1/web/coding";
 import { openModalRoute } from "@earendil-works/pi-roam/v1/web/kit";
 import { preferenceSection, usePreference } from "@earendil-works/pi-roam/v1/web/preferences";
-import { useMainConversation } from "@earendil-works/pi-roam/v1/web/sessions";
+import { ProviderMark } from "@earendil-works/pi-roam/v1/web/providers";
+import { useMainConversation, usePaneConversations } from "@earendil-works/pi-roam/v1/web/sessions";
 import {
 	SessionParts,
 	type SideCommandsProps,
 	type SidePartProps,
 	sidePart,
-	useSessionSide,
 } from "@earendil-works/pi-roam/v1/web/transcript";
 import { type CSSProperties, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
+import { createPortal } from "react-dom";
 import {
 	type AllowanceAccount,
 	type AllowanceProvider,
@@ -63,19 +65,41 @@ const CHOICE_MODEL = ["model"] as const;
 const EMPTY_READ = [] as const;
 const POLL_INTERVAL_MS = 60_000;
 const CLOCK_INTERVAL_MS = 15_000;
+/** Shared bottom-dock ordering: Allowances sits at 10 so a CPU/system pane at 20 docks directly below it. */
+const ALLOWANCES_DOCK_ORDER = 10;
 
-const PROVIDER_META: Readonly<Record<AllowanceProvider, readonly [string, string]>> = {
-	"github-copilot": ["GitHub Copilot", "Subscription"],
-	"openai-codex": ["ChatGPT / Codex", "Subscription"],
-	anthropic: ["Anthropic", "Subscription OAuth"],
-	xai: ["xAI", "Subscription OAuth"],
-	radius: ["Radius", "Prepaid credits"],
-	"opencode-go": ["OpenCode Go", "Subscription API key"],
-	openrouter: ["OpenRouter", "API credits"],
+const PROVIDER_META: Readonly<Record<AllowanceProvider, readonly [string, string, KindName]>> = {
+	"github-copilot": ["GitHub Copilot", "Subscription", "pi.providers.github-copilot" as KindName],
+	"openai-codex": ["OpenAI Codex", "Subscription", "pi.providers.openai-codex" as KindName],
+	openai: ["OpenAI", "ChatGPT OAuth", "pi.providers.openai" as KindName],
+	anthropic: ["Anthropic", "Subscription OAuth", "pi.providers.anthropic" as KindName],
+	xai: ["xAI", "Subscription OAuth", "pi.providers.xai" as KindName],
+	radius: ["Radius", "Prepaid credits", "pi.providers.radius" as KindName],
+	"opencode-go": ["OpenCode Go", "Subscription", "pi.providers.opencode-go" as KindName],
+	openrouter: ["OpenRouter", "API credits", "pi.providers.openrouter" as KindName],
+	deepseek: ["DeepSeek", "Prepaid balance", "pi.providers.deepseek" as KindName],
+	moonshotai: ["Moonshot AI", "Prepaid balance", "pi.providers.moonshotai" as KindName],
+	"moonshotai-cn": ["Moonshot AI CN", "Prepaid balance", "pi.providers.moonshotai-cn" as KindName],
 };
 
 const numberFmt = new Intl.NumberFormat(undefined, { maximumFractionDigits: 2 });
 const dateFmt = new Intl.DateTimeFormat(undefined, { dateStyle: "medium", timeStyle: "short" });
+
+function DisclosureChevron() {
+	return (
+		<span aria-hidden="true" className="allowance-chevron">
+			<svg aria-hidden="true" fill="none" height="10" viewBox="0 0 12 12" width="10">
+				<path
+					d="M4.25 2.5L7.75 6L4.25 9.5"
+					stroke="currentColor"
+					strokeLinecap="round"
+					strokeLinejoin="round"
+					strokeWidth="1.5"
+				/>
+			</svg>
+		</span>
+	);
+}
 
 function clampPct(n: number): number {
 	return Math.max(0, Math.min(100, n));
@@ -172,21 +196,33 @@ export const OpenAllowancesSettingsCommand: Command = {
 	icon: AllowancesIcon,
 };
 
+let activeSessionPaneOpener: (() => void) | undefined;
+const openerListeners = new Set<() => void>();
+
+function setSessionPaneOpener(fn: (() => void) | undefined): void {
+	activeSessionPaneOpener = fn;
+	for (const listener of openerListeners) listener();
+}
+
+function useSessionPaneOpener(): (() => void) | undefined {
+	const [opener, setOpener] = useState<(() => void) | undefined>(() => activeSessionPaneOpener);
+	useEffect(() => {
+		const sync = () => setOpener(() => activeSessionPaneOpener);
+		openerListeners.add(sync);
+		sync();
+		return () => {
+			openerListeners.delete(sync);
+		};
+	}, []);
+	return opener;
+}
+
 export default defineFacet((_host, self) => {
 	self.contribute(Translations, messages.translations);
-	pageHold(self, AllowancesGlobalCommandsHold);
+	pageHold(self, AllowancesPageHold);
 	command(self, OpenAllowancesPaneCommand);
 	command(self, ToggleSidebarAllowancesCommand);
 	command(self, OpenAllowancesSettingsCommand);
-
-	self.contribute(CodingRailSections, [
-		{
-			slot: "body",
-			part: allowancesPlugin.id("rail"),
-			order: 5,
-			component: AllowancesRailSection,
-		},
-	]);
 
 	self.contribute(SessionParts, [
 		sidePart({
@@ -207,10 +243,15 @@ export default defineFacet((_host, self) => {
 	});
 });
 
-function AllowancesGlobalCommandsHold() {
+function AllowancesPageHold() {
 	const me = useMe();
 	const isOwner = me?.kind === "person" && me.owner;
-	const [railShown, setRailShown] = usePreference(RailPanelPreference);
+	const prefHold = useHeld(MyPreferences, isOwner ? { key: RailPanelPreference.name } : undefined, CURRENT);
+	const railShown =
+		prefHold.kind === "ready"
+			? readPreferenceValue(RailPanelPreference, prefHold.held.data.current)
+			: RailPanelPreference.default;
+	const [, setRailShown] = usePreference(RailPanelPreference);
 	const action = useAction();
 
 	useCommand(
@@ -218,13 +259,25 @@ function AllowancesGlobalCommandsHold() {
 		isOwner ? () => action.run((ctx) => setRailShown(!railShown, ctx)) : undefined,
 	);
 	useCommand(OpenAllowancesSettingsCommand, isOwner ? () => openModalRoute(MeModalRoute, ["allowances"]) : undefined);
-	return null;
+
+	if (!isOwner || !railShown) return null;
+	return <AllowancesBottomDockController />;
 }
 
 function AllowancesSessionCommands({ open }: SideCommandsProps<undefined>) {
 	const me = useMe();
 	const isOwner = me?.kind === "person" && me.owner;
 	useCommand(OpenAllowancesPaneCommand, isOwner ? () => open() : undefined);
+
+	useEffect(() => {
+		if (!isOwner) return;
+		const handler = () => open();
+		setSessionPaneOpener(handler);
+		return () => {
+			if (activeSessionPaneOpener === handler) setSessionPaneOpener(undefined);
+		};
+	}, [isOwner, open]);
+
 	return null;
 }
 
@@ -234,6 +287,7 @@ interface AllowancePollState {
 	readonly error: string | undefined;
 	readonly now: number;
 	readonly refresh: () => void;
+	readonly refreshProvider: (providerId: ProviderId) => void;
 }
 
 type StoreSnapshot = {
@@ -262,26 +316,42 @@ function resetSharedStoreIfIdle(): void {
 function triggerSharedLoad(
 	client: {
 		list(
-			args: { refresh?: boolean },
+			args: { refresh?: boolean; providerId?: ProviderId },
 			ctx: ReturnType<typeof withAbortSignal>,
 		): Promise<{ accounts: AllowanceAccount[] }>;
 	},
 	manual: boolean,
+	targetProviderId?: ProviderId,
 ): void {
 	if (typeof document !== "undefined" && document.visibilityState === "hidden") return;
 	if (sharedInflight !== null) {
-		if (!manual) return;
+		if (!manual && targetProviderId === undefined) return;
 		sharedInflight.abort();
 	}
 	const controller = new AbortController();
 	sharedInflight = controller;
 	publishStore({ ...sharedSnapshot, loading: true });
 	void client
-		.list({ ...(manual ? { refresh: true } : {}) }, withAbortSignal(controller.signal, BACKGROUND_CONTEXT))
+		.list(
+			{
+				...(manual ? { refresh: true } : {}),
+				...(targetProviderId !== undefined ? { providerId: targetProviderId } : {}),
+			},
+			withAbortSignal(controller.signal, BACKGROUND_CONTEXT),
+		)
 		.then(
 			(res) => {
 				if (controller.signal.aborted) return;
-				publishStore({ accounts: res.accounts, loading: false, error: undefined });
+				let nextAccounts = res.accounts;
+				if (targetProviderId !== undefined && sharedSnapshot.accounts.length > 0) {
+					const byId = new Map(res.accounts.map((a) => [a.providerId, a]));
+					const merged = sharedSnapshot.accounts.map((a) => byId.get(a.providerId) ?? a);
+					for (const item of res.accounts) {
+						if (!merged.some((a) => a.providerId === item.providerId)) merged.push(item);
+					}
+					nextAccounts = merged;
+				}
+				publishStore({ accounts: nextAccounts, loading: false, error: undefined });
 			},
 			(err: unknown) => {
 				if (controller.signal.aborted) return;
@@ -359,82 +429,394 @@ function useAllowancesData(enabled: boolean): AllowancePollState {
 		refresh: useCallback(() => {
 			if (clientRef.current !== undefined) triggerSharedLoad(clientRef.current, true);
 		}, []),
+		refreshProvider: useCallback((providerId: ProviderId) => {
+			if (clientRef.current !== undefined) triggerSharedLoad(clientRef.current, false, providerId);
+		}, []),
 	};
 }
 
-/** Tracks the currently mounted Coding session in the main area so the rail can prioritise its account (#2248). */
-function useMountedCodingSession(): SessionId | undefined {
-	const [sessionId, setSessionId] = useState<SessionId | undefined>(() => {
-		const id = document.querySelector<HTMLElement>("[data-coding-session]")?.dataset.codingSession?.trim();
-		return id ? (id as SessionId) : undefined;
-	});
+/** Reads the `(ProviderLabel)` text rendered inside the active composer's `ModelPicker` (Start screen or optimistic pick). */
+function readActiveComposerProviderLabel(): string | undefined {
+	const nameEl =
+		document.querySelector<HTMLElement>("[data-focused] [data-composer-root] [data-providers-name]") ??
+		document.querySelector<HTMLElement>("main [data-composer-root] [data-providers-name]") ??
+		document.querySelector<HTMLElement>("[data-composer-root] [data-providers-name]");
+	const siblingText = nameEl?.nextElementSibling?.textContent?.trim();
+	if (!siblingText) return undefined;
+	const match = /^\((.+)\)$/.exec(siblingText);
+	return match?.[1]?.trim() || undefined;
+}
+
+/** Reads the focused pane's title inside an active Coding session (so focused subagent tabs resolve their own model). */
+function readFocusedSessionPaneTitle(): string | undefined {
+	return document
+		.querySelector<HTMLElement>("[data-coding-session] [data-focused] [data-active] [data-pane-title]")
+		?.textContent?.trim();
+}
+
+interface ActiveChatContext {
+	readonly session: SessionId | undefined;
+	readonly focusedPaneTitle: string | undefined;
+	readonly pickerProviderLabel: string | undefined;
+}
+
+function readDomChatContext(): ActiveChatContext {
+	const rawSession = document.querySelector<HTMLElement>("[data-coding-session]")?.dataset.codingSession?.trim();
+	return {
+		session: rawSession ? (rawSession as SessionId) : undefined,
+		focusedPaneTitle: readFocusedSessionPaneTitle(),
+		pickerProviderLabel: readActiveComposerProviderLabel(),
+	};
+}
+
+function useDomChatContext(): ActiveChatContext {
+	const [ctx, setCtx] = useState<ActiveChatContext>(readDomChatContext);
 
 	useEffect(() => {
+		let queued = false;
 		const sync = () => {
-			const id = document.querySelector<HTMLElement>("[data-coding-session]")?.dataset.codingSession?.trim();
-			const next = id ? (id as SessionId) : undefined;
-			setSessionId((prev) => (prev === next ? prev : next));
+			if (queued) return;
+			queued = true;
+			queueMicrotask(() => {
+				queued = false;
+				const next = readDomChatContext();
+				setCtx((prev) =>
+					prev.session === next.session &&
+					prev.focusedPaneTitle === next.focusedPaneTitle &&
+					prev.pickerProviderLabel === next.pickerProviderLabel
+						? prev
+						: next,
+				);
+			});
 		};
 		const observer = new MutationObserver(sync);
 		observer.observe(document.body, {
 			childList: true,
 			subtree: true,
+			characterData: true,
 			attributes: true,
-			attributeFilter: ["data-coding-session"],
+			attributeFilter: ["data-coding-session", "data-focused", "data-active"],
 		});
 		return () => observer.disconnect();
 	}, []);
 
-	return sessionId;
+	return ctx;
 }
 
-function useActiveSessionProvider(
-	session: SessionId | undefined,
-	conversation?: ConversationKey | undefined,
-): ProviderId | undefined {
-	const mainHold = useMainConversation(session ?? ("" as SessionId));
-	const resolvedConv =
-		conversation ?? (session !== undefined && mainHold.kind === "ready" ? mainHold.main : undefined);
+/** Resolves the live `ProviderId` selected in an active Coding session (main chat or focused subagent chat). */
+function SessionActiveProviderProbe({
+	session,
+	focusedPaneTitle,
+	onProvider,
+}: {
+	readonly session: SessionId;
+	readonly focusedPaneTitle: string | undefined;
+	readonly onProvider: (providerId: ProviderId | undefined) => void;
+}) {
+	const mainHold = useMainConversation(session);
+	const panesHold = usePaneConversations(session);
+
+	const activeConversation = useMemo<ConversationKey | undefined>(() => {
+		if (panesHold.kind === "ready" && focusedPaneTitle) {
+			const sub = panesHold.conversations.find((c) => c.kind === "subagent" && c.name === focusedPaneTitle);
+			if (sub) return sub.conversation;
+		}
+		return mainHold.kind === "ready" ? mainHold.main : undefined;
+	}, [panesHold, focusedPaneTitle, mainHold]);
+
 	const choiceHold = useHeld(
 		ConversationChoice,
-		session !== undefined && resolvedConv !== undefined ? { session, conversation: resolvedConv } : undefined,
+		activeConversation !== undefined ? { session, conversation: activeConversation } : undefined,
 		CHOICE_MODEL,
 	);
-	return choiceHold.kind === "ready" ? (choiceHold.held.data.model?.provider ?? undefined) : undefined;
+	const providerId = choiceHold.kind === "ready" ? (choiceHold.held.data.model?.provider ?? undefined) : undefined;
+
+	useEffect(() => {
+		onProvider(providerId);
+	}, [providerId, onProvider]);
+
+	return null;
 }
 
-function AllowancesRailSection() {
-	const me = useMe();
-	const isOwner = me?.kind === "person" && me.owner;
-	const prefHold = useHeld(MyPreferences, isOwner ? { key: RailPanelPreference.name } : undefined, CURRENT);
-	const shown =
-		prefHold.kind === "ready"
-			? readPreferenceValue(RailPanelPreference, prefHold.held.data.current)
-			: RailPanelPreference.default;
+interface DockMount {
+	readonly id: string;
+	readonly slot: HTMLElement;
+	readonly collapsed: boolean;
+}
 
-	const session = useMountedCodingSession();
-	const activeProviderId = useActiveSessionProvider(session);
-	const side = useSessionSide();
-	const state = useAllowancesData(isOwner && shown);
+let slotIdSeq = 0;
+const slotIds = new WeakMap<HTMLElement, string>();
 
-	if (!isOwner || !shown) return null;
+function slotKeyOf(el: HTMLElement): string {
+	let id = slotIds.get(el);
+	if (!id) {
+		slotIdSeq += 1;
+		id = `allowances-slot-${slotIdSeq}`;
+		slotIds.set(el, id);
+	}
+	return id;
+}
+
+/** Ensures a shared `[data-rcarmo-rail-dock]` container exists immediately before `footEl` and mounts an ordered slot. */
+function ensureDockSlot(footEl: HTMLElement, slotName: string, order: number): HTMLElement | null {
+	const parent = footEl.parentElement;
+	if (!parent) return null;
+	let dock = parent.querySelector<HTMLElement>(":scope > [data-rcarmo-rail-dock]");
+	if (!dock) {
+		dock = document.createElement("div");
+		dock.setAttribute("data-rcarmo-rail-dock", "");
+		parent.insertBefore(dock, footEl);
+	} else if (dock.nextElementSibling !== footEl) {
+		parent.insertBefore(dock, footEl);
+	}
+	let slot = dock.querySelector<HTMLElement>(`:scope > [data-rcarmo-rail-slot="${slotName}"]`);
+	if (!slot) {
+		slot = document.createElement("div");
+		slot.setAttribute("data-rcarmo-rail-slot", slotName);
+		slot.style.order = String(order);
+		dock.append(slot);
+	}
+	return slot;
+}
+
+function useSidebarBottomDockSlots(): readonly DockMount[] {
+	const [mounts, setMounts] = useState<readonly DockMount[]>([]);
+
+	useEffect(() => {
+		const createdSlots = new Set<HTMLElement>();
+
+		const sync = () => {
+			const foots = [...document.querySelectorAll<HTMLElement>("[data-coding-rail-foot]")];
+			const next: DockMount[] = [];
+			const seenSlots = new Set<HTMLElement>();
+
+			for (const foot of foots) {
+				const slot = ensureDockSlot(foot, "allowances", ALLOWANCES_DOCK_ORDER);
+				if (!slot) continue;
+				createdSlots.add(slot);
+				seenSlots.add(slot);
+				const sidebar = foot.closest<HTMLElement>("[data-coding-sidebar]");
+				const collapsed = sidebar?.hasAttribute("data-collapsed") ?? false;
+				next.push({ id: slotKeyOf(slot), slot, collapsed });
+			}
+
+			for (const staleSlot of [...createdSlots]) {
+				if (!seenSlots.has(staleSlot) || !staleSlot.isConnected) {
+					const parentDock = staleSlot.parentElement;
+					staleSlot.remove();
+					if (parentDock?.hasAttribute("data-rcarmo-rail-dock") && parentDock.childElementCount === 0) {
+						parentDock.remove();
+					}
+					createdSlots.delete(staleSlot);
+				}
+			}
+
+			setMounts((prev) => {
+				if (
+					prev.length === next.length &&
+					prev.every((p, i) => p.slot === next[i]?.slot && p.collapsed === next[i]?.collapsed)
+				) {
+					return prev;
+				}
+				return next;
+			});
+		};
+
+		sync();
+		const observer = new MutationObserver(sync);
+		observer.observe(document.body, {
+			childList: true,
+			subtree: true,
+			attributes: true,
+			attributeFilter: ["data-collapsed", "data-coding-rail-foot"],
+		});
+
+		return () => {
+			observer.disconnect();
+			for (const slot of createdSlots) {
+				const parentDock = slot.parentElement;
+				slot.remove();
+				if (parentDock?.hasAttribute("data-rcarmo-rail-dock") && parentDock.childElementCount === 0) {
+					parentDock.remove();
+				}
+			}
+		};
+	}, []);
+
+	return mounts;
+}
+
+function resolveActiveAccount(
+	accounts: readonly AllowanceAccount[],
+	activeProviderId: ProviderId | undefined,
+	pickerProviderLabel: string | undefined,
+): AllowanceAccount | undefined {
+	if (activeProviderId !== undefined) {
+		const byId = accounts.find((a) => a.providerId === activeProviderId);
+		if (byId !== undefined) return byId;
+	}
+	if (pickerProviderLabel) {
+		const norm = pickerProviderLabel.toLowerCase();
+		const byLabel = accounts.find(
+			(a) => a.accountName.toLowerCase() === norm || PROVIDER_META[a.provider][0].toLowerCase() === norm,
+		);
+		if (byLabel !== undefined) return byLabel;
+	}
+	return undefined;
+}
+
+function AllowancesBottomDockController() {
+	const domChat = useDomChatContext();
+	const [sessionProviderId, setSessionProviderId] = useState<ProviderId | undefined>(undefined);
+	const effectiveProviderId = domChat.session !== undefined ? sessionProviderId : undefined;
+
+	const state = useAllowancesData(true);
+	const activeAccount = useMemo(
+		() => resolveActiveAccount(state.accounts, effectiveProviderId, domChat.pickerProviderLabel),
+		[state.accounts, effectiveProviderId, domChat.pickerProviderLabel],
+	);
+	const activeAccountId = activeAccount?.providerId;
+	const prevActiveRef = useRef<ProviderId | undefined>(undefined);
+
+	useEffect(() => {
+		if (activeAccountId !== undefined && activeAccountId !== prevActiveRef.current) {
+			prevActiveRef.current = activeAccountId;
+			state.refreshProvider(activeAccountId);
+		} else if (activeAccountId === undefined) {
+			prevActiveRef.current = undefined;
+		}
+	}, [activeAccountId, state.refreshProvider]);
+
+	const mounts = useSidebarBottomDockSlots();
+	const openPane = useSessionPaneOpener();
+
+	// Hide the sidebar dock completely when no supported provider is connected.
+	const showInSidebar = state.accounts.length > 0;
+	const featured = activeAccount ?? state.accounts[0];
+	const activeKey = `${domChat.session ?? "start"}:${activeAccountId ?? domChat.pickerProviderLabel ?? ""}`;
 
 	return (
-		<div className="allowances-root allowances-rail-card" data-allowances-rail="">
-			<AllowancesPanelContent
-				activeProviderId={activeProviderId}
-				activeSessionKey={session ?? null}
-				onOpenPane={side ? () => side.open(AllowancesPane) : undefined}
-				state={state}
-			/>
+		<>
+			{domChat.session !== undefined ? (
+				<SessionActiveProviderProbe
+					focusedPaneTitle={domChat.focusedPaneTitle}
+					onProvider={setSessionProviderId}
+					session={domChat.session}
+				/>
+			) : null}
+			{showInSidebar
+				? mounts.map((mount) =>
+						createPortal(
+							mount.collapsed && featured !== undefined ? (
+								<CollapsedAllowanceGauge
+									account={featured}
+									now={state.now}
+									onActivate={openPane ?? (() => openModalRoute(MeModalRoute, ["allowances"]))}
+								/>
+							) : (
+								<div className="allowances-root allowances-rail-pane" data-allowances-rail="">
+									<AllowancesPanelContent
+										activeAccountId={activeAccountId}
+										activeContextKey={activeKey}
+										compactRail
+										onOpenPane={openPane}
+										state={state}
+									/>
+								</div>
+							),
+							mount.slot,
+							mount.id,
+						),
+					)
+				: null}
+		</>
+	);
+}
+
+function CollapsedAllowanceGauge({
+	account,
+	now,
+	onActivate,
+}: {
+	readonly account: AllowanceAccount;
+	readonly now: number;
+	readonly onActivate: () => void;
+}) {
+	const [, subtitle, fallbackKind] = PROVIDER_META[account.provider];
+	const markKind = account.thingKind ?? fallbackKind;
+	const windows = account.usage?.windows ?? [];
+	const primary = windows.find((w) => w.kind === "primary") ?? windows[0];
+	const balance = account.usage?.balance;
+
+	let ringStyle: CSSProperties;
+	let summaryLine: string;
+
+	if (primary !== undefined) {
+		const view = buildWindowView(primary, now);
+		ringStyle = view.style;
+		const remPct = clampPct(100 - primary.usedPercent);
+		summaryLine = `${account.accountName} · ${fmtPercent(remPct)} remaining (${view.resetText})`;
+	} else if (balance !== undefined) {
+		const healthy = balance.available > 0;
+		ringStyle = {
+			"--allow-shared-end": "0%",
+			"--allow-gap-end": "100%",
+			"--allow-gap": healthy ? "var(--semantic-color-icon-positive)" : "var(--semantic-color-icon-negative)",
+		} as CSSProperties;
+		summaryLine = `${account.accountName} · ${fmtMoney(balance.currency, balance.available)} left`;
+	} else if (account.error !== null) {
+		ringStyle = {
+			"--allow-shared-end": "0%",
+			"--allow-gap-end": "100%",
+			"--allow-gap": "var(--semantic-color-icon-negative)",
+		} as CSSProperties;
+		summaryLine = `${account.accountName} · ${account.error}`;
+	} else {
+		ringStyle = {
+			"--allow-shared-end": "0%",
+			"--allow-gap-end": "100%",
+			"--allow-gap": "var(--semantic-color-icon-secondary)",
+		} as CSSProperties;
+		summaryLine = `${account.accountName} · ${subtitle}`;
+	}
+
+	return (
+		<div className="allowances-compact-wrap" data-allowances-compact={account.providerId}>
+			<Tooltip.Root>
+				<Tooltip.Trigger
+					render={
+						<button
+							aria-label={summaryLine}
+							className="allowances-compact-btn"
+							data-allowances-compact-trigger=""
+							onClick={onActivate}
+							type="button"
+						/>
+					}
+				>
+					<span className="allowances-compact-ring" style={ringStyle}>
+						<ProviderMark kind={markKind} name={account.accountName} size="11px" />
+					</span>
+				</Tooltip.Trigger>
+				<Tooltip.Portal>
+					<Tooltip.Positioner side="inline-end">
+						<Tooltip.Popup data-coding-tip="">{summaryLine}</Tooltip.Popup>
+					</Tooltip.Positioner>
+				</Tooltip.Portal>
+			</Tooltip.Root>
 		</div>
 	);
+}
+
+function useSessionConversationProvider(session: SessionId, conversation: ConversationKey): ProviderId | undefined {
+	const choiceHold = useHeld(ConversationChoice, { session, conversation }, CHOICE_MODEL);
+	return choiceHold.kind === "ready" ? (choiceHold.held.data.model?.provider ?? undefined) : undefined;
 }
 
 function AllowancesSidePane({ session, conversation }: SidePartProps<undefined>) {
 	const me = useMe();
 	const isOwner = me?.kind === "person" && me.owner;
-	const activeProviderId = useActiveSessionProvider(session, conversation);
+	const activeProviderId = useSessionConversationProvider(session, conversation);
 	const state = useAllowancesData(isOwner);
 
 	if (!isOwner) {
@@ -445,12 +827,15 @@ function AllowancesSidePane({ session, conversation }: SidePartProps<undefined>)
 		);
 	}
 
+	const activeAccount = state.accounts.find((a) => a.providerId === activeProviderId);
+
 	return (
 		<div className="allowances-root allowances-pane" data-allowances-pane="">
 			<div className="allowances-pane-inner">
 				<AllowancesPanelContent
-					activeProviderId={activeProviderId}
-					activeSessionKey={`${session}:${conversation}`}
+					activeAccountId={activeAccount?.providerId}
+					activeContextKey={`${session}:${conversation}:${activeProviderId ?? ""}`}
+					compactRail={false}
 					state={state}
 				/>
 			</div>
@@ -460,35 +845,40 @@ function AllowancesSidePane({ session, conversation }: SidePartProps<undefined>)
 
 function AllowancesPanelContent({
 	state,
-	activeProviderId,
-	activeSessionKey,
+	activeAccountId,
+	activeContextKey,
+	compactRail,
 	onOpenPane,
 }: {
 	readonly state: AllowancePollState;
-	readonly activeProviderId: ProviderId | undefined;
-	readonly activeSessionKey: string | null;
+	readonly activeAccountId: ProviderId | undefined;
+	readonly activeContextKey: string | null;
+	readonly compactRail: boolean;
 	readonly onOpenPane?: (() => void) | undefined;
 }) {
 	const { t } = useMessages(messages);
 	const stackRef = useRef<HTMLDivElement>(null);
 
 	const ordered = useMemo(() => {
-		if (!activeProviderId) return state.accounts;
-		const match = state.accounts.find((a) => a.providerId === activeProviderId);
+		if (!activeAccountId) return state.accounts;
+		const match = state.accounts.find((a) => a.providerId === activeAccountId);
 		if (!match) return state.accounts;
-		return [match, ...state.accounts.filter((a) => a.providerId !== activeProviderId)];
-	}, [state.accounts, activeProviderId]);
+		return [match, ...state.accounts.filter((a) => a.providerId !== activeAccountId)];
+	}, [state.accounts, activeAccountId]);
+
+	const defaultOpenId = activeAccountId ?? (compactRail ? ordered[0]?.providerId : undefined);
+	const showLegend = ordered.length > 0 && ordered.some((a) => (a.usage?.windows.length ?? 0) > 0);
 
 	useLayoutEffect(() => {
-		if ((activeProviderId !== undefined || activeSessionKey !== null) && stackRef.current) {
+		if (activeContextKey !== null && stackRef.current) {
 			stackRef.current.scrollTop = 0;
 		}
-	}, [activeProviderId, activeSessionKey]);
+	}, [activeContextKey]);
 
 	return (
 		<>
 			<header className="allowances-header">
-				<h2 className="allowances-title">{t("title")}</h2>
+				<span className="allowances-title">{t("title")}</span>
 				<div className="allowances-actions">
 					<output className="allowances-status">
 						{state.loading ? t("checking") : state.error ? t("unavailable") : ""}
@@ -497,6 +887,7 @@ function AllowancesPanelContent({
 						<IconButton
 							aria-label={t("openPaneLabel")}
 							density="compact"
+							hierarchy="tertiary"
 							onClick={onOpenPane}
 							title={t("openPaneLabel")}
 						>
@@ -508,6 +899,7 @@ function AllowancesPanelContent({
 						data-allowances-refresh=""
 						density="compact"
 						disabled={state.loading}
+						hierarchy="tertiary"
 						onClick={state.refresh}
 						title={t("refreshLabel")}
 					>
@@ -520,7 +912,9 @@ function AllowancesPanelContent({
 				{ordered.map((account) => (
 					<AllowanceAccountCard
 						account={account}
-						activeSessionKey={account.providerId === activeProviderId ? activeSessionKey : null}
+						activeContextKey={activeContextKey}
+						compactRail={compactRail}
+						isActive={account.providerId === defaultOpenId}
 						key={account.providerId}
 						now={state.now}
 					/>
@@ -532,10 +926,12 @@ function AllowancesPanelContent({
 				) : null}
 			</div>
 
-			<div className="allowances-legend">
-				{t("legendPrefix")} <span className="allowance-ahead">{t("legendAhead")}</span> ·{" "}
-				<span className="allowance-behind">{t("legendBehind")}</span>
-			</div>
+			{showLegend ? (
+				<div className="allowances-legend" data-allowances-legend="">
+					{t("legendPrefix")} <span className="allowance-ahead">{t("legendAhead")}</span> ·{" "}
+					<span className="allowance-behind">{t("legendBehind")}</span>
+				</div>
+			) : null}
 		</>
 	);
 }
@@ -636,24 +1032,36 @@ function WindowDetailView({
 
 function AllowanceAccountCard({
 	account,
-	activeSessionKey,
+	isActive,
+	activeContextKey,
+	compactRail,
 	now,
 }: {
 	readonly account: AllowanceAccount;
-	readonly activeSessionKey: string | null;
+	readonly isActive: boolean;
+	readonly activeContextKey: string | null;
+	readonly compactRail: boolean;
 	readonly now: number;
 }) {
 	const { t } = useMessages(messages);
 	const disclosure = useRef<HTMLDetailsElement>(null);
+	const appliedKeyRef = useRef<string | null>(null);
 
-	// Re-expand when switching to a session using this account; leave manual toggles alone on refreshes/ticks (#2248).
+	// Synchronise open/closed state when the active chat's selected model/provider changes.
 	useLayoutEffect(() => {
-		if (activeSessionKey !== null && disclosure.current) {
-			disclosure.current.open = true;
+		if (!disclosure.current) return;
+		if (appliedKeyRef.current !== activeContextKey) {
+			appliedKeyRef.current = activeContextKey;
 		}
-	}, [activeSessionKey]);
+		if (isActive) {
+			disclosure.current.open = true;
+		} else if (compactRail) {
+			disclosure.current.open = false;
+		}
+	}, [isActive, activeContextKey, compactRail]);
 
-	const [, subtitle] = PROVIDER_META[account.provider];
+	const [, subtitle, fallbackKind] = PROVIDER_META[account.provider];
+	const markKind = account.thingKind ?? fallbackKind;
 	const { usage } = account;
 	const windows = usage?.windows ?? [];
 	const shown = windows.filter((w) => w.usedPercent > 0 || !w.meteredFeature || w.limitReached);
@@ -677,11 +1085,16 @@ function AllowanceAccountCard({
 		<details
 			className="allowance-account"
 			data-allowance-account={account.providerId}
+			data-allowance-active={isActive ? "" : undefined}
 			data-allowance-provider={account.provider}
-			open={activeSessionKey !== null}
+			open={isActive || !compactRail}
 			ref={disclosure}
 		>
 			<summary>
+				<DisclosureChevron />
+				<span className="allowance-provider-mark">
+					<ProviderMark kind={markKind} name={account.accountName} size="14px" />
+				</span>
 				<span className="allowance-name">
 					{account.accountName} <small>· {usage?.plan || subtitle}</small>
 				</span>
@@ -708,16 +1121,22 @@ function AllowanceAccountCard({
 				))}
 				<FactList entries={info} />
 				{unused.length > 0 ? (
-					<details>
-						<summary>{t("unusedLimits", unused.length)}</summary>
+					<details className="allowance-subfold">
+						<summary>
+							<DisclosureChevron />
+							<span>{t("unusedLimits", unused.length)}</span>
+						</summary>
 						{unused.map((w, idx) => (
 							<WindowDetailView allowance={quotaFor(w)} key={`${w.limitName}-${idx}`} now={now} window={w} />
 						))}
 					</details>
 				) : null}
 				{other.length > 0 ? (
-					<details>
-						<summary>{t("otherAllowances")}</summary>
+					<details className="allowance-subfold">
+						<summary>
+							<DisclosureChevron />
+							<span>{t("otherAllowances")}</span>
+						</summary>
 						{other.map((quota) => (
 							<div className="allowance-window" key={quota.quotaId}>
 								<b>{quota.label}</b>

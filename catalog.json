@@ -7,7 +7,7 @@
       "pluginName": "rcarmo.allowances",
       "packageName": "@rcarmo/pi-roam-plugin-allowances",
       "title": "Allowances",
-      "version": "0.1.0",
+      "version": "0.2.0",
       "description": "Kintsugi and PiClaw subscription and credit allowance meters for Pi Roam with sidebar gauges and a session split pane.",
       "icon": "dock_to_right",
       "iconSvg": "plugins/allowances/icon.svg",

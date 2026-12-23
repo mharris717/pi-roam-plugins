@@ -1,17 +1,10 @@
 # Allowances
 
-Owner-only subscription window, pacing, and prepaid credit meters for Pi Roam adapted from Kintsugi and PiClaw, with multi-account `ModelProvider` support across both a sidebar panel and a splittable session pane.
+Kintsugi and PiClaw subscription and prepaid credit allowance meters for Pi Roam, with a fixed bottom sidebar pane, a collapsed-sidebar ring gauge, and a splittable session pane.
 
 ## Features
 
-- **Seven provider quota and billing adapters:** Queries Anthropic (`api/oauth/usage`), OpenAI Codex (`chatgpt.com/backend-api/wham/usage`), GitHub Copilot (`copilot_internal/user` and `.ghe.com`), OpenCode Go (`opencode.ai/zen/go/v1/usage`), Radius (`radius.pi.dev/v1/billing`), xAI (`cli-chat-proxy.grok.com/v1/billing`), and OpenRouter (`openrouter.ai/api/v1/key`) strictly on the server without sending inference requests.
-- **Multi-account Pi Roam discovery:** Lists every connected Pi Roam `ModelProvider` Thing by its user-assigned Thing name, automatically prioritising and expanding the active session's chosen provider account on session switch while leaving manual folds untouched across refreshes.
-- **Linear pacing and exhaustion forecasts:** Displays conic-gradient ring gauges and two-tone linear pace bars comparing reported consumption against elapsed window time (`ahead of pace` vs `behind pace`), reset countdowns, and linear exhaustion estimates.
-- **Sidebar section, split pane, and preferences:** Shows a compact panel at the top of the Coding sidebar (`Your preferences -> Allowances` checkbox or `Toggle sidebar allowances` in `Cmd+K` / `Ctrl+K`) and a full `Allowances` view in every session's `+` split-pane menu.
-
-## Installation
-
-```sh
-pi-roam plugin install git:github.com/rcarmo/pi-roam-plugins --yes
-pi-roam plugin on rcarmo.allowances
-```
+- **Matches Pi Roam model providers**: Discovers configured `ModelProvider` Things across Global and workspaces (using native Pi Roam `ProviderMark` icons) for **GitHub Copilot**, **Anthropic**, **OpenAI** (ChatGPT OAuth), **OpenAI Codex**, **OpenCode Go**, **Radius** (both Global Radius accounts and custom gateways), **xAI**, **OpenRouter**, **DeepSeek**, **Moonshot AI**, and **Moonshot AI CN**.
+- **Follows the active chat model & provider**: Tracks the model and provider selected in the active conversation, subagent tab, or New Session composer, automatically promoting and expanding that provider's meter.
+- **Fixed bottom sidebar pane + collapsed gauge**: Docks above the Coding sidebar's bottom toolbar (outside the scrolling session tree, ordered above upcoming system/CPU meters), stays completely hidden when no supported provider is connected, and switches to a compact circular pace-ring icon gauge when the sidebar is collapsed.
+- **Session split pane & owner-only security**: Open **Allowances** from any session's `+` pane menu or `Cmd+K` / `Ctrl+K`. Upstream checks are gated to Pi owners (`admitOwner`), cached with `Retry-After` backoff, and scrubbed via `redactedAnswer`.

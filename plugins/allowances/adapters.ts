@@ -2,6 +2,7 @@
 // (see `KINTSUGI-LICENSE.txt`), validated with Pi Roam's built-in `@earendil-works/pi-roam/v1` schemas.
 
 import {
+	arr,
 	bool,
 	checkValue,
 	int,
@@ -894,9 +895,27 @@ const radiusPayloadSchema = obj({
 	current_period: obj({ ends_at: str(), actual_charged: num({ min: 0 }) }),
 });
 
-export async function fetchRadiusUsage(accessToken: string, fetcher: Fetcher = fetch): Promise<SubscriptionUsage> {
+function normalizeGatewayOrigin(raw?: string | undefined): string {
+	if (!raw) return "https://radius.pi.dev";
+	const trimmed = raw.trim();
+	if (!trimmed) return "https://radius.pi.dev";
+	try {
+		const parsed = new URL(trimmed.includes("://") ? trimmed : `https://${trimmed}`);
+		if (parsed.protocol !== "https:" && parsed.protocol !== "http:") return "https://radius.pi.dev";
+		return parsed.origin;
+	} catch {
+		return "https://radius.pi.dev";
+	}
+}
+
+export async function fetchRadiusUsage(
+	accessToken: string,
+	fetcher: Fetcher = fetch,
+	gatewayUrl?: string | undefined,
+): Promise<SubscriptionUsage> {
+	const origin = normalizeGatewayOrigin(gatewayUrl);
 	const payload = await fetchSubscriptionUsageJson(
-		"https://radius.pi.dev/v1/billing",
+		`${origin}/v1/billing`,
 		{ headers: { Authorization: `Bearer ${accessToken}`, Accept: "application/json" } },
 		radiusPayloadSchema,
 		{
@@ -1072,5 +1091,105 @@ export async function fetchOpenRouterUsage(apiKey: string, fetcher: Fetcher = fe
 			? { balance: { currency: "USD", available: remaining, monthSpend: data.usage_monthly ?? null } }
 			: {}),
 		details,
+	};
+}
+
+// ---------------------------------------------------------------------------
+// 8. DeepSeek (`https://api.deepseek.com/user/balance`)
+// ---------------------------------------------------------------------------
+
+const deepSeekBalanceInfoSchema = obj({
+	currency: str(),
+	total_balance: str(),
+	granted_balance: opt(str()),
+	topped_up_balance: opt(str()),
+});
+const deepSeekPayloadSchema = obj({
+	is_available: opt(bool()),
+	balance_infos: arr(deepSeekBalanceInfoSchema),
+});
+
+export async function fetchDeepSeekUsage(apiKey: string, fetcher: Fetcher = fetch): Promise<SubscriptionUsage> {
+	const msgs = subscriptionUsageMessages("DeepSeek");
+	const payload = await fetchSubscriptionUsageJson(
+		"https://api.deepseek.com/user/balance",
+		{ headers: { Authorization: `Bearer ${apiKey}`, Accept: "application/json" } },
+		deepSeekPayloadSchema,
+		msgs,
+		fetcher,
+	);
+	const chosen =
+		payload.balance_infos.find((b) => b.currency.toUpperCase() === "USD") ?? payload.balance_infos[0] ?? undefined;
+	if (!chosen) throw new SubscriptionUsageError(msgs.unrecognized);
+	const available = Number.parseFloat(chosen.total_balance);
+	if (!Number.isFinite(available)) throw new SubscriptionUsageError(msgs.unrecognized);
+	const details: { label: string; value: string }[] = [];
+	const sym = chosen.currency.toUpperCase() === "USD" ? "$" : `${chosen.currency.toUpperCase()} `;
+	if (chosen.topped_up_balance !== undefined) {
+		const topUp = Number.parseFloat(chosen.topped_up_balance);
+		if (Number.isFinite(topUp)) details.push({ label: "Topped up", value: `${sym}${topUp.toFixed(2)}` });
+	}
+	if (chosen.granted_balance !== undefined) {
+		const granted = Number.parseFloat(chosen.granted_balance);
+		if (Number.isFinite(granted) && granted > 0) {
+			details.push({ label: "Granted", value: `${sym}${granted.toFixed(2)}` });
+		}
+	}
+	const limitReached = payload.is_available === false || available <= 0;
+	return {
+		plan: null,
+		checkedAt: new Date().toISOString(),
+		allowed: payload.is_available ?? available > 0,
+		limitReached,
+		windows: [],
+		balance: { currency: chosen.currency.toUpperCase(), available, monthSpend: null },
+		...(details.length > 0 ? { details } : {}),
+	};
+}
+
+// ---------------------------------------------------------------------------
+// 9. Moonshot AI / Kimi (`https://api.moonshot.ai/v1/users/me/balance` & `.cn`)
+// ---------------------------------------------------------------------------
+
+const moonshotPayloadSchema = obj({
+	data: obj({
+		available_balance: num(),
+		voucher_balance: opt(num()),
+		cash_balance: opt(num()),
+	}),
+});
+
+export async function fetchMoonshotUsage(
+	apiKey: string,
+	fetcher: Fetcher = fetch,
+	region: "global" | "cn" = "global",
+): Promise<SubscriptionUsage> {
+	const label = region === "cn" ? "Moonshot AI CN" : "Moonshot AI";
+	const host = region === "cn" ? "https://api.moonshot.cn" : "https://api.moonshot.ai";
+	const currency = region === "cn" ? "CNY" : "USD";
+	const sym = region === "cn" ? "CN¥" : "$";
+	const msgs = subscriptionUsageMessages(label);
+	const { data } = await fetchSubscriptionUsageJson(
+		`${host}/v1/users/me/balance`,
+		{ headers: { Authorization: `Bearer ${apiKey}`, Accept: "application/json" } },
+		moonshotPayloadSchema,
+		msgs,
+		fetcher,
+	);
+	const details: { label: string; value: string }[] = [];
+	if (data.cash_balance !== undefined) {
+		details.push({ label: "Cash", value: `${sym}${data.cash_balance.toFixed(2)}` });
+	}
+	if (data.voucher_balance !== undefined && data.voucher_balance > 0) {
+		details.push({ label: "Vouchers", value: `${sym}${data.voucher_balance.toFixed(2)}` });
+	}
+	return {
+		plan: null,
+		checkedAt: new Date().toISOString(),
+		allowed: data.available_balance > 0,
+		limitReached: data.available_balance <= 0,
+		windows: [],
+		balance: { currency, available: data.available_balance, monthSpend: null },
+		...(details.length > 0 ? { details } : {}),
 	};
 }

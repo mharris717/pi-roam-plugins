@@ -4,6 +4,7 @@ import {
 	arr,
 	bool,
 	int,
+	KindName,
 	lit,
 	method,
 	nul,
@@ -33,11 +34,15 @@ export {
 export const ALLOWANCE_PROVIDERS = [
 	"github-copilot",
 	"openai-codex",
+	"openai",
 	"anthropic",
 	"xai",
 	"radius",
 	"opencode-go",
 	"openrouter",
+	"deepseek",
+	"moonshotai",
+	"moonshotai-cn",
 ] as const;
 
 export const AllowanceProvider = oneOf(...ALLOWANCE_PROVIDERS);
@@ -96,6 +101,7 @@ export type SubscriptionUsage = Static<typeof SubscriptionUsageSchema>;
 
 export const AllowanceAccountSchema = obj({
 	providerId: ProviderId,
+	thingKind: opt(KindName),
 	accountName: str(),
 	provider: AllowanceProvider,
 	usage: union([SubscriptionUsageSchema, nul()]),
@@ -105,7 +111,7 @@ export const AllowanceAccountSchema = obj({
 
 export type AllowanceAccount = Static<typeof AllowanceAccountSchema>;
 
-/** Controls whether the compact Allowances panel appears in the left Coding sidebar rail. */
+/** Controls whether the fixed Allowances pane appears at the bottom of the Coding sidebar. */
 export const RailPanelPreference = allowancesPlugin.preference<boolean>("rail-panel", {
 	version: 1,
 	schema: bool(),
