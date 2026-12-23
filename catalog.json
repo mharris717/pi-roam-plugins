@@ -3,6 +3,55 @@
   "source": "git:github.com/rcarmo/pi-roam-plugins",
   "plugins": [
     {
+      "slug": "browser",
+      "pluginName": "rcarmo.browser",
+      "packageName": "@rcarmo/pi-roam-plugin-browser",
+      "title": "Browser",
+      "version": "0.1.0",
+      "description": "Managed Chromium browsers that people watch and drive beside a session while its agents navigate, inspect, click, and take screenshots, plus VNC remote display panes.",
+      "icon": "public",
+      "iconSvg": "plugins/browser/icon.svg",
+      "default": "off",
+      "path": "plugins/browser",
+      "facets": [
+        "server",
+        "worker",
+        "web"
+      ],
+      "requires": [
+        "pi.environments",
+        "pi.harness",
+        "pi.secrets",
+        "pi.sign-in",
+        "pi.things"
+      ],
+      "tags": [
+        "automation",
+        "browser",
+        "cdp",
+        "chromium",
+        "remote-display",
+        "vnc"
+      ],
+      "compatibleVersions": "^1.10.0",
+      "homepage": "https://rcarmo.github.io/pi-roam-plugins/plugins/browser/",
+      "install": {
+        "source": "git:github.com/rcarmo/pi-roam-plugins",
+        "enable": "pi-roam plugin on rcarmo.browser"
+      },
+      "updatedAt": "2026-12-23",
+      "owner": {
+        "login": "rcarmo",
+        "url": "https://github.com/rcarmo"
+      },
+      "contributors": [
+        {
+          "login": "mharris717",
+          "url": "https://github.com/mharris717"
+        }
+      ]
+    },
+    {
       "slug": "powertoys",
       "pluginName": "rcarmo.powertoys",
       "packageName": "@rcarmo/pi-roam-plugin-powertoys",

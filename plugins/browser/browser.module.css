@@ -1,0 +1,208 @@
+/* The managed browser's and the remote display's views: their bars along the top, the picture under them filling the
+   rest. */
+
+.browser {
+	display: flex;
+	flex: 1;
+	flex-direction: column;
+	min-block-size: 0;
+	min-inline-size: 0;
+	background: var(--semantic-color-background-canvas);
+}
+
+.empty {
+	margin: auto;
+}
+
+/* The tabs: one row, scrolling sideways where the view is narrower than it. */
+.tabs {
+	display: flex;
+	flex: none;
+	align-items: center;
+	gap: var(--semantic-dimension-space-gap-xx-small);
+	padding: var(--semantic-dimension-space-gap-x-small) var(--semantic-dimension-space-gap-small) 0;
+	overflow-x: auto;
+	scrollbar-width: none;
+	background: var(--semantic-color-background-surface);
+}
+
+.tab {
+	position: relative;
+	display: flex;
+	flex: 0 1 14rem;
+	align-items: center;
+	min-inline-size: 7rem;
+	padding-inline: var(--semantic-dimension-space-gap-small) var(--semantic-dimension-space-gap-xx-small);
+	border-radius: var(--semantic-dimension-radius-small);
+	color: var(--semantic-color-text-secondary);
+}
+
+.tab[data-active] {
+	background: var(--semantic-color-background-fill-ghost-neutral-active);
+	color: var(--semantic-color-text-primary);
+}
+
+.tabName {
+	flex: 1;
+	min-inline-size: 0;
+	padding: var(--semantic-dimension-space-gap-x-small) 0;
+	overflow: hidden;
+	border: 0;
+	background: none;
+	color: inherit;
+	cursor: pointer;
+	font: var(--semantic-typography-ui-secondary);
+	text-align: start;
+	text-overflow: ellipsis;
+	white-space: nowrap;
+}
+
+.tabName:disabled {
+	cursor: default;
+}
+
+/* A page that loads: a line running along its tab. */
+.tab[data-loading]::after {
+	position: absolute;
+	inset-block-end: 0;
+	inset-inline: var(--semantic-dimension-space-gap-small);
+	block-size: 2px;
+	border-radius: 1px;
+	background: linear-gradient(90deg, transparent, var(--semantic-color-text-secondary), transparent) 0 0 / 50% 100%;
+	content: "";
+	animation: loading 1.2s linear infinite;
+}
+
+@keyframes loading {
+	to {
+		background-position: 200% 0;
+	}
+}
+
+@media (prefers-reduced-motion: reduce) {
+	.tab[data-loading]::after {
+		animation: none;
+	}
+}
+
+.bar {
+	display: flex;
+	flex: none;
+	align-items: center;
+	gap: var(--semantic-dimension-space-gap-x-small);
+	padding: var(--semantic-dimension-space-gap-x-small) var(--semantic-dimension-space-gap-small);
+	border-block-end: 1px solid var(--semantic-color-border-secondary);
+	background: var(--semantic-color-background-surface);
+}
+
+.button {
+	flex: none;
+}
+
+.address {
+	flex: 1;
+	min-inline-size: 0;
+}
+
+.place {
+	flex: 1;
+	min-inline-size: 0;
+	overflow: hidden;
+	color: var(--semantic-color-text-secondary);
+	font: var(--semantic-typography-code-secondary);
+	text-overflow: ellipsis;
+	white-space: nowrap;
+}
+
+.control {
+	flex: none;
+}
+
+/* The picture's place: as large as the view leaves, the picture whole, under the bar and centred across. */
+.stage {
+	position: relative;
+	display: flex;
+	flex: 1;
+	align-items: start;
+	justify-content: center;
+	min-block-size: 0;
+	overflow: clip;
+}
+
+.screen {
+	display: block;
+	max-block-size: 100%;
+	max-inline-size: 100%;
+	-webkit-user-select: none;
+	user-select: none;
+}
+
+/* Fingers scroll the browser's page, not Pi Roam's. */
+.screen[data-drives] {
+	touch-action: none;
+}
+
+.screen[data-browser-screen="empty"] {
+	visibility: hidden;
+}
+
+.display {
+	position: absolute;
+	inset: 0;
+}
+
+/* Where keys go: out of sight, but there for the keyboard of a phone and an input method. */
+.field {
+	position: absolute;
+	inset-block-start: 0;
+	inset-inline-start: 0;
+	inline-size: 1px;
+	block-size: 1px;
+	padding: 0;
+	border: 0;
+	opacity: 0;
+	resize: none;
+	/* A smaller font would have a phone zoom the page in. */
+	font-size: 16px;
+	pointer-events: none;
+}
+
+.stage:has(.field:focus-visible) {
+	outline: var(--semantic-dimension-border-width-focus-ring) solid var(--semantic-color-focus-ring);
+	outline-offset: -2px;
+}
+
+.note {
+	position: absolute;
+	inset-block: 0;
+	justify-content: center;
+	display: flex;
+	flex-direction: column;
+	align-items: center;
+	gap: var(--semantic-dimension-space-gap-small);
+	margin: 0;
+	padding: var(--semantic-dimension-space-padding-medium);
+	color: var(--semantic-color-text-secondary);
+	font: var(--semantic-typography-ui-secondary);
+	text-align: center;
+}
+
+.note p {
+	margin: 0;
+}
+
+.watching {
+	flex: none;
+	margin: 0;
+	padding: var(--semantic-dimension-space-gap-x-small) var(--semantic-dimension-space-gap-small);
+	color: var(--semantic-color-text-secondary);
+	font: var(--semantic-typography-ui-secondary);
+	text-align: center;
+}
+
+@media (width < 48rem) {
+	.tab .button {
+		min-block-size: var(--semantic-dimension-size-large);
+		min-inline-size: var(--semantic-dimension-size-large);
+	}
+}
