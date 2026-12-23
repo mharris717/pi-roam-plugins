@@ -84,7 +84,7 @@ export const messages = dreamPlugin.messages({
 		causeNoFolder: "The notes folder can't be read.",
 		causeNoAccess: "The person it runs for may no longer Dream here.",
 		causeNoModel: "There is no model here to dream with. Choose one in the settings.",
-		causeModelFailed: "The model didn't answer.",
+		causeModelFailed: "The model didn't answer. The Dream session says why.",
 		causeTimedOut: "The model took more than 30 minutes.",
 		causeBadAnswer: "The model's answer had no notes in the form Dream reads. No note was changed.",
 		causeInterrupted: "The server stopped while it ran.",

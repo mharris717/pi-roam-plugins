@@ -25,7 +25,7 @@ People with **Read** see the status and search the notes. **Dream** is needed to
 
 ## How it works
 
-A Dream goes through four phases: it reads the notes, reads what was said in sessions, asks the model in a private session of its own, and writes the answer. That session's agent has no tools, so text in a session can't make it do anything but answer. It is archived once the notes are written, and stays open when the Dream failed so you can see why.
+A Dream goes through four phases: it reads the notes, reads what was said in sessions, asks the model in a private session of its own, and writes the answer. That session's agent has no tools, so text in a session can't make it do anything but answer. It is archived once the notes are written. When a Dream failed it stays open until the next one, so you can see why.
 
 ```mermaid
 ---

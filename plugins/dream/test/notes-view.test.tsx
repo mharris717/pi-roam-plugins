@@ -157,8 +157,8 @@ it("shows what a Dream wrote, pruned and left out, and why one failed", async ()
 		await page.screen.findByText(text);
 	}
 	assert.ok(document.querySelector("[data-dream-session]") === null, "a finished Dream's session is archived");
-	status.set({ ...IDLE, last: { ...DONE, outcome: "failed", cause: "modelFailed", detail: "HTTP 500" } });
-	await page.screen.findByText(/The model didn't answer\. HTTP 500/);
+	status.set({ ...IDLE, last: { ...DONE, outcome: "failed", cause: "failed", detail: "disk full" } });
+	await page.screen.findByText(/Something went wrong\. disk full/);
 	assert.ok(document.querySelector("[data-dream-session]") !== null);
 });
 

@@ -273,9 +273,18 @@ describe("a Dream", () => {
 			null,
 		]);
 		await w.session("Work", "Hello.", ["Hi."]);
-		assert.equal((await w.dream(notes)).cause, "badAnswer");
+		const failed = await w.dream(notes);
+		assert.equal(failed.cause, "badAnswer");
 		const again = await w.dream(notes);
 		assert.equal(again.sessions, 1, "the failed Dream's open session is no signal");
+		const archived = await w.asServer(async (ctx) =>
+			(await ctx.get(Things, {})).archivedOf({ workspaces: [failed.session!, again.session!] }, ctx),
+		);
+		assert.deepEqual(
+			archived.map((row) => row.archived),
+			[true, false],
+			"the failed one before it was put away",
+		);
 	});
 
 	it("says when there is no model, and refuses a second Dream at once", async () => {

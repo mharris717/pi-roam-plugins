@@ -521,6 +521,9 @@ export class DreamService {
 		await (await ctx.get(DreamSessions, {})).made({ session, notes: at.notes }, ctx);
 		tally.session = session;
 		made();
+		// The last failed Dream's session was left open to be looked at: this one takes its place.
+		const { last } = (await ctx.get(DreamBook, { notes: at.notes })).record.value;
+		if (last?.outcome === "failed" && last.session !== null) await this.#archive(at.workspace, last.session, ctx);
 		await (await ctx.get(DreamBook, { notes: at.notes })).begin(
 			{ at: run.startedAt, trigger: run.trigger, session },
 			ctx,
@@ -555,7 +558,7 @@ export class DreamService {
 				| null
 				| undefined;
 			if (summary?.run === "stopped") throw new DreamEnd("stopped");
-			if (summary?.run === "failed") throw new DreamEnd("modelFailed", summary.reason ?? "");
+			if (summary?.run === "failed") throw new DreamEnd("modelFailed");
 			if (Date.now() - sentAt > IDLE_MS) throw new DreamEnd("modelFailed");
 		}
 	}
@@ -623,7 +626,7 @@ export class DreamService {
 		await this.sync(at, false, ctx);
 	}
 
-	/** Puts a finished Dream session away. Its notes are written: failing here is no failure of the Dream. */
+	/** Puts a Dream session away. Nothing waits for it: failing here is no failure of the Dream. */
 	async #archive(parent: WorkspaceId, session: SessionId, ctx: ServerCtx): Promise<void> {
 		try {
 			const move = withTicks(await ctx.get(Workspace, { workspace: parent }), "move");
