@@ -601,6 +601,16 @@ function rgbOf(value: string | undefined): Rgb | undefined {
 	return [number >> 16, (number >> 8) & 255, number & 255];
 }
 
+/** An sRGB channel as light from 0 to 1, which shades and tints mix, and back. */
+function linear(channel: number): number {
+	const value = channel / 255;
+	return value <= 0.04045 ? value / 12.92 : ((value + 0.055) / 1.055) ** 2.4;
+}
+
+function encoded(light: number): number {
+	return 255 * (light <= 0.0031308 ? light * 12.92 : 1.055 * light ** (1 / 2.4) - 0.055);
+}
+
 /** `rgb` with the changes `element` asks for: lightness, shade, tint and transparency. */
 function adjusted(rgb: Rgb, element: Element): string {
 	let [red, green, blue] = rgb;
@@ -611,8 +621,8 @@ function adjusted(rgb: Rgb, element: Element): string {
 	for (const change of childrenOf(element)) {
 		const part = (numberOf(change, "val") ?? 100_000) / 100_000;
 		if (change.name === "alpha") alpha = part;
-		else if (change.name === "shade") each((channel) => channel * part);
-		else if (change.name === "tint") each((channel) => 255 - (255 - channel) * part);
+		else if (change.name === "shade") each((channel) => encoded(linear(channel) * part));
+		else if (change.name === "tint") each((channel) => encoded(1 - (1 - linear(channel)) * part));
 		else if (change.name === "lumMod" || change.name === "lumOff") {
 			const lightness = (Math.max(red, green, blue) + Math.min(red, green, blue)) / 510;
 			const wanted = Math.min(1, Math.max(0, change.name === "lumMod" ? lightness * part : lightness + part));

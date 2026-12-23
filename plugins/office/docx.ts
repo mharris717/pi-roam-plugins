@@ -36,6 +36,8 @@ type Shape = {
 	readonly align?: Align;
 	readonly list?: string;
 	readonly level?: number;
+	/** How deep the style's name nests it: "List Bullet 2" is a list of its own that stands below another. */
+	readonly nested?: number;
 	/** The look its style gives its runs. */
 	readonly look: Look;
 };
@@ -167,7 +169,7 @@ export function readWord(file: PackageFile): WordDocument {
 				runs: joined(runs),
 				...(shape.heading === undefined ? {} : { heading: shape.heading }),
 				...(shape.align === undefined ? {} : { align: shape.align }),
-				...(list === undefined ? {} : { list }),
+				...(list === undefined ? {} : { list: { ...list, level: Math.max(list.level, shape.nested ?? 0) } }),
 			};
 			return [...(breaks ? [{ kind: "page-break" } as const] : []), paragraph, ...beside];
 		};
@@ -379,11 +381,12 @@ function stylesOf(root: Element | undefined) {
 			shape = {
 				...shape,
 				...shapeIn(childOf(style, "pPr")),
-				...headingIn(style),
+				...namedIn(style),
 				look: { ...shape.look, ...lookIn(childOf(style, "rPr")) },
 			};
-		// A heading's level says its look.
-		if (shape.heading !== undefined) shape = { ...shape, look: {} };
+		// A heading's level says its look, but its colour.
+		const { color } = shape.look;
+		if (shape.heading !== undefined) shape = { ...shape, look: color === undefined ? {} : { color } };
 		shapes.set(id, shape);
 		return shape;
 	};
@@ -401,10 +404,12 @@ function stylesOf(root: Element | undefined) {
 	};
 }
 
-/** The heading level style `style` gives by its name, which every language's Word stores in English. */
-function headingIn(style: Element): { readonly heading?: number } {
+/** What style `style` is by its name, which every language's Word stores in English. */
+function namedIn(style: Element): Pick<Shape, "heading" | "nested"> {
 	const name = (attribute(childOf(style, "name"), "val") ?? "").toLowerCase();
 	if (name === "title") return { heading: 1 };
+	const nested = /^list (?:bullet|number) ([2-5])$/.exec(name)?.[1];
+	if (nested !== undefined) return { nested: Number(nested) - 1 };
 	const level = /^heading ([1-9])$/.exec(name)?.[1];
 	return level === undefined ? {} : { heading: Math.min(6, Number(level)) };
 }

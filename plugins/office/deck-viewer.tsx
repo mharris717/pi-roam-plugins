@@ -137,6 +137,7 @@ function ShapeView({ file, shape }: { readonly file: PackageFile; readonly shape
 			{content.kind === "text" ? (
 				<div
 					className={styles.shapeText}
+					data-oval={round === "full" ? "" : undefined}
 					style={{ justifyContent: content.anchor, ...(content.nowrap ? { whiteSpace: "pre" } : {}) }}
 				>
 					<Blocks blocks={content.paragraphs} file={file} sizing={scaled} />

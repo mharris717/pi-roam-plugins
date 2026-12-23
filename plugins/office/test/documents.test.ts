@@ -59,6 +59,20 @@ describe("Word documents", () => {
 		assert.equal(await markdown(bytes), "1. a\n   - 1.a) b\n   - 1.b) c\n2. d\n   - 2.a) e\n- f\n5. g");
 	});
 
+	it("nests a list whose style's name says so", async () => {
+		const bullet = (id: string, name: string, list: number) =>
+			`<w:style w:type="paragraph" w:styleId="${id}"><w:name w:val="${name}"/><w:pPr><w:numPr><w:numId w:val="${list}"/></w:numPr></w:pPr></w:style>`;
+		const level = '<w:lvl w:ilvl="0"><w:numFmt w:val="bullet"/><w:lvlText w:val="-"/></w:lvl>';
+		const lists = [1, 2].map((id) => `<w:abstractNum w:abstractNumId="${id}">${level}</w:abstractNum>`).join("");
+		const numbers = [1, 2].map((id) => `<w:num w:numId="${id}"><w:abstractNumId w:val="${id}"/></w:num>`).join("");
+		const bytes = word(paragraph("a", '<w:pStyle w:val="B"/>') + paragraph("b", '<w:pStyle w:val="B2"/>'), {
+			"word/styles.xml": wordPart("styles", bullet("B", "List Bullet", 1) + bullet("B2", "List Bullet 2", 2)),
+			"word/numbering.xml": wordPart("numbering", lists + numbers),
+			"word/_rels/document.xml.rels": relations(["s", "styles", "styles.xml"], ["n", "numbering", "numbering.xml"]),
+		});
+		assert.equal(await markdown(bytes), "- a\n   - b");
+	});
+
 	it("spans merged cells and escapes bars", async () => {
 		const cell = (words: string, properties = "") => `<w:tc><w:tcPr>${properties}</w:tcPr>${paragraph(words)}</w:tc>`;
 		const bytes = word(

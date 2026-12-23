@@ -261,6 +261,7 @@
 	color: #000000;
 	color-scheme: light;
 	outline: 1px solid var(--semantic-color-border-secondary);
+	outline-offset: -1px;
 	font-family: Calibri, Carlito, "Helvetica Neue", Arial, sans-serif;
 	font-size: calc(18 * var(--office-point));
 	line-height: 1.2;
@@ -294,6 +295,11 @@
 	flex-direction: column;
 	box-sizing: border-box;
 	padding: calc(3.6 * var(--office-point)) calc(7.2 * var(--office-point));
+}
+
+/* An oval's text stays in the box that fits inside it. */
+.shapeText[data-oval] {
+	inset: 14.6%;
 }
 
 .shapeText .paragraph {
