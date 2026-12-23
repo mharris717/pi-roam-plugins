@@ -3,6 +3,52 @@
   "source": "git:github.com/rcarmo/pi-roam-plugins",
   "plugins": [
     {
+      "slug": "astgrep",
+      "pluginName": "rcarmo.astgrep",
+      "packageName": "@rcarmo/pi-roam-plugin-astgrep",
+      "title": "AST-Grep",
+      "version": "0.1.0",
+      "description": "Syntax-aware code search, rule scans, and previewable multi-file rewrites for agents, powered by ast-grep.",
+      "icon": "search",
+      "iconSvg": "plugins/astgrep/icon.svg",
+      "default": "off",
+      "path": "plugins/astgrep",
+      "facets": [
+        "server",
+        "worker",
+        "web"
+      ],
+      "requires": [
+        "pi.environments",
+        "pi.harness",
+        "pi.transcript"
+      ],
+      "tags": [
+        "ast",
+        "codemod",
+        "lint",
+        "refactoring",
+        "search"
+      ],
+      "compatibleVersions": "^1.10.0",
+      "homepage": "https://rcarmo.github.io/pi-roam-plugins/plugins/astgrep/",
+      "install": {
+        "source": "git:github.com/rcarmo/pi-roam-plugins",
+        "enable": "pi-roam plugin on rcarmo.astgrep"
+      },
+      "updatedAt": "2026-12-23",
+      "owner": {
+        "login": "rcarmo",
+        "url": "https://github.com/rcarmo"
+      },
+      "contributors": [
+        {
+          "login": "mharris717",
+          "url": "https://github.com/mharris717"
+        }
+      ]
+    },
+    {
       "slug": "powertoys",
       "pluginName": "rcarmo.powertoys",
       "packageName": "@rcarmo/pi-roam-plugin-powertoys",

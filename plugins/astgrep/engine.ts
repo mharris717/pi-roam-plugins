@@ -1,0 +1,417 @@
+// Running ast-grep where a conversation works: the program found on the machine's PATH, run directly (no shell), and its
+// stream of JSON matches read line by line into a bounded answer. Everything is counted; only the answer is cut.
+
+import { type Context, invalid, withCancel } from "@earendil-works/pi-roam/v1";
+import type { ExecutionEnv } from "@earendil-works/pi-roam/v1/worker";
+
+/** How long a search, scan or preview may run, and how long writing a rewrite may. */
+const READ_TIMEOUT_MS = 60_000;
+const WRITE_TIMEOUT_MS = 180_000;
+
+/** The most matches read before a run is stopped and refused as too broad. */
+export const MAX_MATCHES = 50_000;
+
+/** The most characters of all shown matches together, and of one text among them. */
+const MAX_SHOWN_CHARS = 60_000;
+const MAX_TEXT_CHARS = 2_000;
+
+/** The most files an answer names (all are counted). */
+const MAX_FILES = 200;
+
+/** The longest JSON line parsed: a match of a huge node past it is counted, not shown. */
+const MAX_LINE_CHARS = 8 * 1024 * 1024;
+
+/** The stderr kept for warnings and errors, and the most warnings answered. */
+const MAX_STDERR_CHARS = 16 * 1024;
+const MAX_WARNINGS = 10;
+
+/** One text captured by a metavariable of the pattern (`$NAME`, `$$$NAME`). */
+export type Capture = { readonly name: string; readonly text: string };
+
+/** One match as shown: 1-based lines and columns, texts cut at a bound. */
+export type Match = {
+	readonly file: string;
+	readonly line: number;
+	readonly column: number;
+	readonly endLine: number;
+	readonly endColumn: number;
+	readonly text: string;
+	readonly captures: readonly Capture[];
+	readonly rule?: { readonly id: string; readonly severity: string; readonly message: string; readonly note: string };
+	/** The code a rewrite replaces and what it puts there; none for a rule without a fix. */
+	readonly edit?: { readonly before: string; readonly after: string };
+};
+
+/** What a run found: the matches shown, and the counts of all of them. */
+export type Found = {
+	readonly matches: readonly Match[];
+	readonly total: number;
+	readonly fileCount: number;
+	readonly files: readonly { readonly file: string; readonly count: number }[];
+	/** Matches per rule (a scan's). */
+	readonly rules: readonly { readonly rule: string; readonly severity: string; readonly count: number }[];
+	/** Replacements that would be written: a match inside an earlier one's replacement is not. */
+	readonly changes: number;
+	readonly changedFiles: readonly { readonly file: string; readonly count: number }[];
+	readonly changedFileCount: number;
+	/** Whether matches or files were left out of the answer. */
+	readonly truncated: boolean;
+	readonly warnings: readonly string[];
+};
+
+/** The parts of ast-grep's JSON match read here (0-based positions, offsets in UTF-8 bytes). */
+type RawNode = {
+	readonly text: string;
+	readonly range: {
+		readonly byteOffset: { readonly start: number; readonly end: number };
+		readonly start: { readonly line: number; readonly column: number };
+		readonly end: { readonly line: number; readonly column: number };
+	};
+};
+type RawMatch = RawNode & {
+	readonly file: string;
+	readonly lines: string;
+	readonly charCount?: { readonly leading: number };
+	readonly replacement?: string;
+	readonly replacementOffsets?: { readonly start: number; readonly end: number };
+	readonly metaVariables?: {
+		readonly single?: Readonly<Record<string, RawNode>>;
+		readonly multi?: Readonly<Record<string, readonly RawNode[]>>;
+	};
+	readonly ruleId?: string;
+	readonly severity?: string;
+	readonly message?: string;
+	readonly note?: string | null;
+};
+
+/** The names ast-grep installs under; `sg` is also shadow-utils' group command, so each is asked what it is. */
+const PROGRAMS = ["ast-grep", "sg"] as const;
+
+/** The program found per environment, so a script's many calls ask once. */
+const found = new WeakMap<ExecutionEnv, string>();
+
+/** ast-grep's program on `env`'s machine; refused with how to install it when there is none. */
+async function program(env: ExecutionEnv, context: Context): Promise<string> {
+	const known = found.get(env);
+	if (known !== undefined) return known;
+	for (const name of PROGRAMS) {
+		let output = "";
+		const result = await env.exec(
+			[name, "--version"],
+			{
+				timeout: 10_000,
+				onOutput: (text) => {
+					if (output.length < 1_000) output += text;
+				},
+			},
+			context,
+		);
+		context.abortSignal?.throwIfAborted();
+		if (result.ok && result.value.exitCode === 0 && /^ast-grep \d/.test(output)) {
+			found.set(env, name);
+			return name;
+		}
+	}
+	throw invalid(
+		"args",
+		"astgrep: ast-grep is not installed on this machine, or not on its PATH. Install it there with one of " +
+			"`npm install --global @ast-grep/cli`, `brew install ast-grep`, `cargo install ast-grep --locked` or " +
+			"`pip install ast-grep-cli`, then try again",
+	);
+}
+
+type Output = { readonly exitCode: number; readonly stderr: string; readonly stopped: boolean };
+
+/** Runs ast-grep with `args` in the conversation's folder, its stdout given to `onStdout` until that answers false. */
+async function run(
+	env: ExecutionEnv,
+	args: readonly string[],
+	timeout: number,
+	onStdout: (text: string) => boolean,
+	context: Context,
+): Promise<Output> {
+	const name = await program(env, context);
+	const running = withCancel(context);
+	let stderr = "";
+	let stopped = false;
+	const result = await env.exec(
+		[name, ...args],
+		{
+			cwd: env.cwd,
+			timeout,
+			env: { NO_COLOR: "1" },
+			onOutput: (text, _context, info) => {
+				if (info.stream === "stderr") {
+					if (stderr.length < MAX_STDERR_CHARS) stderr += text;
+				} else if (!stopped && !onStdout(text)) {
+					stopped = true;
+					running.cancel(new Error("astgrep: match bound reached"));
+				}
+			},
+		},
+		running.context,
+	);
+	context.abortSignal?.throwIfAborted();
+	if (stopped) return { exitCode: 0, stderr, stopped };
+	if (result.ok) return { exitCode: result.value.exitCode, stderr, stopped };
+	throw invalid(
+		"args",
+		result.error.code === "timeout"
+			? `astgrep: ast-grep took longer than ${timeout / 1_000} seconds; narrow \`paths\` or \`globs\``
+			: `astgrep: ${result.error.message}`,
+	);
+}
+
+/** Runs `args` (a `run` or `scan` without its output options) and reads its matches, showing at most `limit`. */
+export async function find(env: ExecutionEnv, command: Command, limit: number, context: Context): Promise<Found> {
+	const reader = new MatchReader(limit);
+	const args = [command.verb, ...command.options, "--json=stream", "--", ...command.paths];
+	const output = await run(env, args, READ_TIMEOUT_MS, (text) => reader.push(text), context);
+	if (output.stopped) {
+		throw invalid("args", `astgrep: more than ${MAX_MATCHES} matches; narrow the pattern, \`paths\` or \`globs\``);
+	}
+	reader.end();
+	const { errors, warnings } = judged(output, command.verb);
+	// ast-grep goes on past a path it can't read: with matches elsewhere that is a warning, alone it is the failure.
+	if (errors.length > 0 && reader.total === 0) throw invalid("args", `astgrep: ${errors.join("; ")}`);
+	return reader.answer([...errors, ...warnings]);
+}
+
+/** Writes `command`'s rewrite to its files; answers how many replacements ast-grep says it made. */
+export async function applyRewrite(env: ExecutionEnv, command: Command, context: Context): Promise<number> {
+	let stdout = "";
+	const args = [command.verb, ...command.options, "--update-all", "--", ...command.paths];
+	const output = await run(
+		env,
+		args,
+		WRITE_TIMEOUT_MS,
+		(text) => {
+			// "Applied N changes" is its last line: only the end is kept.
+			stdout = (stdout + text).slice(-1_000);
+			return true;
+		},
+		context,
+	);
+	judged(output, command.verb);
+	const applied = /Applied (\d+) changes?/.exec(`${stdout}\n${output.stderr}`)?.[1];
+	return applied === undefined ? 0 : Number(applied);
+}
+
+/** An ast-grep command: its verb, its options (each value joined to its flag), and the paths it reads. */
+export type Command = {
+	readonly verb: "run" | "scan";
+	readonly options: readonly string[];
+	readonly paths: readonly string[];
+};
+
+/**
+ * What a finished command's exit code and stderr say: refused in its own words when it failed (any code past 1: a rule,
+ * language or configuration it can't read); else the paths it couldn't read and its warnings. Code 1 is no failure: a
+ * `run` without a match, a `scan` that found an error-level problem.
+ */
+function judged(
+	{ exitCode, stderr }: Output,
+	verb: Command["verb"],
+): { readonly errors: string[]; readonly warnings: string[] } {
+	const text = stderr.trim();
+	const lines = text.split("\n").map((line) => line.trim());
+	const succeeded = verb === "scan" && text.includes("Scan succeeded");
+	const errors = lines.filter((line) => line.startsWith("ERROR: ")).map((line) => line.slice("ERROR: ".length));
+	if (exitCode > 1 || (exitCode === 1 && !succeeded && errors.length === 0 && /^error/im.test(text))) {
+		throw invalid("args", `astgrep: ${text === "" ? `ast-grep exited with ${exitCode}` : text.slice(0, 2_000)}`);
+	}
+	const warnings = lines.filter((line) => /^warning: /i.test(line)).map((line) => line.replace(/^warning: /i, ""));
+	return { errors: errors.slice(0, MAX_WARNINGS), warnings: warnings.slice(0, MAX_WARNINGS) };
+}
+
+/** Reads ast-grep's JSON lines as they come: counts every match, keeps the first `limit` within the answer's budget. */
+class MatchReader {
+	readonly #limit: number;
+	readonly #shown: Match[] = [];
+	readonly #files = new Map<string, number>();
+	readonly #rules = new Map<string, { severity: string; count: number }>();
+	readonly #edits = new Map<string, (readonly [start: number, end: number])[]>();
+	#rest = "";
+	#skipping = false;
+	#unread = 0;
+	#chars = 0;
+	#full = false;
+	total = 0;
+
+	constructor(limit: number) {
+		this.#limit = limit;
+	}
+
+	/** Takes the next piece of output; answers false once there are too many matches to go on. */
+	push(text: string): boolean {
+		let from = 0;
+		for (let at = text.indexOf("\n"); at !== -1; at = text.indexOf("\n", from)) {
+			this.#extend(text.slice(from, at));
+			this.#line();
+			from = at + 1;
+		}
+		this.#extend(text.slice(from));
+		return this.total <= MAX_MATCHES;
+	}
+
+	/** Reads a last line without its newline. */
+	end(): void {
+		this.#line();
+	}
+
+	#extend(text: string): void {
+		if (this.#skipping) return;
+		if (this.#rest.length + text.length > MAX_LINE_CHARS) {
+			this.#skipping = true;
+			this.#rest = "";
+		} else this.#rest += text;
+	}
+
+	#line(): void {
+		const line = this.#rest;
+		const skipped = this.#skipping;
+		this.#rest = "";
+		this.#skipping = false;
+		if (skipped) {
+			this.total++;
+			this.#unread++;
+			return;
+		}
+		if (line.trim() === "") return;
+		let raw: RawMatch;
+		try {
+			raw = JSON.parse(line) as RawMatch;
+		} catch {
+			throw invalid("args", "astgrep: this machine's ast-grep answered no JSON matches; update ast-grep there");
+		}
+		this.#take(raw);
+	}
+
+	#take(raw: RawMatch): void {
+		this.total++;
+		this.#files.set(raw.file, (this.#files.get(raw.file) ?? 0) + 1);
+		if (raw.ruleId !== undefined) {
+			const rule = this.#rules.get(raw.ruleId) ?? { severity: raw.severity ?? "", count: 0 };
+			rule.count++;
+			this.#rules.set(raw.ruleId, rule);
+		}
+		if (raw.replacement !== undefined) {
+			const { start, end } = raw.replacementOffsets ?? raw.range.byteOffset;
+			const edits = this.#edits.get(raw.file) ?? [];
+			edits.push([start, end]);
+			this.#edits.set(raw.file, edits);
+		}
+		if (this.#full) return;
+		const match = shown(raw);
+		const size = JSON.stringify(match).length;
+		if (this.#shown.length >= this.#limit || this.#chars + size > MAX_SHOWN_CHARS) {
+			this.#full = true;
+			return;
+		}
+		this.#chars += size;
+		this.#shown.push(match);
+	}
+
+	answer(warnings: readonly string[]): Found {
+		const changed = new Map<string, number>();
+		for (const [file, edits] of this.#edits) changed.set(file, written(edits));
+		const files = counted(this.#files);
+		const changedFiles = counted(changed);
+		return {
+			// Files are searched in parallel: their order says nothing, so the answer has its own.
+			matches: this.#shown.sort((a, b) => compare(a.file, b.file) || a.line - b.line || a.column - b.column),
+			total: this.total,
+			files: files.slice(0, MAX_FILES),
+			fileCount: files.length,
+			rules: [...this.#rules]
+				.map(([rule, { severity, count }]) => ({ rule, severity, count }))
+				.sort((a, b) => compare(a.rule, b.rule)),
+			changes: changedFiles.reduce((sum, { count }) => sum + count, 0),
+			changedFiles: changedFiles.slice(0, MAX_FILES),
+			changedFileCount: changedFiles.length,
+			truncated: this.#full || this.#unread > 0 || files.length > MAX_FILES,
+			warnings:
+				this.#unread === 0
+					? warnings
+					: [...warnings, `${this.#unread} matches are too large to show or list by file`],
+		};
+	}
+}
+
+/** Files with their counts, by name. */
+function counted(files: ReadonlyMap<string, number>): { readonly file: string; readonly count: number }[] {
+	return [...files].map(([file, count]) => ({ file, count })).sort((a, b) => compare(a.file, b.file));
+}
+
+function compare(a: string, b: string): number {
+	return a < b ? -1 : a > b ? 1 : 0;
+}
+
+/** How many of a file's edits ast-grep writes: in order, each that starts at or after the end of the last written. */
+function written(edits: readonly (readonly [start: number, end: number])[]): number {
+	let count = 0;
+	let end = 0;
+	for (const [from, to] of [...edits].sort((a, b) => a[0] - b[0] || b[1] - a[1])) {
+		if (from < end) continue;
+		count++;
+		end = to;
+	}
+	return count;
+}
+
+function shown(raw: RawMatch): Match {
+	const { start, end } = raw.range;
+	return {
+		file: raw.file,
+		line: start.line + 1,
+		column: start.column + 1,
+		endLine: end.line + 1,
+		endColumn: end.column + 1,
+		text: cut(raw.text),
+		captures: captures(raw),
+		...(raw.ruleId === undefined
+			? {}
+			: {
+					rule: {
+						id: raw.ruleId,
+						severity: raw.severity ?? "",
+						message: cut(raw.message ?? ""),
+						note: cut(raw.note ?? ""),
+					},
+				}),
+		...(raw.replacement === undefined ? {} : { edit: { before: cut(replaced(raw)), after: cut(raw.replacement) } }),
+	};
+}
+
+/** The code a replacement takes the place of: the match, or more of its lines when the fix expands past it. */
+function replaced(raw: RawMatch): string {
+	const { start, end } = raw.range.byteOffset;
+	const to = raw.replacementOffsets;
+	if (to === undefined || (to.start === start && to.end === end)) return raw.text;
+	const leading = Buffer.byteLength([...raw.lines].slice(0, raw.charCount?.leading ?? 0).join(""));
+	const lines = Buffer.from(raw.lines);
+	const from = to.start - (start - leading);
+	const until = to.end - (start - leading);
+	return from < 0 || until > lines.length ? raw.text : lines.subarray(from, until).toString();
+}
+
+/** The pattern's metavariables; a `$$$NAME` list is the source from its first node to its last. */
+function captures(raw: RawMatch): Capture[] {
+	const { single = {}, multi = {} } = raw.metaVariables ?? {};
+	const text = Buffer.from(raw.text);
+	const origin = raw.range.byteOffset.start;
+	return [
+		...Object.entries(single).map(([name, node]) => ({ name, text: cut(node.text) })),
+		...Object.entries(multi).map(([name, nodes]) => {
+			const first = nodes[0];
+			const last = nodes.at(-1);
+			if (first === undefined || last === undefined) return { name, text: "" };
+			const list = text.subarray(first.range.byteOffset.start - origin, last.range.byteOffset.end - origin);
+			return { name, text: cut(list.toString()) };
+		}),
+	];
+}
+
+function cut(text: string): string {
+	return text.length <= MAX_TEXT_CHARS ? text : `${text.slice(0, MAX_TEXT_CHARS)}… (cut)`;
+}
