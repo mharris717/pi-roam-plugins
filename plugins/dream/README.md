@@ -1,0 +1,72 @@
+# Dream
+
+Dream keeps a folder of Markdown notes in step with your work. By hand or once a night it reads what was said in recent sessions, distills what will still matter into the notes, and writes a journal entry. Agents in the same place can then search those notes and cite the exact lines.
+
+## Features
+
+- **Dream now:** Open the notes and press **Dream now** to consolidate the sessions of the last days (seven unless you change it). The page shows each phase as it runs, what was written or pruned, and which changes were left out. **Stop** ends a Dream and leaves the notes alone.
+- **Dream every night:** Turn this on in the notes' settings and pick a time on the server's clock. A night without new words in any session is skipped without asking a model. A server that was off at that time catches up within four hours.
+- **Cited recall:** Agents get two tools, `rcarmo__dream__notes__query` and `rcarmo__dream__notes__get`. Each passage comes with its path, first and last line, and the revision of the file. If the file changed since, `get` refuses with `source_stale` instead of answering old or shifted text.
+- **Your notes stay yours:** The Markdown is the only source. The search index is derived from it and can be rebuilt at any time. A note you save while a Dream runs is never overwritten, and the text a Dream replaces or prunes is kept in `.dream/backups` inside the folder (the last 14 Dreams).
+
+## Set up
+
+1. In a project or a group, choose **Dream notes** from the menu that adds things, and pick the folder. An empty folder is fine.
+2. Pick a model for Dreams, or leave it to the one new sessions there start with. A Dream sends the notes and the sessions' text to that model.
+3. Press **Dream now**, or turn on **Dream every night**.
+
+People with **Read** see the status and search the notes. **Dream** is needed to run and stop Dreams, and **Edit** to change the settings and rebuild the index. Agents only ever search.
+
+## What a Dream writes
+
+- `MEMORY.md`: a list of every note. Dream rewrites only the part between its two markers, so anything you add around it stays.
+- `journal/2026-01-31.md`: what happened, one section for each Dream of that day.
+- Topic notes, such as `topics/deploys.md`: decisions, facts and preferences, merged into the notes that are there.
+
+## How it works
+
+A Dream goes through four phases: it reads the notes, reads what was said in sessions, asks the model in a private session of its own, and writes the answer. That session's agent has no tools, so text in a session can't make it do anything but answer. It is archived once the notes are written, and stays open when the Dream failed so you can see why.
+
+```mermaid
+---
+config:
+  flowchart:
+    curve: step
+    rankSpacing: 34
+    nodeSpacing: 28
+---
+flowchart LR
+  Sessions["`**Sessions**
+What was said`"]
+  subgraph Dream["Dream"]
+    Read["`**Orient and signal**
+Read notes and sessions`"]
+    Model["`**Consolidate**
+Ask the model`"]
+    Write["`**Prune and index**
+Check and write`"]
+    Read --> Model --> Write
+  end
+  Notes["`**Markdown notes**
+The only source`"]
+  Index["`**Search index**
+Lines and revisions`"]
+  Agents["`**Agents**
+Query and get`"]
+  Sessions --> Read
+  Write --> Notes
+  Notes --> Index --> Agents
+```
+
+## Limits
+
+- A nightly Dream runs as the person who turned it on and reads only sessions that person can read. Private and archived sessions are left out, and so are subagents' conversations.
+- One Dream reads at most 240,000 characters of sessions and 40,000 of any one session, the newest first. Sessions that don't fit wait for the next Dream.
+- Notes are `.md` files up to 1 MB, at most 5,000 in a folder. Hidden files and links are ignored.
+
+## Installation
+
+```sh
+pi-roam plugin install git:github.com/rcarmo/pi-roam-plugins --yes
+pi-roam plugin on rcarmo.dream
+```

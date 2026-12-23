@@ -1,0 +1,162 @@
+// What the server keeps for good: each notes thing's settings and record (values of the thing, gone with it), which
+// sessions Dream made, and how far each session was consolidated. Server code of this plugin only: it checks no caller.
+
+import {
+	bool,
+	EpochMs,
+	eq,
+	type FacetHost,
+	int,
+	method,
+	NO_TIME,
+	nul,
+	obj,
+	PersonId,
+	type PiRoamPrincipal,
+	SessionId,
+	type Static,
+	union,
+} from "@earendil-works/pi-roam/v1";
+import { DEFAULT_DAYS, DEFAULT_NIGHTLY_AT, DreamConfig, DreamResult, NotesId, NotesKind, Trigger } from "./contract.ts";
+import { dreamPlugin } from "./plugin.ts";
+
+const Started = obj({ at: EpochMs, trigger: Trigger, session: union([SessionId, nul()]) });
+
+/** What happened to a notes thing's Dreams, for the next one. */
+export const DreamRecord = obj({
+	/** Who turned the nightly Dream on: it reads the sessions they may read. */
+	nightlyBy: union([PersonId, nul()]),
+	/** The slot last run, or when nightly was turned on: only later slots run. */
+	nightlySince: EpochMs,
+	/** The Dream that started and hasn't ended: left by a server that stopped meanwhile. */
+	started: union([Started, nul()]),
+	last: union([DreamResult, nul()]),
+	lastDreamAt: EpochMs,
+});
+export type DreamRecord = Static<typeof DreamRecord>;
+
+export const Config = dreamPlugin.thingValue(NotesKind, "settings", {
+	version: 1,
+	schema: DreamConfig,
+	empty: {
+		location: null,
+		nightly: false,
+		nightlyAt: DEFAULT_NIGHTLY_AT,
+		days: DEFAULT_DAYS,
+		model: null,
+	},
+});
+
+export const NEW_RECORD: DreamRecord = {
+	nightlyBy: null,
+	nightlySince: NO_TIME,
+	started: null,
+	last: null,
+	lastDreamAt: NO_TIME,
+};
+
+export const Record = dreamPlugin.thingValue(NotesKind, "record", {
+	version: 1,
+	schema: DreamRecord,
+	empty: NEW_RECORD,
+});
+
+/** One notes thing's settings and record, for the service, which has no object of the thing itself. */
+export const DreamBook = dreamPlugin.local("book", {
+	version: 1,
+	params: { notes: NotesId },
+	members: {
+		config: DreamConfig,
+		record: DreamRecord,
+		/** A Dream started, or made its session. */
+		begin: method(Started),
+		/** The Dream under way ended. */
+		end: method(DreamResult),
+		/** The nightly Dream of `slot` was started: it runs no second time. */
+		ran: method(obj({ slot: EpochMs })),
+	},
+});
+
+/** Which sessions are Dream's own, and up to when each session's words are in which notes. */
+export const DreamSessions = dreamPlugin.local("sessions", {
+	version: 1,
+	params: {},
+	members: {
+		made: method(obj({ session: SessionId, notes: NotesId })),
+		isDream: method(obj({ session: SessionId }), bool()),
+		/** Up to when `session` was consolidated into `notes`; 0: never. */
+		through: method(obj({ notes: NotesId, session: SessionId }), int<EpochMs>()),
+		advance: method(obj({ notes: NotesId, session: SessionId, through: EpochMs })),
+		/** Forgets a session or a notes thing that is gone. Safe to repeat. */
+		forgetSession: method(obj({ session: SessionId })),
+		forgetNotes: method(obj({ notes: NotesId })),
+	},
+});
+
+const Made = dreamPlugin.table("made", {
+	version: 1,
+	columns: { session: SessionId, notes: NotesId },
+	key: ["session"],
+});
+
+const Through = dreamPlugin.table("through", {
+	version: 1,
+	columns: { notes: NotesId, session: SessionId, through: int<EpochMs>() },
+	key: ["notes", "session"],
+});
+
+/** Serves `DreamBook` and `DreamSessions` on `host`. */
+export function serveBook(host: FacetHost<PiRoamPrincipal>): void {
+	host.serve(DreamBook, ({ notes }, self) => {
+		const config = Config.at(self, notes);
+		const record = Record.at(self, notes);
+		return {
+			config: config.value,
+			record: record.value,
+			begin: (started, ctx) => record.update((now) => ({ ...now, started }), ctx),
+			end: (last, ctx) =>
+				record.update(
+					(now) => ({
+						...now,
+						started: null,
+						last,
+						lastDreamAt: last.outcome === "done" ? last.endedAt : now.lastDreamAt,
+					}),
+					ctx,
+				),
+			ran: ({ slot }, ctx) => record.update((now) => ({ ...now, nightlySince: slot }), ctx),
+		};
+	});
+	host.serve(DreamSessions, (_params, self) => {
+		const made = self.table(Made);
+		const through = self.table(Through);
+		return {
+			made: (row, ctx) =>
+				self.tx(async (tx) => {
+					tx.put(made, row);
+					return null;
+				}, ctx),
+			isDream: ({ session }, ctx) => self.tx(async (tx) => (await tx.get(made, { session })) !== undefined, ctx),
+			through: (key, ctx) => self.tx(async (tx) => (await tx.get(through, key))?.through ?? NO_TIME, ctx),
+			advance: (row, ctx) =>
+				self.tx(async (tx) => {
+					const { notes, session } = row;
+					const before = (await tx.get(through, { notes, session }))?.through ?? NO_TIME;
+					if (row.through > before) tx.put(through, row);
+					return null;
+				}, ctx),
+			forgetSession: ({ session }, ctx) =>
+				self.tx(async (tx) => {
+					tx.deleteWhere(made, (row) => eq(row.session, session));
+					tx.deleteWhere(through, (row) => eq(row.session, session));
+					return null;
+				}, ctx),
+			// The sessions a gone thing's Dreams made stay marked: they still get no tools.
+			forgetNotes: ({ notes }, ctx) =>
+				self.tx(async (tx) => {
+					tx.deleteWhere(through, (row) => eq(row.notes, notes));
+					return null;
+				}, ctx),
+		};
+	});
+}

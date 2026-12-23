@@ -1,0 +1,272 @@
+// The notes' view: how the last Dream went or how the one under way is getting on, what the index covers, and a search
+// of the notes as agents get it.
+
+import { Button, Heading, Search, Text } from "@earendil-works/elanor-react";
+import {
+	ErrorLine,
+	RowList,
+	RowNote,
+	type ThingViewProps,
+	useAction,
+	useLinks,
+	useMessages,
+	ValueRow,
+} from "@earendil-works/pi-roam/v1/web";
+import { type ReactNode, useState } from "react";
+import type { Cause, DreamResult, DreamStatus, NotesKind, Passage, Phase } from "./contract.ts";
+import { messages } from "./messages.ts";
+import styles from "./notes-view.module.css";
+
+export const VIEW_READ = ["status"] as const;
+
+type Props = ThingViewProps<typeof NotesKind, typeof VIEW_READ>;
+
+const PHASES = ["orient", "signal", "consolidate", "prune"] as const satisfies readonly Phase[];
+const PHASE_WORDS = {
+	orient: "phaseOrient",
+	signal: "phaseSignal",
+	consolidate: "phaseConsolidate",
+	prune: "phasePrune",
+} as const satisfies Record<Phase, string>;
+const CAUSE_WORDS = {
+	quiet: "causeQuiet",
+	noFolder: "causeNoFolder",
+	noAccess: "causeNoAccess",
+	modelFailed: "causeModelFailed",
+	timedOut: "causeTimedOut",
+	badAnswer: "causeBadAnswer",
+	interrupted: "causeInterrupted",
+	stopped: "causeStopped",
+	failed: "causeFailed",
+} as const satisfies Record<Cause, string>;
+
+export function NotesScreen({ held }: Props) {
+	const { status } = held.data;
+	return (
+		<div className={styles.page} data-dream-view={status.running === null ? "idle" : status.running.phase}>
+			<Dreams held={held} status={status} />
+			<Index held={held} status={status} />
+			<Recall held={held} />
+		</div>
+	);
+}
+
+function Dreams({ held, status }: { readonly held: Props["held"]; readonly status: DreamStatus }) {
+	const { t } = useMessages(messages);
+	const run = held.can.run;
+	const action = useAction(held);
+	const { running, last } = status;
+	return (
+		<section className={styles.section}>
+			<div className={styles.head}>
+				<Heading level={2} size={4}>
+					{t("dreamsHeading")}
+				</Heading>
+				{run !== undefined && running === null && (
+					<Button
+						data-dream-now=""
+						disabled={status.index.error !== null}
+						hierarchy="primary"
+						onClick={() => void action.run((ctx) => run.dream({}, ctx))}
+						pending={action.pending}
+					>
+						{t("dreamNow")}
+					</Button>
+				)}
+				{run !== undefined && running !== null && (
+					<Button
+						data-dream-stop=""
+						onClick={() => void action.run((ctx) => run.stop(ctx))}
+						pending={action.pending}
+					>
+						{t("stop")}
+					</Button>
+				)}
+			</div>
+			<ErrorLine text={action.error} />
+			{running !== null && <Progress running={running} />}
+			{running === null && last === null && (
+				<div data-dream-last="none">
+					<Text>{t("idle")}</Text>
+					{run !== undefined && <RowNote>{t("idleNote")}</RowNote>}
+				</div>
+			)}
+			{running === null && last !== null && <Last last={last} />}
+			<RowList>
+				<ValueRow
+					label={t("lastDream")}
+					value={status.lastDreamAt === 0 ? t("never") : t("when", status.lastDreamAt)}
+				/>
+				<ValueRow
+					label={t("nextDream")}
+					value={status.nextDreamAt === 0 ? t("off") : t("when", status.nextDreamAt)}
+				/>
+			</RowList>
+		</section>
+	);
+}
+
+function Progress({ running }: { readonly running: NonNullable<DreamStatus["running"]> }) {
+	const { t } = useMessages(messages);
+	const now = PHASES.indexOf(running.phase);
+	return (
+		<div aria-live="polite" className={styles.progress} data-dream-progress={running.phase}>
+			<ol className={styles.phases}>
+				{PHASES.map((phase, at) => (
+					<li
+						aria-current={at === now ? "step" : undefined}
+						data-state={at < now ? "done" : at === now ? "now" : "next"}
+						key={phase}
+					>
+						{t(PHASE_WORDS[phase])}
+					</li>
+				))}
+			</ol>
+			{running.session !== null && <SessionLink session={running.session} />}
+		</div>
+	);
+}
+
+/** A link to the Dream session: private, so only the person it ran for gets in. */
+function SessionLink({ session }: { readonly session: NonNullable<DreamResult["session"]> }) {
+	const { t } = useMessages(messages);
+	const links = useLinks();
+	return (
+		<a className={styles.link} data-dream-session="" href={links.href({ kind: "workspace", workspace: session })}>
+			{t("openSession")}
+		</a>
+	);
+}
+
+function Last({ last }: { readonly last: DreamResult }) {
+	const { t } = useMessages(messages);
+	return (
+		<div data-dream-last={last.cause ?? last.outcome}>
+			<Text className={last.outcome === "failed" ? styles.failed : undefined}>{t(last.outcome, last.endedAt)}</Text>
+			{last.cause !== null && (
+				<RowNote>
+					{t(CAUSE_WORDS[last.cause])}
+					{last.detail !== "" && ` ${last.detail}`}
+				</RowNote>
+			)}
+			<RowList>
+				<ValueRow label={t("startedBy")} value={t(last.trigger === "manual" ? "byHand" : "byNight")} />
+				{last.sessions > 0 && <ValueRow label={t("sessionsRead")} value={t("count", last.sessions)} />}
+				{last.written.length > 0 && <Paths label={t("notesWritten")} paths={last.written} />}
+				{last.pruned.length > 0 && <Paths label={t("notesPruned")} paths={last.pruned} />}
+				{last.refused.length > 0 && <Paths label={t("refusedHeading")} paths={last.refused} />}
+			</RowList>
+			{/* A finished Dream's session is archived; one that failed stays, to see why. */}
+			{last.outcome === "failed" && last.session !== null && <SessionLink session={last.session} />}
+		</div>
+	);
+}
+
+function Paths({ label, paths }: { readonly label: ReactNode; readonly paths: readonly string[] }) {
+	return (
+		<ValueRow
+			description={
+				<span className={styles.paths}>
+					{paths.map((path) => (
+						<span key={path}>{path}</span>
+					))}
+				</span>
+			}
+			label={label}
+			value={paths.length}
+		/>
+	);
+}
+
+function Index({ held, status: { index, running } }: { readonly held: Props["held"]; readonly status: DreamStatus }) {
+	const { t } = useMessages(messages);
+	const run = held.can.run;
+	const action = useAction(held);
+	return (
+		<section className={styles.section} data-dream-index={index.files}>
+			<div className={styles.head}>
+				<Heading level={2} size={4}>
+					{t("indexHeading")}
+				</Heading>
+				{run !== undefined && (
+					<Button
+						data-dream-rebuild=""
+						disabled={running !== null}
+						onClick={() => void action.run((ctx) => run.rebuild(ctx))}
+						pending={action.pending}
+					>
+						{t("rebuild")}
+					</Button>
+				)}
+			</div>
+			{/* The folder's own error says what a refused rebuild would. */}
+			<ErrorLine text={index.error === null ? action.error : t("folderUnreadable", index.error)} />
+			<RowList>
+				<ValueRow label={t("indexedNotes")} value={t("count", index.files)} />
+				<ValueRow label={t("indexedPassages")} value={t("count", index.chunks)} />
+				<ValueRow label={t("indexedSize")} value={t("size", index.bytes)} />
+				{index.skipped > 0 && (
+					<ValueRow
+						description={t("skippedFilesNote")}
+						label={t("skippedFiles")}
+						value={t("count", index.skipped)}
+					/>
+				)}
+				<ValueRow label={t("checkedAt")} value={index.checkedAt === 0 ? t("never") : t("when", index.checkedAt)} />
+			</RowList>
+		</section>
+	);
+}
+
+function Recall({ held }: { readonly held: Props["held"] }) {
+	const { t } = useMessages(messages);
+	const read = held.can.read;
+	const action = useAction(held);
+	const [query, setQuery] = useState("");
+	const [results, setResults] = useState<readonly Passage[]>();
+	if (read === undefined) return null;
+	const search = async () => {
+		if (query.trim() === "") return;
+		const found = await action.run((ctx) => read.query({ query }, ctx));
+		if (found.kind === "done") setResults(found.value.results);
+	};
+	return (
+		<section className={styles.section}>
+			<Heading level={2} size={4}>
+				{t("searchHeading")}
+			</Heading>
+			<form
+				className={styles.search}
+				onSubmit={(event) => {
+					event.preventDefault();
+					void search();
+				}}
+			>
+				<Search
+					aria-label={t("searchHeading")}
+					data-dream-search=""
+					maxLength={1_000}
+					onValueChange={setQuery}
+					placeholder={t("searchPlaceholder")}
+					rootClassName={styles.field}
+					value={query}
+				/>
+				<Button pending={action.pending} type="submit">
+					{t("searchLabel")}
+				</Button>
+			</form>
+			<ErrorLine text={action.error} />
+			{results?.length === 0 && <RowNote>{t("noResults")}</RowNote>}
+			{results !== undefined && results.length > 0 && (
+				<ol className={styles.results} data-dream-results={results.length}>
+					{results.map(({ chunkId, path, startLine, endLine, text }) => (
+						<li key={chunkId}>
+							<cite className={styles.cite}>{t("lines", path, startLine, endLine)}</cite>
+							<pre className={styles.passage}>{text}</pre>
+						</li>
+					))}
+				</ol>
+			)}
+		</section>
+	);
+}
