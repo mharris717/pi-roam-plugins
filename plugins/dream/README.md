@@ -52,14 +52,9 @@ Check and write`"]
     Read --> Model --> Write
   end
   Notes["`**Markdown notes**
-The only source`"]
-  Index["`**Search index**
-Lines and revisions`"]
-  Agents["`**Agents**
-Query and get`"]
+Agents search them`"]
   Sessions --> Read
   Write --> Notes
-  Notes --> Index --> Agents
 ```
 
 ## Limits
