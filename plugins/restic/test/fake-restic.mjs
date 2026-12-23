@@ -1,0 +1,99 @@
+#!/usr/bin/env node
+// Stands in for `restic` where the tests need answers a real repository can't give on demand (a hang, an old version,
+// a restore that loses a file) and where no Restic is installed. Its lines are Restic 0.20's own.
+import { mkdirSync, writeFileSync } from "node:fs";
+import { dirname, join } from "node:path";
+
+const args = process.argv.slice(2);
+const line = (value) => process.stdout.write(`${JSON.stringify(value)}\n`);
+const fail = (code, message) => {
+	process.stderr.write(`${JSON.stringify({ message_type: "exit_error", code, message })}\n`);
+	process.exit(code);
+};
+const command = args.find((arg, index) => !arg.startsWith("-") && args[index - 1] !== "--cache-dir");
+const location = process.env.RESTIC_REPOSITORY ?? "";
+const mode = location.split("/").at(-1);
+
+if (!args.includes("--no-lock")) fail(1, "the tests expect every command to run without a lock");
+if (command === "version") {
+	line({ message_type: "version", version: process.env.LANG === "old" ? "0.16.5" : "0.20.0" });
+	process.exit(0);
+}
+if (process.env.RESTIC_PASSWORD !== "correct horse") fail(12, "Fatal: wrong password or no key found");
+if (mode === "nowhere") fail(10, "Fatal: repository does not exist");
+if (mode === "locked") fail(11, "Fatal: unable to create lock");
+if (mode === "leaky") fail(1, `Fatal: denied for ${process.env.RESTIC_PASSWORD} ${process.env.AWS_SECRET_ACCESS_KEY}`);
+
+const id = (digit) => digit.repeat(64);
+const snapshot = (digit, day, extra = {}) => ({
+	time: `2026-12-${day}T03:00:00Z`,
+	tree: id("f"),
+	paths: ["/home"],
+	hostname: "nas",
+	username: "root",
+	id: id(digit),
+	short_id: digit.repeat(8),
+	...extra,
+});
+const older = snapshot("a", "20");
+const newer = snapshot("b", "21", {
+	tags: ["nightly"],
+	summary: { total_files_processed: 2, total_bytes_processed: 11 },
+});
+const node = (type, path, size) => ({
+	name: path.split("/").at(-1),
+	type,
+	path,
+	size,
+	mtime: older.time,
+	struct_type: "node",
+});
+const files = [node("file", "/home/a.txt", 5), node("file", "/home/docs/b.txt", 6)];
+const contents = { "/home/a.txt": "hello", "/home/docs/b.txt": "world!" };
+
+switch (command) {
+	case "cat":
+		process.stdout.write(`${JSON.stringify({ version: 2, id: id(mode === "other" ? "d" : "c") }, null, 2)}\n`);
+		break;
+	case "snapshots":
+		if (mode === "slow") setInterval(() => {}, 1_000);
+		else line([older, newer]);
+		break;
+	case "ls":
+		if (mode === "slow") {
+			setInterval(() => {}, 1_000);
+			break;
+		}
+		line({ ...newer, struct_type: "snapshot" });
+		if (args.includes("--recursive")) files.forEach(line);
+		else if (args.at(-1) === "/home") [node("dir", "/home"), files[0], node("dir", "/home/docs")].forEach(line);
+		break;
+	case "diff":
+		line({ message_type: "change", path: "/home/a.txt", modifier: "M" });
+		line({ message_type: "change", path: "/home/docs/b.txt", modifier: "+" });
+		line({ message_type: "change", path: "/home/old", modifier: "-" });
+		line({
+			message_type: "statistics",
+			source_snapshot: older.id,
+			target_snapshot: newer.id,
+			added: { bytes: 11 },
+			removed: { bytes: 3 },
+		});
+		break;
+	case "forget":
+		if (!args.includes("--dry-run")) fail(1, "the tests expect a dry run");
+		line([{ tags: null, host: "nas", paths: ["/home"], keep: [newer], remove: [older] }]);
+		break;
+	case "restore": {
+		const target = args[args.indexOf("--target") + 1];
+		for (const { path } of files) {
+			if (mode === "lossy" && path === "/home/a.txt") continue;
+			mkdirSync(dirname(join(target, path)), { recursive: true });
+			writeFileSync(join(target, path), contents[path]);
+		}
+		line({ message_type: "summary" });
+		break;
+	}
+	default:
+		fail(1, `unexpected command ${command}`);
+}

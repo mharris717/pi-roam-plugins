@@ -1,0 +1,10 @@
+{
+	"$schema": "https://pi.dev/schemas/pi-roam-plugin.schema.json",
+	"name": "rcarmo.restic",
+	"version": "0.1.0",
+	"title": "Restic",
+	"description": "Encrypted Restic repository browser, snapshot diffing, retention policy checks, and verifiable restore drills.",
+	"icon": "archive",
+	"requires": ["pi.harness", "pi.secrets"],
+	"default": "off"
+}

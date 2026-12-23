@@ -1,0 +1,27 @@
+// Web facet for `rcarmo.restic`: the repository's page (its backups) and its settings (connection and policy).
+
+import { defineFacet, Translations } from "@earendil-works/pi-roam/v1";
+import { thingPage } from "@earendil-works/pi-roam/v1/web";
+import { RepositoryKind, RepositoryView } from "./contract.ts";
+import { ResticIcon } from "./icon.tsx";
+import { messages } from "./messages.ts";
+import { REPOSITORY_READ, RepositoryScreen } from "./repository-view.tsx";
+import { RepositorySettings, SETTINGS_READ } from "./settings.tsx";
+
+export default defineFacet((_host, self) => {
+	thingPage(self, RepositoryKind, {
+		title: messages.message("kindTitle"),
+		icon: ResticIcon,
+		views: [
+			{
+				id: RepositoryView,
+				title: messages.message("viewTitle"),
+				area: "main",
+				component: RepositoryScreen,
+				read: REPOSITORY_READ,
+			},
+		],
+		settings: { component: RepositorySettings, read: SETTINGS_READ },
+	});
+	self.contribute(Translations, messages.translations);
+});
