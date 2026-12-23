@@ -174,10 +174,11 @@ it("takes the last Dream back once that is confirmed, and says what stayed", asy
 	await page.screen.findByText("Undo the last Dream's changes?");
 	assert.deepEqual(calls, []);
 	await page.user.click(document.querySelector("[data-dream-undo-ask]")!.querySelector("button:last-of-type")!);
-	await page.screen.findByText("Changed since, so left as they are: a.md");
-	assert.deepEqual(calls, ["undo"]);
 	status.set({ ...IDLE, last: { ...DONE, undone: true } });
 	await page.screen.findByText(/^Undone: the Dream of/);
+	await page.screen.findByText("Changed since, so left as they are: a.md");
+	assert.deepEqual(calls, ["undo"]);
+	assert.ok(page.screen.queryByText("Notes written") === null, "what it wrote is gone");
 	assert.ok(button("Undo") === null);
 });
 

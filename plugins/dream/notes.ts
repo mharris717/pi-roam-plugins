@@ -153,7 +153,12 @@ export function gistOf(text: string): string {
 		const bare = line.trim();
 		if (/^(```|~~~)/.test(bare)) fenced = !fenced;
 		else if (!fenced && bare !== "" && headingOf(line) === undefined && !/^(<!--|---|===|[|]|\w+:\s*$)/.test(bare)) {
-			const words = bare.replace(/^(?:[-*+>]|\d+[.)])\s+/, "").replace(/\s+/g, " ");
+			const words = bare
+				.replace(/^(?:[-*+>]|\d+[.)])\s+/, "")
+				// A link would lead elsewhere from the list's own folder: its words stay.
+				.replace(/!?\[([^\]]*)\]\([^)]*\)/g, "$1")
+				.replace(/\s+/g, " ")
+				.trim();
 			return words.length > MAX_GIST ? `${cutTo(words, MAX_GIST - 1).trimEnd()}…` : words;
 		}
 	}

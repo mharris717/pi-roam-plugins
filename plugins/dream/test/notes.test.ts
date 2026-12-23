@@ -162,6 +162,7 @@ describe("Dream's own files", () => {
 
 	it("tell each note's gist: its first words below the title", () => {
 		assert.equal(gistOf("# A\n\n## B\n\n- One  thing.\n- Two."), "One thing.");
+		assert.equal(gistOf("# A\n\nSee [the topic](topics/a.md) first."), "See the topic first.");
 		assert.equal(gistOf("# A\n\n```sh\nmake\n```\n\nRun it."), "Run it.");
 		assert.equal(gistOf("# A\n"), "");
 		assert.equal(gistOf(`${"long ".repeat(60)}`).length, 140);

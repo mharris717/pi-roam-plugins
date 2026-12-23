@@ -105,7 +105,6 @@ function Dreams({ held, status }: { readonly held: Props["held"]; readonly statu
 				)}
 			</div>
 			<ErrorLine text={action.error} />
-			{kept.length > 0 && running === null && <RowNote>{t("kept", kept.join(", "))}</RowNote>}
 			{running !== null && <Progress running={running} />}
 			{running === null && last === null && (
 				<div data-dream-last="none">
@@ -113,9 +112,9 @@ function Dreams({ held, status }: { readonly held: Props["held"]; readonly statu
 					{run !== undefined && <RowNote>{t("idleNote")}</RowNote>}
 				</div>
 			)}
-			{running === null && last !== null && <Last last={last} opens={run !== undefined} />}
+			{running === null && last !== null && <Last last={last} kept={kept} opens={run !== undefined} />}
 			<RowList>
-				{running === null && last !== null && <LastRows last={last} />}
+				{running === null && last !== null && last.undone !== true && <LastRows last={last} />}
 				{/* A finished Dream's own line says when. */}
 				{(running !== null || last?.outcome !== "done") && (
 					<ValueRow
@@ -164,14 +163,33 @@ function SessionLink({ session }: { readonly session: NonNullable<DreamResult["s
 	);
 }
 
-/** How the last Dream ended; `opens`: the session of a failed one is offered (who can't Dream can't see it). */
-function Last({ last, opens }: { readonly last: DreamResult; readonly opens: boolean }) {
+/**
+ * How the last Dream ended. `opens`: the session of a failed one is offered (who can't Dream can't see it). `kept`: the
+ * notes its undo just left as they are.
+ */
+function Last({
+	last,
+	opens,
+	kept,
+}: {
+	readonly last: DreamResult;
+	readonly opens: boolean;
+	readonly kept: readonly string[];
+}) {
 	const { t } = useMessages(messages);
+	if (last.undone === true) {
+		return (
+			<div data-dream-last="undone">
+				<Text className={styles.state}>{t("undone", last.endedAt)}</Text>
+				{kept.length > 0 && <RowNote>{t("kept", kept.join(", "))}</RowNote>}
+			</div>
+		);
+	}
 	const stopped = last.cause === "stopped";
 	return (
 		<div data-dream-last={last.cause ?? last.outcome}>
 			<Text className={last.outcome === "failed" && !stopped ? `${styles.state} ${styles.failed}` : styles.state}>
-				{t(last.undone === true ? "undone" : stopped ? "stoppedAt" : last.outcome, last.endedAt)}
+				{t(stopped ? "stoppedAt" : last.outcome, last.endedAt)}
 			</Text>
 			{last.cause !== null && (
 				<RowNote>
