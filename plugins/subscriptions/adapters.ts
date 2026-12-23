@@ -4,7 +4,6 @@
 import {
 	arr,
 	bool,
-	checkValue,
 	int,
 	lit,
 	map,
@@ -12,6 +11,7 @@ import {
 	num,
 	obj,
 	opt,
+	checkValue as rawCheckValue,
 	type Schema,
 	type Static,
 	str,
@@ -20,6 +20,29 @@ import {
 } from "@earendil-works/pi-roam/v1";
 import type { ReportedAllowance, SubscriptionUsage, UsageWindow } from "./contract.ts";
 import { monthlyDurationSeconds, parseSubscriptionUsageDate, SubscriptionUsageError } from "./window-math.ts";
+
+const openSchemaCache = new WeakMap<object, Schema<unknown>>();
+
+function toOpenSchema<T>(s: T): T {
+	if (s === null || typeof s !== "object") return s;
+	if (Array.isArray(s)) return s.map(toOpenSchema) as unknown as T;
+	const out: Record<string, unknown> = {};
+	for (const [k, v] of Object.entries(s as Record<string, unknown>)) {
+		if (k === "additionalProperties" && v === false) continue;
+		out[k] = toOpenSchema(v);
+	}
+	return out as T;
+}
+
+/** Validates external API payloads against `schema` while ignoring extra undocumented vendor fields. */
+function checkValue<T>(schema: Schema<T>, value: unknown): string | undefined {
+	let opened = openSchemaCache.get(schema as unknown as object);
+	if (opened === undefined) {
+		opened = toOpenSchema(schema as Schema<unknown>);
+		openSchemaCache.set(schema as unknown as object, opened);
+	}
+	return rawCheckValue(opened, value);
+}
 
 export type Fetcher = (url: string, init: RequestInit) => Promise<Response>;
 

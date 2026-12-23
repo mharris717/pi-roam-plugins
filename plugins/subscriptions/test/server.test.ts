@@ -72,16 +72,26 @@ it("normalises payloads across all eleven Pi Roam subscription and credit usage 
 
 	const copilot = await fetchGitHubCopilotSubscriptionUsage("gho_123", async () =>
 		jsonResponse({
-			copilot_plan: "individual_pro",
-			token_based_billing: false,
+			login: "octocat",
+			chat_enabled: true,
+			organization_login_list: ["acme"],
+			copilot_plan: "enterprise",
+			token_based_billing: true,
 			quota_reset_date_utc: "2027-01-01T00:00:00Z",
 			quota_snapshots: {
-				premium_interactions: { entitlement: 300, remaining: 210, percent_remaining: 70, overage_permitted: false },
+				premium_interactions: {
+					entitlement: 1_000_000,
+					remaining: 285_825.7,
+					percent_remaining: 28.5,
+					credits_used: 713_133,
+					overage_permitted: true,
+					snapshot_id: "snap_extra_field",
+				},
 			},
 		}),
 	);
-	assert.equal(copilot.plan, "individual_pro");
-	assert.equal(copilot.windows[0]?.usedPercent, 30);
+	assert.equal(copilot.plan, "enterprise");
+	assert.equal(copilot.windows[0]?.usedPercent, 71.5);
 
 	const opencode = await fetchOpenCodeGoSubscriptionUsage("oc_123", async () =>
 		jsonResponse({

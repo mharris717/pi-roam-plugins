@@ -85,7 +85,12 @@ const PROVIDER_META: Readonly<Record<SubscriptionProvider, readonly [string, str
 };
 
 const numberFmt = new Intl.NumberFormat(undefined, { maximumFractionDigits: 2 });
+const compactFmt = new Intl.NumberFormat(undefined, { notation: "compact", maximumFractionDigits: 1 });
 const dateFmt = new Intl.DateTimeFormat(undefined, { dateStyle: "medium", timeStyle: "short" });
+
+function fmtCountCompact(n: number): string {
+	return Math.abs(n) >= 10_000 ? compactFmt.format(n) : numberFmt.format(n);
+}
 
 function DisclosureChevron() {
 	return (
@@ -869,8 +874,8 @@ function AccountPopoverSection({
 
 	const titleInner = (
 		<>
-			<ProviderMark kind={markKind} name={account.accountName} size="13px" />
-			<span>{account.accountName}</span>
+			<ProviderMark kind={markKind} name={account.accountName} size="12px" />
+			<span className="subscriptions-pop-name">{account.accountName}</span>
 			{planText ? <span className="subscriptions-pop-plan">· {planText}</span> : null}
 		</>
 	);
@@ -881,9 +886,14 @@ function AccountPopoverSection({
 		const gapPct = Math.max(0, Math.max(view.used, view.reference) - sharedPct);
 		const ahead = view.used > view.reference;
 		const matchingQuota = usage?.allowances?.find((q) => q.quotaId === primary.meteredFeature);
+		const usedQty =
+			matchingQuota?.creditsUsed ??
+			(matchingQuota && matchingQuota.entitlement !== null && matchingQuota.remaining !== null
+				? Math.max(0, matchingQuota.entitlement - matchingQuota.remaining)
+				: null);
 		const usedDetail =
-			matchingQuota && matchingQuota.entitlement !== null && matchingQuota.remaining !== null
-				? `${fmtPercent(primary.usedPercent)} (${numberFmt.format(Math.max(0, matchingQuota.entitlement - matchingQuota.remaining))}/${numberFmt.format(matchingQuota.entitlement)})`
+			matchingQuota && matchingQuota.entitlement !== null && usedQty !== null
+				? `${fmtPercent(primary.usedPercent)} (${fmtCountCompact(usedQty)}/${fmtCountCompact(matchingQuota.entitlement)})`
 				: fmtPercent(primary.usedPercent);
 
 		return (
@@ -1232,31 +1242,34 @@ function SubscriptionsPanelContent({
 
 type FactPair = readonly [string, string];
 
-function quotaFacts(quota: ReportedAllowance): FactPair[] {
+function quotaFacts(quota: ReportedAllowance, compact = false): FactPair[] {
 	const entries: FactPair[] = [];
 	if (quota.unlimited) {
 		entries.push(["Allowance", "Unlimited"]);
 	} else if (quota.remaining !== null || (quota.entitlement !== null && quota.entitlement > 0)) {
-		const count = quota.remaining === null ? "Not reported" : numberFmt.format(quota.remaining);
-		const total =
-			quota.entitlement === null || quota.entitlement <= 0 ? "" : ` of ${numberFmt.format(quota.entitlement)}`;
+		const fmt = compact ? fmtCountCompact : (v: number) => numberFmt.format(v);
+		const count = quota.remaining === null ? "Not reported" : fmt(quota.remaining);
+		const total = quota.entitlement === null || quota.entitlement <= 0 ? "" : ` / ${fmt(quota.entitlement)}`;
 		entries.push(["Remaining", `${count}${total}${quota.unit === "unknown" ? "" : ` ${quota.unit}`}`]);
 	} else if (quota.remainingPercent === null) {
 		entries.push(["Usage", "Not reported"]);
 	}
-	if (quota.remainingPercent !== null) {
+	if (!compact && quota.remainingPercent !== null) {
 		entries.push([
 			"Remaining %",
 			`${fmtPercent(quota.remainingPercent)}${quota.remainingPercentSource === "quantity-estimate" ? " (derived)" : ""}`,
 		]);
 	}
 	if (quota.creditsUsed !== null) {
-		entries.push(["Credits used this period", numberFmt.format(quota.creditsUsed)]);
+		entries.push([
+			"Credits used",
+			compact ? fmtCountCompact(quota.creditsUsed) : numberFmt.format(quota.creditsUsed),
+		]);
 	}
 	if (quota.overagePermitted !== null || quota.overageCount !== null) {
 		const parts = [
 			quota.overagePermitted === null ? null : quota.overagePermitted ? "Permitted" : "Not permitted",
-			quota.overageCount === null ? null : numberFmt.format(quota.overageCount),
+			quota.overageCount === null || quota.overageCount === 0 ? null : numberFmt.format(quota.overageCount),
 		].filter((x): x is string => x !== null);
 		entries.push(["Overage", parts.join(" · ")]);
 	}
@@ -1289,10 +1302,12 @@ function WindowDetailView({
 	window: w,
 	now,
 	allowance,
+	compact = false,
 }: {
 	readonly window: UsageWindow;
 	readonly now: number;
 	readonly allowance?: ReportedAllowance | undefined;
+	readonly compact?: boolean | undefined;
 }) {
 	const detail = buildWindowView(w, now);
 	const paceClass =
@@ -1319,7 +1334,7 @@ function WindowDetailView({
 				</span>
 				<span title="Forecast at the average rate so far, ending at reset">{detail.forecast}</span>
 			</div>
-			{allowance ? <FactList entries={quotaFacts(allowance)} /> : null}
+			{allowance ? <FactList entries={quotaFacts(allowance, compact)} /> : null}
 		</div>
 	);
 }
@@ -1410,7 +1425,13 @@ function SubscriptionAccountCard({
 				) : null}
 				{account.error ? <p className="subscription-error">{account.error}</p> : null}
 				{shown.map((w, idx) => (
-					<WindowDetailView allowance={quotaFor(w)} key={`${w.limitName}-${idx}`} now={now} window={w} />
+					<WindowDetailView
+						allowance={quotaFor(w)}
+						compact={compactRail}
+						key={`${w.limitName}-${idx}`}
+						now={now}
+						window={w}
+					/>
 				))}
 				<FactList entries={info} />
 				{unused.length > 0 ? (
@@ -1420,7 +1441,13 @@ function SubscriptionAccountCard({
 							<span>{t("unusedLimits", unused.length)}</span>
 						</summary>
 						{unused.map((w, idx) => (
-							<WindowDetailView allowance={quotaFor(w)} key={`${w.limitName}-${idx}`} now={now} window={w} />
+							<WindowDetailView
+								allowance={quotaFor(w)}
+								compact={compactRail}
+								key={`${w.limitName}-${idx}`}
+								now={now}
+								window={w}
+							/>
 						))}
 					</details>
 				) : null}
@@ -1433,7 +1460,7 @@ function SubscriptionAccountCard({
 						{other.map((quota) => (
 							<div className="subscription-window" key={quota.quotaId}>
 								<b>{quota.label}</b>
-								<FactList entries={quotaFacts(quota)} />
+								<FactList entries={quotaFacts(quota, compactRail)} />
 								{quota.resetsAt ? <small>Reset: {fmtTimestamp(quota.resetsAt)}</small> : null}
 							</div>
 						))}

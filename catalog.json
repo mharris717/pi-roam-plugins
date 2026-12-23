@@ -83,7 +83,7 @@
       "pluginName": "rcarmo.subscriptions",
       "packageName": "@rcarmo/pi-roam-plugin-subscriptions",
       "title": "Subscriptions",
-      "version": "0.1.0",
+      "version": "0.1.1",
       "description": "Kintsugi and PiClaw subscription and credit meters for Pi Roam with a fixed bottom sidebar pane, permanent footer gauge, and session split pane.",
       "icon": "dock_to_right",
       "iconSvg": "plugins/subscriptions/icon.svg",

@@ -1,7 +1,7 @@
 {
 	"$schema": "https://pi.dev/schemas/pi-roam-plugin.schema.json",
 	"name": "rcarmo.subscriptions",
-	"version": "0.1.0",
+	"version": "0.1.1",
 	"title": "Subscriptions",
 	"description": "Kintsugi and PiClaw subscription and credit meters for Pi Roam with a fixed bottom sidebar pane, permanent footer gauge, and session split pane.",
 	"icon": "dock_to_right",
