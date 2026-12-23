@@ -18,6 +18,8 @@ export type Moment = {
 	readonly session: string;
 	/** `undefined` for a session whose row hasn't come yet. */
 	readonly name: string | undefined;
+	/** How long a finished run took, `undefined` where its start wasn't seen. */
+	readonly tookMs?: number;
 };
 
 type Known = {
@@ -28,6 +30,8 @@ type Known = {
 	/** The newest answer its row says. */
 	latest: number;
 	pending: ReturnType<typeof setTimeout> | undefined;
+	/** When its work began: `undefined` at rest, `NaN` when that was before anyone looked. */
+	began: number | undefined;
 	/** The requests still open. */
 	open: ReadonlySet<string>;
 };
@@ -47,6 +51,8 @@ export class SessionTracker {
 	readonly #startedAt: number;
 	readonly #tell: (moment: Moment) => void;
 	readonly #settleMs: number;
+	/** Whether the sessions were read once: work that shows up later began since the look before. */
+	#primed = false;
 
 	constructor(startedAt: number, tell: (moment: Moment) => void, settleMs = SETTLE_MS) {
 		this.#startedAt = startedAt;
@@ -57,6 +63,7 @@ export class SessionTracker {
 	/** The sessions as they are now. */
 	observe(rows: readonly SessionFacts[]): void {
 		for (const row of rows) this.#row(row);
+		this.#primed = true;
 		this.#prune();
 	}
 
@@ -67,6 +74,17 @@ export class SessionTracker {
 		known.open = new Set(open.map(({ request }) => request));
 		// Several raised at once are one thing to come and look at.
 		if (fresh.length > 0) this.#tell({ event: "needs-you", session, name: known.name });
+	}
+
+	/** Whether session `session` still waits for someone. */
+	waiting(session: string): boolean {
+		const known = this.#known.get(session);
+		return known !== undefined && (known.open.size > 0 || known.phase === "needs-you");
+	}
+
+	/** What session `session` is called, as far as its row said. */
+	nameOf(session: string): string | undefined {
+		return this.#known.get(session)?.name;
 	}
 
 	/** Forgets what is pending. */
@@ -84,6 +102,7 @@ export class SessionTracker {
 			answered: Math.min(answeredAt, this.#startedAt),
 			latest: answeredAt,
 			pending: undefined,
+			began: undefined,
 			open: new Set(),
 		};
 		this.#known.set(session, known);
@@ -102,6 +121,7 @@ export class SessionTracker {
 			clearTimeout(known.pending);
 			known.pending = undefined;
 		}
+		if (phase === "working") known.began ??= this.#primed ? Date.now() : Number.NaN;
 		const news = seen || row.touchedAt >= this.#startedAt;
 		switch (phase) {
 			case "working":
@@ -120,6 +140,7 @@ export class SessionTracker {
 					clearTimeout(known.pending);
 					known.pending = undefined;
 					known.answered = known.latest;
+					known.began = undefined;
 				} else if (before === "failed") {
 					clearTimeout(known.pending);
 					known.pending = undefined;
@@ -132,12 +153,21 @@ export class SessionTracker {
 
 	#settle(known: Known, row: SessionFacts, event: "completed" | "failed"): void {
 		clearTimeout(known.pending);
+		const ended = Date.now();
 		known.pending = setTimeout(() => {
 			known.pending = undefined;
+			// Work that was never seen under way began and ended between two looks.
+			const tookMs = known.began === undefined ? 0 : ended - known.began;
+			known.began = undefined;
 			known.answered = known.latest;
 			// It ended its turn by asking: that was told, and is what matters.
 			if (event === "completed" && known.open.size > 0) return;
-			this.#tell({ event, session: row.session, name: known.name });
+			this.#tell({
+				event,
+				session: row.session,
+				name: known.name,
+				...(event === "completed" && !Number.isNaN(tookMs) ? { tookMs } : {}),
+			});
 		}, this.#settleMs);
 		known.pending.unref?.();
 	}

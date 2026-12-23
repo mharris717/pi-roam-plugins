@@ -165,9 +165,9 @@ it("skips what the person is looking at, until they look away", async () => {
 	second.release();
 });
 
-it("keeps quiet hours, and lets a test through them", async () => {
+it("keeps quiet hours, lets a test through them, and says afterwards what was missed", async () => {
 	const channel = await channelIn(t, pi, mike, webhook());
-	const quiet = { on: true, start: "00:00", end: "23:59", timeZone: "UTC", highPasses: true };
+	const quiet = { on: true, start: "00:00", end: "23:59", timeZone: "UTC", highPasses: true, summary: true };
 	await editing(t, mike, pi, channel, async (edit, ctx) => {
 		await edit.configure({ quiet }, ctx);
 		await refused(edit.configure({ quiet: { ...quiet, timeZone: "Mars/Olympus" } }, ctx), "invalid", "badTimeZone");
@@ -182,6 +182,40 @@ it("keeps quiet hours, and lets a test through them", async () => {
 	hook.state.answer = 403;
 	const second = await editing(t, mike, pi, channel, (edit, ctx) => edit.test({}, ctx));
 	assert.deepEqual([second.outcome, second.status], ["refused", 403]);
+	hook.state.answer = 200;
+	hook.hooks.length = 0;
+	const over = { ...quiet, on: false };
+	await editing(t, mike, pi, channel, (edit, ctx) => edit.configure({ quiet: over }, ctx));
+	await eventually(() => hook.hooks.length > 0, "the summary");
+	assert.deepEqual(events(), ["summary 1 update from your quiet hours"]);
+	assert.equal(hook.hooks[0]!.body.message, "Night work: finished");
+});
+
+it("signs a webhook once it has a secret, which nobody reads back", async () => {
+	const channel = await channelIn(t, pi, mike, webhook());
+	await editing(t, mike, pi, channel, async (edit, ctx) => {
+		await refused(edit.setKeys({ token: "two words" }, ctx), "invalid", "badToken");
+		await edit.setKeys({ token: "s3cret" }, ctx);
+		assert.equal((await edit.test({}, ctx)).outcome, "sent");
+		await edit.setKeys({ token: "" }, ctx);
+		assert.equal((await edit.test({}, ctx)).outcome, "sent");
+	});
+	const [signed, plain] = hook.hooks.map(({ headers }) => headers["x-notify-signature"]);
+	assert.match(String(signed), /^t=\d+,v1=[0-9a-f]{64}$/);
+	assert.equal(plain, undefined);
+});
+
+it("skips a run shorter than the channel's shortest", async () => {
+	const patient = await channelIn(t, pi, mike, webhook("/patient"));
+	await editing(t, mike, pi, patient, (edit, ctx) => edit.configure({ minRunSeconds: 60 }, ctx));
+	await channelIn(t, pi, mike, webhook("/all"));
+	await say(t, mike, await sessionWith(t, pi, mike, "Quick", ["Done."]));
+	await eventually(() => hook.hooks.length > 0, "the webhook");
+	await quietFor(PAST_SETTLE_MS);
+	assert.deepEqual(
+		hook.hooks.map(({ path }) => path),
+		["/all"],
+	);
 });
 
 it("sends only where device policy allows", async () => {

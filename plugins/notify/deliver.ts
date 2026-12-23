@@ -1,6 +1,7 @@
 // The requests a notification becomes, one per service. Each answers how it ended and never throws for the network or
 // the service, and no answer or error carries a key, an endpoint or a webhook's address.
 
+import { createHmac } from "node:crypto";
 import type { DeliveryOutcome, NotifyEvent, Priority, SubscriptionInput } from "./contract.ts";
 import { encryptPayload, MAX_PAYLOAD_BYTES, type VapidKeys, vapidAuthorization } from "./webpush.ts";
 
@@ -42,6 +43,9 @@ const PUSH_TTL_SECONDS = 24 * 60 * 60;
 const PUSHOVER_TITLE = 250;
 const PUSHOVER_MESSAGE = 1024;
 
+/** ntfy's priorities: 3 is its own default, 4 rings longer. */
+const NTFY_PRIORITY: Readonly<Record<Priority, string>> = { low: "2", normal: "3", high: "4" };
+
 const PUSHOVER_PRIORITY: Readonly<Record<Priority, string>> = { low: "-1", normal: "0", high: "1" };
 
 async function post(fetch: Fetch, url: string, init: RequestInit, signal: AbortSignal | undefined): Promise<Sent> {
@@ -78,6 +82,30 @@ export function sendPushover(fetch: Fetch, keys: PushoverKeys, note: Note, signa
 	return post(fetch, PUSHOVER_URL, { body }, signal);
 }
 
+/** `text` as a header takes it: as it is in ASCII, else as an RFC 2047 word, which ntfy reads. */
+function headerText(text: string): string {
+	const line = text.replace(/\s+/g, " ").trim();
+	return /^[ -~]*$/.test(line) ? line : `=?UTF-8?B?${Buffer.from(line).toString("base64")}?=`;
+}
+
+/** Posts to the topic at `url`, with its access token unless `token` is `undefined`. */
+export function sendNtfy(
+	fetch: Fetch,
+	url: string,
+	token: string | undefined,
+	note: Note,
+	signal?: AbortSignal,
+): Promise<Sent> {
+	const headers = {
+		"Content-Type": "text/plain; charset=utf-8",
+		Title: headerText(note.title),
+		Priority: NTFY_PRIORITY[note.priority],
+		...(note.url === undefined ? {} : { Click: note.url }),
+		...(token === undefined ? {} : { Authorization: `Bearer ${token}` }),
+	};
+	return post(fetch, url, { headers, body: note.message }, signal);
+}
+
 /** The JSON a webhook gets. `text` is what Slack-compatible receivers show. */
 export function webhookBody(note: Note): string {
 	return JSON.stringify({
@@ -92,9 +120,29 @@ export function webhookBody(note: Note): string {
 	});
 }
 
-export function sendWebhook(fetch: Fetch, url: string, note: Note, signal?: AbortSignal): Promise<Sent> {
-	const headers = { "Content-Type": "application/json", "User-Agent": "pi-roam-notify" };
-	return post(fetch, url, { headers, body: webhookBody(note) }, signal);
+/** The header that proves a webhook's body is this channel's: `t=<unix seconds>,v1=<hex HMAC-SHA256 of "t.body">`. */
+export const SIGNATURE_HEADER = "X-Notify-Signature";
+
+export function signature(secret: string, body: string, now: number): string {
+	const at = Math.floor(now / 1000);
+	return `t=${at},v1=${createHmac("sha256", secret).update(`${at}.${body}`).digest("hex")}`;
+}
+
+/** Posts to the webhook at `url`, signed unless `secret` is `undefined`. */
+export function sendWebhook(
+	fetch: Fetch,
+	url: string,
+	secret: string | undefined,
+	note: Note,
+	signal?: AbortSignal,
+): Promise<Sent> {
+	const body = webhookBody(note);
+	const headers = {
+		"Content-Type": "application/json",
+		"User-Agent": "pi-roam-notify",
+		...(secret === undefined ? {} : { [SIGNATURE_HEADER]: signature(secret, body, Date.now()) }),
+	};
+	return post(fetch, url, { headers, body }, signal);
 }
 
 export async function sendWebPush(

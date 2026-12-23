@@ -8,7 +8,7 @@
       "packageName": "@rcarmo/pi-roam-plugin-notify",
       "title": "Notify",
       "version": "0.1.0",
-      "description": "Sends Pushover, Web Push, and webhook alerts when sessions finish, fail, or need you, with priorities and quiet hours.",
+      "description": "Sends Pushover, ntfy, Web Push, and webhook alerts when sessions finish, fail, or need you, with priorities and quiet hours.",
       "icon": "bolt",
       "iconSvg": "plugins/notify/icon.svg",
       "default": "off",

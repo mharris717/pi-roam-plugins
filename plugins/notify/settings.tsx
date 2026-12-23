@@ -39,14 +39,16 @@ function useWords() {
 }
 type Words = ReturnType<typeof useWords>;
 
-const SERVICES = ["pushover", "webpush", "webhook"] as const satisfies readonly Service[];
+const SERVICES = ["pushover", "ntfy", "webpush", "webhook"] as const satisfies readonly Service[];
 const SERVICE_LABELS = {
 	pushover: "servicePushover",
+	ntfy: "serviceNtfy",
 	webpush: "serviceWebpush",
 	webhook: "serviceWebhook",
 } as const satisfies Record<Service, string>;
 const MAKE_NOTES = {
 	pushover: "makePushoverNote",
+	ntfy: "makeNtfyNote",
 	webpush: "makeWebpushNote",
 	webhook: "makeUrlNote",
 } as const satisfies Record<Service, string>;
@@ -61,27 +63,37 @@ const HALF_HOURS = Array.from(
 	(_, half) => `${String(Math.floor(half / 2)).padStart(2, "0")}:${half % 2 === 0 ? "00" : "30"}`,
 );
 
+/** How short a run is skipped, in seconds, and how often a waiting session reminds, in minutes: what is offered. */
+const MIN_RUNS = [0, 30, 60, 300, 900];
+const REMINDERS = [0, 5, 15, 30, 60];
+
 /** What the Settings part reads. */
-export const SETTINGS_READ = ["service", "destination", "ready", "settings", "last"] as const;
+export const SETTINGS_READ = ["service", "destination", "ready", "keySaved", "settings", "last"] as const;
 type Props = ThingSettingsProps<typeof PushKind, typeof SETTINGS_READ>;
 type Edit = NonNullable<Props["held"]["can"]["edit"]>;
 
-/** Whether `text` may be a webhook's address, as far as the page can tell; the server decides. */
-function looksLikeWebhook(text: string): boolean {
-	return /^https?:\/\/[^\s/]/.test(text.trim()) && URL.canParse(text.trim());
+/** Whether `text` may be the address `service` posts to, as far as the page can tell; the server decides. */
+function looksRight(service: "ntfy" | "webhook", text: string): boolean {
+	const address = text.trim();
+	if (!/^https?:\/\/[^\s/]/.test(address) || !URL.canParse(address)) return false;
+	return service === "webhook" || new URL(address).pathname.length > 1;
 }
 
 export function PushMake({ onState, prefill }: MakeProps<PushInput>) {
 	const { t } = useWords();
 	const [service, setService] = useState<Service>(prefill?.service ?? "pushover");
 	const [url, setUrl] = useState(prefill?.url ?? "");
+	const addressed = service === "webhook" || service === "ntfy";
 	useMakeState(onState, () => {
-		if (service !== "webhook") return { kind: "ready", input: { service }, name: t(SERVICE_LABELS[service]) };
-		if (!looksLikeWebhook(url)) {
-			return { kind: "missing", line: t("makeUrlMissing"), name: t("serviceWebhook") };
+		const name = t(SERVICE_LABELS[service]);
+		if (!addressed) return { kind: "ready", input: { service }, name };
+		if (!looksRight(service, url)) {
+			return { kind: "missing", line: t(service === "ntfy" ? "makeTopicMissing" : "makeUrlMissing"), name };
 		}
-		return { kind: "ready", input: { service, url: url.trim() }, name: new URL(url.trim()).host };
-	}, [service, url, t]);
+		// A topic's name is as good as its key: the channel is not called by it.
+		const called = service === "ntfy" ? name : new URL(url.trim()).host;
+		return { kind: "ready", input: { service, url: url.trim() }, name: called };
+	}, [service, addressed, url, t]);
 	return (
 		<Stack align="stretch" data-notify-make="" gap="small">
 			<RowNote>{t("makeNote")}</RowNote>
@@ -94,12 +106,12 @@ export function PushMake({ onState, prefill }: MakeProps<PushInput>) {
 					presentation="dropdown"
 					value={service}
 				/>
-				{service === "webhook" ? (
+				{addressed ? (
 					<InputRow
 						data={{ "data-notify-url": "" }}
-						label={t("makeUrl")}
+						label={t(service === "ntfy" ? "makeTopic" : "makeUrl")}
 						onChange={setUrl}
-						placeholder="https://example.com/hook"
+						placeholder={service === "ntfy" ? "https://ntfy.sh/my-topic" : "https://example.com/hook"}
 						value={url}
 					/>
 				) : null}
@@ -123,7 +135,7 @@ export function PushStatus({ held }: ThingSettingsProps<typeof PushKind, readonl
 export function PushSettings({ thing, held, readOnly }: Props) {
 	const words = useWords();
 	const { t } = words;
-	const { service, destination, ready, settings, last } = held.data;
+	const { service, destination, ready, keySaved, settings, last } = held.data;
 	const edit = readOnly ? undefined : held.can.edit;
 	const address = useWatch(held.can.edit?.address);
 	const testing = useAction(held);
@@ -138,7 +150,7 @@ export function PushSettings({ thing, held, readOnly }: Props) {
 			<RowList>
 				<ValueRow
 					data={{ "data-notify-destination": "" }}
-					label={t(service === "webhook" ? "address" : "destination")}
+					label={t(service === "webhook" || service === "ntfy" ? "address" : "destination")}
 					value={address === undefined || address === "" ? destination : address}
 				/>
 				<ValueRow data={{ "data-notify-last": last?.outcome }} label={t("last")} value={lastLine(last, words)} />
@@ -160,6 +172,9 @@ export function PushSettings({ thing, held, readOnly }: Props) {
 			)}
 			<ErrorLine text={testing.error} />
 			{service === "pushover" && edit !== undefined ? <PushoverKeys edit={edit} held={held} ready={ready} /> : null}
+			{(service === "ntfy" || service === "webhook") && edit !== undefined ? (
+				<OptionalSecret edit={edit} held={held} saved={keySaved} service={service} />
+			) : null}
 			{service === "webpush" && held.can.edit !== undefined ? (
 				<Devices channel={held.can.edit} edit={edit} held={held} thing={thing} />
 			) : null}
@@ -264,6 +279,80 @@ function PushoverKeys({ edit, held, ready }: { edit: Edit; held: Props["held"]; 
 	);
 }
 
+const SECRET_WORDS = {
+	ntfy: { heading: "tokenHeading", note: "tokenNote", add: "tokenAdd" },
+	webhook: { heading: "secretHeading", note: "secretNote", add: "secretAdd" },
+} as const;
+
+/** An ntfy topic's access token or a webhook's signing secret: neither has to be there. */
+function OptionalSecret({
+	service,
+	saved,
+	edit,
+	held,
+}: {
+	service: keyof typeof SECRET_WORDS;
+	saved: boolean;
+	edit: Edit;
+	held: Props["held"];
+}) {
+	const { t } = useWords();
+	const saving = useAction(held);
+	const [open, setOpen] = useState(false);
+	const [token, setToken] = useState("");
+	const { heading, note, add } = SECRET_WORDS[service];
+	const close = () => {
+		setOpen(false);
+		setToken("");
+	};
+	const save = async (value: string) => {
+		const result = await saving.run((ctx) => edit.setKeys({ token: value }, ctx));
+		if (result.kind === "done") close();
+	};
+	const typed = token.trim() !== "";
+	return (
+		<Stack align="stretch" data-notify-secret={saved ? "saved" : "none"} gap="small">
+			<RowHeading>{t(heading)}</RowHeading>
+			<RowNote>{t(note)}</RowNote>
+			{open ? (
+				<>
+					<RowList>
+						<InputRow
+							data={{ "data-notify-secret-input": "" }}
+							label={t(heading)}
+							onChange={setToken}
+							onSubmit={() => {
+								if (typed) void save(token);
+							}}
+							secret
+							value={token}
+						/>
+					</RowList>
+					<Stack align="end">
+						<Stack direction="row" gap="small">
+							<Button disabled={!typed} onClick={() => void save(token)} pending={saving.pending}>
+								{t("save")}
+							</Button>
+							<Button hierarchy="secondary" onClick={close}>
+								{t("cancel")}
+							</Button>
+						</Stack>
+					</Stack>
+				</>
+			) : (
+				<RowList>
+					{saved ? <ValueRow label={t(heading)} value={t("keysSaved")} /> : null}
+					<ActionRow label={t(saved ? "replace" : add)} onChoose={() => setOpen(true)} />
+					{saved ? (
+						<ActionRow disabled={saving.pending} label={t("remove")} onChoose={() => void save("")} />
+					) : null}
+				</RowList>
+			)}
+			<ErrorLine text={saving.error} />
+		</Stack>
+	);
+}
+
 /** The channel's devices; `edit` is missing where the screen only shows them. */
 function Devices({
 	thing,
@@ -347,6 +436,25 @@ function Rules({ settings, edit, held }: { settings: ChannelSettings; edit: Edit
 			{...(change === undefined ? {} : { onChange: (on: boolean) => change({ [key]: on }) })}
 		/>
 	);
+	const pick = (
+		key: "minRunSeconds" | "remindMinutes",
+		offered: readonly number[],
+		label: string,
+		note: string | undefined,
+		says: (value: number) => string,
+	) => (
+		<PickRow
+			data={{ "data-notify-rule": key }}
+			description={note}
+			label={label}
+			options={[...new Set([...offered, settings[key]])]
+				.sort((a, b) => a - b)
+				.map((value) => ({ value: String(value), label: says(value) }))}
+			presentation="dropdown"
+			value={String(settings[key])}
+			{...(change === undefined ? {} : { onPick: (value: string) => change({ [key]: Number(value) }) })}
+		/>
+	);
 	const time = (key: "start" | "end", label: string) => (
 		<PickRow
 			data={{ "data-notify-quiet": key }}
@@ -364,6 +472,15 @@ function Rules({ settings, edit, held }: { settings: ChannelSettings; edit: Edit
 				{flag("completed", t("onCompleted"))}
 				{flag("failed", t("onFailed"))}
 				{flag("needsYou", t("onNeedsYou"), t("onNeedsYouNote"))}
+				{settings.needsYou
+					? pick("remindMinutes", REMINDERS, t("remind"), t("remindNote"), (minutes) =>
+							minutes === 0
+								? t("remindOff")
+								: minutes === 60
+									? t("remindHourly")
+									: t("remindEvery", String(minutes)),
+						)
+					: null}
 				{flag("nudges", t("onNudge"))}
 			</RowList>
 			<RowHeading>{t("filtersHeading")}</RowHeading>
@@ -379,11 +496,19 @@ function Rules({ settings, edit, held }: { settings: ChannelSettings; edit: Edit
 					value={settings.minPriority}
 					{...(change === undefined ? {} : { onPick: (minPriority: Priority) => change({ minPriority }) })}
 				/>
+				{pick("minRunSeconds", MIN_RUNS, t("minRun"), undefined, (seconds) =>
+					seconds === 0
+						? t("minRunOff")
+						: seconds < 60
+							? t("minRunSeconds", String(seconds))
+							: seconds === 60
+								? t("minRunMinute")
+								: t("minRunMinutes", String(Math.round(seconds / 60))),
+				)}
 				{flag("skipViewing", t("skipViewing"), t("skipViewingNote"))}
 				<SwitchRow
 					checked={quiet.on}
 					data={{ "data-notify-quiet": "on" }}
-					description={t("quietNote")}
 					disabled={action.pending}
 					label={t("quiet")}
 					{...(changeQuiet === undefined
@@ -413,6 +538,16 @@ function Rules({ settings, edit, held }: { settings: ChannelSettings; edit: Edit
 							{...(changeQuiet === undefined
 								? {}
 								: { onChange: (highPasses: boolean) => changeQuiet({ highPasses }) })}
+						/>
+						<SwitchRow
+							checked={quiet.summary}
+							data={{ "data-notify-quiet": "summary" }}
+							description={t("quietSummaryNote")}
+							disabled={action.pending}
+							label={t("quietSummary")}
+							{...(changeQuiet === undefined
+								? {}
+								: { onChange: (summary: boolean) => changeQuiet({ summary }) })}
 						/>
 					</>
 				) : null}

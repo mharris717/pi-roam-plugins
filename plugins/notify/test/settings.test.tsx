@@ -47,10 +47,11 @@ afterEach(async () => {
 async function settingsOf(service: Service, options: { ticks?: readonly string[]; ready?: boolean } = {}) {
 	const settings = standInValue<ChannelSettings>(DEFAULT_SETTINGS);
 	const ready = standInValue(options.ready ?? true);
+	const keySaved = standInValue<boolean>(false);
 	const last = standInValue<Delivery | null>(null);
 	const devices = standInValue<Device[]>([]);
 	const changes: ChannelChange[] = [];
-	const keys: { token: string; user: string }[] = [];
+	const keys: { token: string; user?: string | undefined }[] = [];
 	const answers = { test: SENT, refuseKeys: false };
 	page = await pageStandIns(
 		{
@@ -67,6 +68,7 @@ async function settingsOf(service: Service, options: { ticks?: readonly string[]
 					service: () => standInValue(service).watch(self),
 					destination: () => standInValue(service === "webhook" ? "hook.example" : service).watch(self),
 					ready: () => ready.watch(self),
+					keySaved: () => keySaved.watch(self),
 					settings: () => settings.watch(self),
 					last: () => last.watch(self),
 					address: () => standInValue(service === "webhook" ? "https://hook.example/secret" : "").watch(self),
@@ -81,6 +83,7 @@ async function settingsOf(service: Service, options: { ticks?: readonly string[]
 						if (answers.refuseKeys) throw invalid("args", "no", { message: messages.message("badKeys") });
 						keys.push(given);
 						ready.set(true);
+						keySaved.set(given.token !== "");
 						return null;
 					},
 					test: async () => {
@@ -129,6 +132,24 @@ it("shows a reader what it does, with nothing to press and no address", async ()
 	const written = page.screen.queryAllByRole("switch");
 	for (const row of written) if (!row.hasAttribute("disabled")) await page.user.click(row);
 	assert.deepEqual(changes, []);
+});
+
+it("offers reminders and a shortest run, and keeps an optional signing secret out of sight", async () => {
+	const { page, changes, keys } = await settingsOf("webhook");
+	await page.user.click(await page.screen.findByRole("combobox", { name: /Remind me while it waits/ }));
+	await page.user.click(await page.screen.findByRole("option", { name: "Every 15 minutes" }));
+	await page.user.click(await page.screen.findByRole("combobox", { name: /Skip short runs/ }));
+	await page.user.click(await page.screen.findByRole("option", { name: "Under 5 minutes" }));
+	await waitFor(() => assert.deepEqual(changes, [{ remindMinutes: 15 }, { minRunSeconds: 300 }]));
+	await page.user.click(await page.screen.findByText("Add a signing secret"));
+	const input = await page.screen.findByLabelText<HTMLInputElement>("Signing secret");
+	assert.equal(input.type, "password");
+	await page.user.type(input, "s3cret");
+	await page.user.click(await page.screen.findByRole("button", { name: "Save" }));
+	await page.user.click(await page.screen.findByText("Remove"));
+	await page.screen.findByText("Add a signing secret");
+	assert.deepEqual(keys, [{ token: "s3cret" }, { token: "" }]);
+	assert.deepEqual(page.errors, []);
 });
 
 it("says how a test went", async () => {

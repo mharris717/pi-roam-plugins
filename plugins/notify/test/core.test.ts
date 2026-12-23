@@ -4,10 +4,18 @@ import assert from "node:assert/strict";
 import { createDecipheriv, createECDH, createHmac, createPublicKey, verify } from "node:crypto";
 import { it, mock } from "node:test";
 import { type ChannelSettings, DEFAULT_SETTINGS } from "../contract.ts";
-import { type Note, PUSHOVER_URL, sendPushover, sendWebhook, sendWebPush } from "../deliver.ts";
+import {
+	type Note,
+	PUSHOVER_URL,
+	SIGNATURE_HEADER,
+	sendNtfy,
+	sendPushover,
+	sendWebhook,
+	sendWebPush,
+} from "../deliver.ts";
 import { deviceLabel } from "../device.ts";
-import { clockAt, heldBack, isQuiet, knownTimeZone } from "../routing.ts";
-import { webhookAddress } from "../store.ts";
+import { clockAt, durationText, heldBack, isQuiet, knownTimeZone, Reminders, tooShort } from "../routing.ts";
+import { topicAddress, webhookAddress } from "../store.ts";
 import { type Moment, type SessionFacts, SessionTracker } from "../tracker.ts";
 import {
 	encryptPayload,
@@ -133,7 +141,7 @@ it("keeps webhook addresses that are http or https without a sign-in in them", (
 });
 
 it("reads quiet hours on their own time zone's clock, over midnight too", () => {
-	const quiet = { on: true, start: "22:00", end: "08:00", timeZone: "Europe/Lisbon", highPasses: true };
+	const quiet = { on: true, start: "22:00", end: "08:00", timeZone: "Europe/Lisbon", highPasses: true, summary: true };
 	const at = (hour: number, minute = 0) => Date.UTC(2026, 0, 10, hour, minute);
 	assert.equal(clockAt(at(0), "Europe/Lisbon"), "00:00");
 	assert.deepEqual(
@@ -267,17 +275,134 @@ it("posts Pushover's form with its own priorities", async () => {
 });
 
 it("says how a webhook ended, and whether another try may help", async () => {
-	const outcome = async (status: number) => sendWebhook(answering(status).fetch, "https://hook.example/", NOTE);
+	const outcome = async (status: number) =>
+		sendWebhook(answering(status).fetch, "https://hook.example/", undefined, NOTE);
 	assert.deepEqual(await outcome(204), { outcome: "sent", status: 204 });
 	assert.deepEqual(await outcome(404), { outcome: "refused", status: 404, retry: false });
 	assert.deepEqual(await outcome(429), { outcome: "refused", status: 429, retry: true });
 	assert.deepEqual(await outcome(503), { outcome: "refused", status: 503, retry: true });
 	assert.deepEqual(await outcome(302), { outcome: "refused", status: 302, retry: false }, "never followed");
 	const down = () => Promise.reject(new Error("ECONNREFUSED https://hook.example/secret"));
-	assert.deepEqual(await sendWebhook(down, "https://hook.example/secret", NOTE), {
+	assert.deepEqual(await sendWebhook(down, "https://hook.example/secret", undefined, NOTE), {
 		outcome: "unreachable",
 		retry: true,
 	});
+});
+
+it("signs a webhook's body with its secret, so a receiver can tell whose it is", async () => {
+	const { asked, fetch } = answering(200);
+	await sendWebhook(fetch, "https://hook.example/", "s3cret", NOTE);
+	const header = new Headers(asked[0]!.init.headers).get(SIGNATURE_HEADER)!;
+	const [, at, hex] = /^t=(\d+),v1=([0-9a-f]{64})$/.exec(header)!;
+	const body = asked[0]!.init.body as string;
+	assert.equal(hex, createHmac("sha256", "s3cret").update(`${at}.${body}`).digest("hex"));
+	assert.ok(!body.includes("s3cret"));
+	await sendWebhook(fetch, "https://hook.example/", undefined, NOTE);
+	assert.equal(new Headers(asked[1]!.init.headers).get(SIGNATURE_HEADER), null);
+});
+
+it("publishes to an ntfy topic with its title, priority and link in headers", async () => {
+	const { asked, fetch } = answering(200);
+	const topic = "https://ntfy.example/my-topic";
+	assert.deepEqual(await sendNtfy(fetch, topic, "tk_abc", NOTE), { outcome: "sent", status: 200 });
+	const { url, init } = asked[0]!;
+	assert.equal(url, topic);
+	assert.equal(init.body, "The run failed.");
+	const headers = new Headers(init.headers);
+	assert.deepEqual(
+		["title", "priority", "click", "authorization"].map((name) => headers.get(name)),
+		["Fix login", "4", "https://pi.example/at/w/s1", "Bearer tk_abc"],
+	);
+	await sendNtfy(fetch, topic, undefined, { ...NOTE, title: "Ação\nX: 漢", url: undefined });
+	const plain = new Headers(asked[1]!.init.headers);
+	const [, word] = /^=\?UTF-8\?B\?(.+)\?=$/.exec(plain.get("title")!)!;
+	assert.equal(Buffer.from(word!, "base64").toString(), "Ação X: 漢");
+	assert.equal(plain.get("authorization"), null);
+	assert.equal(plain.get("click"), null);
+});
+
+it("keeps ntfy addresses that name one topic", () => {
+	assert.equal(topicAddress(" https://ntfy.sh/my-topic_1 "), "https://ntfy.sh/my-topic_1");
+	for (const bad of ["https://ntfy.sh/", "https://ntfy.sh/a/b", "https://ntfy.sh/a?x=1", "https://ntfy.sh/a%20b", "x"])
+		assert.equal(topicAddress(bad), undefined, bad);
+});
+
+it("skips runs that were too short, but none whose start it didn't see", () => {
+	const settings = { ...DEFAULT_SETTINGS, minRunSeconds: 60 };
+	assert.deepEqual(
+		[59_999, 60_000, undefined].map((took) => tooShort(settings, took)),
+		[true, false, false],
+	);
+	assert.equal(tooShort(DEFAULT_SETTINGS, 0), false);
+	assert.deepEqual([0, 45_000, 60_000, 252_000, 3_600_000, 3_930_000].map(durationText), [
+		"0 s",
+		"45 s",
+		"1 min",
+		"4 min 12 s",
+		"1 h",
+		"1 h 5 min",
+	]);
+});
+
+it("reminds each channel at its own pace, three times at most, while the session waits", () => {
+	const minute = 60_000;
+	const reminders = new Reminders();
+	reminders.start("s1", 0);
+	const times = (channel: string, every: number) =>
+		Array.from({ length: 60 }, (_, at) => at).filter((at) => reminders.take("s1", channel, every, at * minute));
+	assert.deepEqual(times("c1", 5), [5, 10, 15]);
+	assert.deepEqual(times("c2", 15), [15, 30, 45]);
+	assert.deepEqual(times("c3", 0), []);
+	reminders.start("s1", 100 * minute);
+	assert.ok(!reminders.take("s1", "c1", 5, 104 * minute));
+	assert.ok(reminders.take("s1", "c1", 5, 105 * minute), "a new question starts over");
+	assert.deepEqual(
+		reminders.open(() => true),
+		["s1"],
+	);
+	assert.deepEqual(
+		reminders.open(() => false),
+		[],
+	);
+	assert.ok(!reminders.take("s1", "c1", 5, 200 * minute), "answered");
+});
+
+it("measures a run from its first work to its end, over back-to-back ones", () => {
+	mock.timers.enable({ apis: ["setTimeout", "Date"], now: 10_000 });
+	try {
+		const told: Moment[] = [];
+		const tracker = new SessionTracker(10_000, (moment) => told.push(moment), 100);
+		const see = (session: string, run: "idle" | "busy", answeredAt: number) =>
+			tracker.observe([
+				{
+					session,
+					name: session,
+					attention: run === "busy" ? "working" : "none",
+					touchedAt: 20_000,
+					run,
+					answeredAt,
+				},
+			]);
+		const took = () => {
+			mock.timers.tick(200);
+			return told.splice(0).map(({ tookMs }) => tookMs);
+		};
+		see("before", "busy", 0);
+		mock.timers.tick(5_000);
+		see("before", "idle", 15_000);
+		assert.deepEqual(took(), [undefined], "it began before anyone looked");
+		see("s1", "busy", 0);
+		mock.timers.tick(30_000);
+		see("s1", "idle", 45_000);
+		see("s1", "busy", 45_000);
+		mock.timers.tick(12_000);
+		see("s1", "idle", 58_000);
+		assert.deepEqual(took(), [42_000]);
+		see("s1", "idle", 60_000);
+		assert.deepEqual(took(), [0], "too quick to be seen under way");
+	} finally {
+		mock.timers.reset();
+	}
 });
 
 it("sends a device an encrypted push it can read, cut to a push's size, and knows when it is gone", async () => {

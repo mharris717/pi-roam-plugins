@@ -7,6 +7,7 @@
 
 import {
 	allow,
+	type Context,
 	callerKeyOf,
 	constant,
 	contribute,
@@ -33,12 +34,21 @@ import {
 } from "@earendil-works/pi-roam/v1";
 import { Http, ServerRuntime, serveSelections, Things, thingServer } from "@earendil-works/pi-roam/v1/server";
 import { type SessionSummary, SessionWorkspace } from "@earendil-works/pi-roam/v1/sessions";
-import { type NotifyEvent, type Priority, PushKind, Service } from "./contract.ts";
+import { type Priority, type PushId, PushKind, Service } from "./contract.ts";
 import { messages } from "./messages.ts";
 import { RequestFeed, Viewing, WORKER_PATH } from "./own.ts";
 import { notifyPlugin } from "./plugin.ts";
-import { EVENT_PRIORITY, heldBack } from "./routing.ts";
-import { Channels, isReady, runsOfChannel, serveChannels, webhookAddress } from "./store.ts";
+import { durationText, EVENT_PRIORITY, heldBack, isQuiet, Reminders, tooShort } from "./routing.ts";
+import {
+	Channels,
+	isReady,
+	type Missed,
+	runsOfChannel,
+	type StoredChannel,
+	serveChannels,
+	topicAddress,
+	webhookAddress,
+} from "./store.ts";
 import { SERVICE_WORKER } from "./sw.ts";
 import { type Moment, type SessionFacts, SessionTracker } from "./tracker.ts";
 
@@ -58,13 +68,17 @@ const NUDGE_WINDOW_MS = 10 * 60 * 1000;
 
 const FOLLOW_RETRY_MS = 5_000;
 const ATTEMPTS = 4;
+/** How often reminders and the end of quiet hours are looked for. */
+const TICK_MS = 10_000;
+/** The most sessions a summary names. */
+const SUMMARY_LINES = 8;
 
 /** `messages` in English: a notification is for whoever has the device, not for a page with a language. */
 const words = messages.in(undefined);
-const NOTE_TEXT = {
-	completed: messages.message("noteCompleted"),
-	failed: messages.message("noteFailed"),
-	"needs-you": messages.message("noteNeedsYou"),
+const NOTE_KEYS = {
+	completed: "noteCompleted",
+	failed: "noteFailed",
+	"needs-you": "noteNeedsYou",
 } as const;
 
 /** Who is looking at which session now, by how many pages. */
@@ -103,10 +117,13 @@ export default defineFacet((host) => {
 				runs: {
 					prepared: Prepared,
 					prepare: async ({ service, url }) => {
-						if (service !== "webhook") return { service, url: "" };
-						const address = webhookAddress(url ?? "");
+						if (service !== "webhook" && service !== "ntfy") return { service, url: "" };
+						const topic = service === "ntfy";
+						const address = (topic ? topicAddress : webhookAddress)(url ?? "");
 						if (address === undefined)
-							throw invalid("args", "notify: not a webhook address", { message: messages.message("badUrl") });
+							throw invalid("args", `notify: not a ${topic ? "topic" : "webhook"} address`, {
+								message: messages.message(topic ? "badTopic" : "badUrl"),
+							});
 						return { service, url: address };
 					},
 					runsOf: ({ service, url }) => runsOfChannel(service, url),
@@ -124,10 +141,11 @@ export default defineFacet((host) => {
 				service: () => self.derive([stored], ([{ service }]) => service),
 				destination: () =>
 					self.derive([stored], ([{ service, url }]) => {
-						if (service === "webhook") return url === "" ? "" : new URL(url).host;
+						if (service === "webhook" || service === "ntfy") return url === "" ? "" : new URL(url).host;
 						return words.render(messages.message(service === "pushover" ? "servicePushover" : "serviceWebpush"));
 					}),
 				ready: () => self.derive([stored], ([value]) => isReady(value)),
+				keySaved: () => self.derive([stored], ([{ service, keys }]) => service !== "webpush" && keys !== ""),
 				settings: () => self.derive([stored], ([{ settings }]) => settings),
 				last: () => self.derive([stored], ([{ last }]) => last),
 				address: () => self.derive([stored], ([{ url }]) => url),
@@ -162,7 +180,8 @@ export default defineFacet((host) => {
 					return { outcome, ...(status === undefined ? {} : { status }) };
 				},
 				configure: (change, ctx) => store.configure({ channel: thing, change }, ctx),
-				setKeys: ({ token, user }, ctx) => store.setKeys({ channel: thing, token, user }, ctx),
+				setKeys: ({ token, user }, ctx) =>
+					store.setKeys({ channel: thing, token, ...(user === undefined ? {} : { user }) }, ctx),
 				test: (_args, ctx) =>
 					store.deliver(
 						{
@@ -237,7 +256,9 @@ export default defineFacet((host) => {
 	contribute(host, notifyPlugin.id("follower"), (self) => {
 		const runtime = self.registry(ServerRuntime);
 		self.onLive(async (ctx) => {
+			const reminders = new Reminders();
 			const following = new SessionTracker(epochNow(), (moment) => {
+				if (moment.event === "needs-you") reminders.start(moment.session, epochNow());
 				void runtime.value.host
 					.root((root) => tell(moment, viewers, root), ctx)
 					.catch((error: unknown) => {
@@ -246,6 +267,18 @@ export default defineFacet((host) => {
 			});
 			tracker = following;
 			const over = () => ctx.abortSignal?.aborted === true;
+			const ticking = every(TICK_MS, ctx, async () => {
+				await runtime.value.host.root(async (root) => {
+					for (const session of reminders.open((id) => following.waiting(id)))
+						await tell(
+							{ event: "needs-you", session, name: following.nameOf(session) },
+							viewers,
+							root,
+							reminders,
+						);
+					await sendSummaries(root);
+				}, ctx);
+			});
 			try {
 				while (!over()) {
 					try {
@@ -259,10 +292,28 @@ export default defineFacet((host) => {
 			} finally {
 				if (tracker === following) tracker = undefined;
 				following.close();
+				await ticking;
 			}
 		});
 	});
 });
+
+/** Runs `fn` every `ms` until `ctx` ends; its trouble is reported and the next time comes all the same. */
+async function every(ms: number, ctx: Context, fn: () => Promise<void>): Promise<void> {
+	const over = () => ctx.abortSignal?.aborted === true;
+	while (!over()) {
+		try {
+			await sleep(ms, ctx);
+			if (!over()) await fn();
+		} catch (error) {
+			if (over()) return;
+			reportError("notify: reminders and summaries", error, ctx);
+		}
+	}
+}
+
+type Store = Awaited<ReturnType<typeof storeOf>>;
+const storeOf = (root: Root) => root.get(Channels, {});
 
 type Root = Parameters<Parameters<Host<PiRoamPrincipal>["root"]>[0]>[0];
 
@@ -313,51 +364,109 @@ function peopleOf(data: {
 	return data.service === "webpush" ? [...new Set(data.devices.map(({ person }) => person))] : [data.person];
 }
 
-/** Sends `moment` through every channel that covers its session and whose settings let it pass. */
-async function tell(moment: Moment, viewers: Viewers, root: Root): Promise<void> {
-	// The tracker's sessions come from `sessionOf` and a worker's own principal.
-	const session = moment.session as SessionId;
-	const store = await root.get(Channels, {});
+/** Whether `person` may read `channel`'s notices about `session`: the channel covers it and they can open it. */
+async function hears(channel: PushId, session: SessionId, person: PersonId, root: Root): Promise<boolean> {
 	const things = await root.get(Things, {});
-	const event: NotifyEvent = moment.event;
-	const priority: Priority = EVENT_PRIORITY[event];
-	const ids = await store.ids({}, root);
+	const callerKey = callerKeyOf({ kind: "person", person });
+	const answer = await things.answerOf({ workspace: session, thing: channel, callerKey }, root);
+	return answer?.ticks.includes("read") === true;
+}
+
+/** Runs `fn` for every channel at once: one's trouble (removed meanwhile, its vault locked) is not the others'. */
+async function eachChannel(
+	root: Root,
+	fn: (channel: PushId, data: StoredChannel, store: Store) => Promise<void>,
+): Promise<void> {
+	const store = await storeOf(root);
 	await Promise.all(
-		ids.map(async (channel) => {
+		(await store.ids({}, root)).map(async (channel) => {
 			try {
 				const data = await store.channels.get(channel, root);
-				if (data === undefined || !isReady(data)) return;
-				if (heldBack(data.settings, event, priority, epochNow()) !== undefined) return;
-				const people: PersonId[] = [];
-				for (const person of peopleOf(data)) {
-					if (data.settings.skipViewing && viewers.has(session, person)) continue;
-					const answer = await things.answerOf(
-						{ workspace: session, thing: channel, callerKey: callerKeyOf({ kind: "person", person }) },
-						root,
-					);
-					if (answer?.ticks.includes("read") === true) people.push(person);
-				}
-				if (people.length === 0) return;
-				await store.deliver(
-					{
-						channel,
-						event,
-						title: moment.name ?? words.render(messages.message("noteSession")),
-						message: words.render(NOTE_TEXT[moment.event]),
-						priority,
-						session,
-						people,
-						attempts: ATTEMPTS,
-					},
-					root,
-				);
+				if (data !== undefined) await fn(channel, data, store);
 			} catch (error) {
 				if (root.abortSignal?.aborted === true) return;
-				// One channel's trouble (removed meanwhile, its vault locked) is not the others'.
 				reportError(`notify: ${channel} couldn't deliver`, error, root);
 			}
 		}),
 	);
+}
+
+/**
+ * Sends `moment` through every channel that covers its session and whose settings let it pass. With `reminders`, it is
+ * a reminder of a wait told before, for the channels that are due one.
+ */
+async function tell(moment: Moment, viewers: Viewers, root: Root, reminders?: Reminders): Promise<void> {
+	// The tracker's sessions come from `sessionOf` and a worker's own principal.
+	const session = moment.session as SessionId;
+	const { event, tookMs } = moment;
+	const priority: Priority = EVENT_PRIORITY[event];
+	const title = moment.name ?? words.render(messages.message("noteSession"));
+	const message = words.render(reminders === undefined ? noteText(moment) : messages.message("noteStillWaiting"));
+	await eachChannel(root, async (channel, data, store) => {
+		const { settings } = data;
+		if (!isReady(data)) return;
+		if (reminders !== undefined && !reminders.take(session, channel, settings.remindMinutes, epochNow())) return;
+		if (event === "completed" && tooShort(settings, tookMs)) return;
+		const why = heldBack(settings, event, priority, epochNow());
+		const missed = why === "quiet-hours" && settings.quiet.summary && reminders === undefined;
+		if (why !== undefined && !missed) return;
+		const people: PersonId[] = [];
+		for (const person of peopleOf(data)) {
+			if (settings.skipViewing && viewers.has(session, person)) continue;
+			if (await hears(channel, session, person, root)) people.push(person);
+		}
+		if (people.length === 0) return;
+		if (missed) await store.miss({ channel, missed: { event, session, title, people } }, root);
+		else await store.deliver({ channel, event, title, message, priority, session, people, attempts: ATTEMPTS }, root);
+	});
+}
+
+function noteText({ event, tookMs }: Moment) {
+	return event === "completed" && tookMs !== undefined && tookMs >= 1000
+		? messages.message("noteCompletedIn", durationText(tookMs))
+		: messages.message(NOTE_KEYS[event]);
+}
+
+/** Sends each channel whose quiet hours are over what they held back: to each of its people, only what they may hear. */
+async function sendSummaries(root: Root): Promise<void> {
+	await eachChannel(root, async (channel, data, store) => {
+		if (data.missed.length === 0 || isQuiet(data.settings.quiet, epochNow())) return;
+		const missed = await store.takeMissed({ channel }, root);
+		if (!data.settings.quiet.summary || !isReady(data)) return;
+		for (const person of peopleOf(data)) {
+			const theirs: Missed[] = [];
+			for (const one of missed)
+				if (one.people.includes(person) && (await hears(channel, one.session, person, root))) theirs.push(one);
+			if (theirs.length === 0) continue;
+			await store.deliver(
+				{
+					channel,
+					event: "summary",
+					...summaryText(theirs),
+					priority: EVENT_PRIORITY.summary,
+					people: [person],
+					attempts: ATTEMPTS,
+				},
+				root,
+			);
+		}
+	});
+}
+
+/** The summary of `missed`, the newest first. */
+function summaryText(missed: readonly Missed[]): { readonly title: string; readonly message: string } {
+	const lines = missed
+		.toReversed()
+		.slice(0, SUMMARY_LINES)
+		.map(({ event, title }) => {
+			const key = event === "failed" ? "lineFailed" : event === "needs-you" ? "lineNeedsYou" : "lineCompleted";
+			return words.render(messages.message(key, title));
+		});
+	const more = missed.length - lines.length;
+	if (more > 0) lines.push(words.render(messages.message("noteSummaryMore", String(more))));
+	const title =
+		missed.length === 1 ? messages.message("noteSummaryOne") : messages.message("noteSummary", String(missed.length));
+	return { title: words.render(title), message: lines.join("\n") };
 }
 
 /** Counts a nudge of `channel` at `now`; refused past `MAX_NUDGES` in the window. */

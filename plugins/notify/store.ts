@@ -62,6 +62,7 @@ import {
 	PUSHOVER_URL,
 	type PushoverKeys,
 	type Sent,
+	sendNtfy,
 	sendPushover,
 	sendWebhook,
 	sendWebPush,
@@ -74,17 +75,25 @@ import { isUsableSubscription, newVapidKeys, type VapidKeys } from "./webpush.ts
 /** A device as stored: `token` names its subscription in Secrets. */
 const StoredDevice = obj({ id: str(), label: str(), person: PersonId, addedAt: num<EpochMs>(), token: str() });
 
+/** What quiet hours held back about a session: its newest notice, for the summary when they end. */
+const Missed = obj({ event: NotifyEvent, session: SessionId, title: str(), people: arr(PersonId) });
+export type Missed = Static<typeof Missed>;
+
+/** The most sessions a summary speaks of; the oldest go first. */
+const MAX_MISSED = 50;
+
 const Stored = obj({
 	service: Service,
 	url: str(),
 	/** The person who made it: who it speaks to, and whose access decides which sessions it speaks of. */
 	person: PersonId,
 	settings: ChannelSettings,
-	/** The Secrets token of Pushover's keys or the VAPID private key; `""`: none. */
+	/** The Secrets token of the service's keys (Pushover's, an access token, a signing secret, the VAPID private key); `""`: none. */
 	keys: str(),
 	vapidKey: str(),
 	devices: arr(StoredDevice),
 	last: union([Delivery, nul()]),
+	missed: arr(Missed),
 });
 
 /** A channel's stored data. */
@@ -107,6 +116,7 @@ const ChannelDocs = notifyPlugin.document("channels", {
 		vapidKey: "",
 		devices: [],
 		last: null,
+		missed: [],
 	}),
 	checkpointWhen: () => true,
 });
@@ -134,13 +144,17 @@ export const Channels = notifyPlugin.local("channel-store", {
 		ids: method(obj({}), arr(PushId)),
 		make: method(obj({ channel: PushId, service: Service, url: str(), person: PersonId })),
 		configure: method(obj({ channel: PushId, change: ChannelChange }), ChannelSettings),
-		setKeys: method(obj({ channel: PushId, token: str(), user: str() })),
+		setKeys: method(obj({ channel: PushId, token: str(), user: opt(str()) })),
 		addDevice: method(
 			obj({ channel: PushId, person: PersonId, label: str(), subscription: SubscriptionInput }),
 			Device,
 		),
 		removeDevices: method(obj({ channel: PushId, ids: arr(str()) })),
 		deliver: method(DeliverArgs, Delivery),
+		/** Keeps a notice quiet hours held back, in the place of an older one about its session. */
+		miss: method(obj({ channel: PushId, missed: Missed })),
+		/** Hands over what was held back, and forgets it. */
+		takeMissed: method(obj({ channel: PushId }), arr(Missed)),
 		/** Settles what device policy knows of the channel's address (see `RunsHooks.recover`). */
 		recover: method(obj({ channel: PushId })),
 		clear: method(obj({ channel: PushId })),
@@ -154,6 +168,7 @@ export function runsOfChannel(service: Service, url: string): ThingRuns {
 			return { kind: "url", url: PUSHOVER_URL };
 		case "webpush":
 			return { kind: "url", url: "https://fcm.googleapis.com/" };
+		case "ntfy":
 		case "webhook":
 			return { kind: "url", url };
 	}
@@ -170,6 +185,14 @@ export function webhookAddress(text: string): string | undefined {
 	return url.href;
 }
 
+/** An ntfy topic's address as it is kept (`https://ntfy.sh/my-topic`); `undefined` for one that isn't. */
+export function topicAddress(text: string): string | undefined {
+	const address = webhookAddress(text);
+	if (address === undefined) return undefined;
+	const { pathname, search } = new URL(address);
+	return search === "" && /^\/[-_A-Za-z0-9]{1,64}$/.test(pathname) ? address : undefined;
+}
+
 /** Whether channel data `stored` has what its service needs to send. */
 export function isReady(stored: StoredChannel): boolean {
 	switch (stored.service) {
@@ -177,12 +200,15 @@ export function isReady(stored: StoredChannel): boolean {
 			return stored.keys !== "";
 		case "webpush":
 			return stored.devices.length > 0;
+		case "ntfy":
 		case "webhook":
 			return stored.url !== "";
 	}
 }
 
 const PUSHOVER_KEY = /^[A-Za-z0-9]{30}$/;
+/** An ntfy access token or a webhook's signing secret: printable, as a header needs it. */
+const TOKEN = /^[!-~]{1,200}$/;
 const RETRY_DELAYS_MS = [2_000, 8_000, 30_000, 60_000];
 
 /** The path session `session` opens at. */
@@ -194,7 +220,10 @@ const encode = (value: object) => new TextEncoder().encode(JSON.stringify(value)
 // Written by `encode` of the same type, and sealed by Secrets in between.
 const decode = <T>(bytes: Uint8Array) => JSON.parse(new TextDecoder().decode(bytes)) as T;
 
-function refuse(why: string, key: "badKeys" | "badDevice" | "badTimeZone" | "wrongService" | "tooManyDevices") {
+function refuse(
+	why: string,
+	key: "badKeys" | "badToken" | "badDevice" | "badTimeZone" | "wrongService" | "tooManyDevices",
+) {
 	return invalid("args", `notify: ${why}`, { message: messages.message(key) });
 }
 
@@ -258,8 +287,20 @@ export function serveChannels(host: FacetHost<PiRoamPrincipal>, fetch: Fetch): v
 		): Promise<{ readonly sent: readonly Sent[]; readonly left: readonly StoredChannel["devices"][number][] }> => {
 			const signal = ctx.abortSignal;
 			switch (data.service) {
-				case "webhook":
-					return { sent: [await sendWebhook(fetch, data.url, note, signal)], left: [] };
+				case "ntfy":
+				case "webhook": {
+					const send = data.service === "ntfy" ? sendNtfy : sendWebhook;
+					const sent =
+						data.keys === ""
+							? await send(fetch, data.url, undefined, note, signal)
+							: await withSecret(
+									secrets,
+									{ thing: channel, token: data.keys },
+									(bytes) => send(fetch, data.url, decode<{ token: string }>(bytes).token, note, signal),
+									ctx,
+								);
+					return { sent: [sent], left: [] };
+				}
 				case "pushover": {
 					const sent = await withSecret(
 						secrets,
@@ -338,13 +379,15 @@ export function serveChannels(host: FacetHost<PiRoamPrincipal>, fetch: Fetch): v
 				return (await stored(channel, ctx)).settings;
 			},
 			setKeys: async ({ channel, token, user }, ctx) => {
-				if ((await stored(channel, ctx)).service !== "pushover")
-					throw refuse("no Pushover channel", "wrongService");
-				const keys: PushoverKeys = { token: token.trim(), user: user.trim() };
+				const { service } = await stored(channel, ctx);
+				if (service === "webpush") throw refuse("a Web Push channel makes its own keys", "wrongService");
+				const keys: PushoverKeys = { token: token.trim(), user: user?.trim() ?? "" };
 				// Said without the values: a refusal reaches logs.
-				if (!PUSHOVER_KEY.test(keys.token) || !PUSHOVER_KEY.test(keys.user))
-					throw refuse("not Pushover keys", "badKeys");
-				const next = await secrets.put({ thing: channel, value: encode(keys) }, ctx);
+				if (service === "pushover") {
+					if (!PUSHOVER_KEY.test(keys.token) || !PUSHOVER_KEY.test(keys.user))
+						throw refuse("not Pushover keys", "badKeys");
+				} else if (keys.token !== "" && !TOKEN.test(keys.token)) throw refuse("not a usable token", "badToken");
+				const next = keys.token === "" ? "" : await secrets.put({ thing: channel, value: encode(keys) }, ctx);
 				let before = "";
 				try {
 					await change(
@@ -356,7 +399,7 @@ export function serveChannels(host: FacetHost<PiRoamPrincipal>, fetch: Fetch): v
 						ctx,
 					);
 				} catch (error) {
-					await forget(channel, [next], ctx);
+					if (next !== "") await forget(channel, [next], ctx);
 					throw error;
 				}
 				if (before !== "") await forget(channel, [before], ctx);
@@ -450,6 +493,31 @@ export function serveChannels(host: FacetHost<PiRoamPrincipal>, fetch: Fetch): v
 					if (data.service === "webpush") targets = [...left];
 					await sleep(RETRY_DELAYS_MS[tried - 1] ?? 60_000, ctx);
 				}
+			},
+			miss: async ({ channel, missed }, ctx) => {
+				await change(
+					channel,
+					(draft) => {
+						const others = draft.missed.filter(({ session }) => session !== missed.session);
+						draft.missed = [...others, missed].slice(-MAX_MISSED);
+					},
+					ctx,
+				);
+				return null;
+			},
+			takeMissed: async ({ channel }, ctx) => {
+				if ((await stored(channel, ctx)).missed.length === 0) return [];
+				const missed: Missed[] = [];
+				await change(
+					channel,
+					(draft) => {
+						missed.length = 0;
+						for (const one of draft.missed) missed.push({ ...one, people: [...one.people] });
+						draft.missed = [];
+					},
+					ctx,
+				);
+				return missed;
 			},
 			recover: async ({ channel }, ctx) => {
 				const row = await things.judgedRow({ thing: channel }, ctx);
