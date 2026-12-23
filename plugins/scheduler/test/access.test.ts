@@ -120,3 +120,26 @@ it("runs a task another plugin's server code made, which sends as that plugin's 
 	});
 	assert.equal((await p.prompts(session)).length, 1);
 });
+
+it("lets a viewer read a task, a participant run it, and only an editor change or make one", async () => {
+	p = await place(["Ran."]);
+	const session = await p.session("Roles");
+	const task = await p.task(p.owner, "Roles", { session });
+	const ticksOf = async (role: "viewer" | "participant" | "editor") => {
+		const who = await person(p.server, { name: role, in: [p.home], role }, context);
+		return p.as(who, async (ctx) => {
+			const ref = await ctx.get(TaskKind.contract, { workspace: p.home, thing: task });
+			const place = await ctx.get(Workspace, { workspace: p.home });
+			const makes = withTicks(place, "make") !== undefined;
+			const held = (["read", "run", "edit"] as const).filter((tick) => withTicks(ref, tick) !== undefined);
+			// A call past the ticks is refused by the server, not only left out here.
+			if (role === "viewer")
+				await assert.rejects(async () => (ref as unknown as { pause(c: Ctx): Promise<unknown> }).pause(ctx));
+			return [...held, ...(makes ? ["make"] : [])];
+		});
+	};
+	assert.deepEqual(await ticksOf("viewer"), ["read"]);
+	assert.deepEqual(await ticksOf("participant"), ["read", "run"]);
+	assert.deepEqual(await ticksOf("editor"), ["read", "run", "edit", "make"]);
+	assert.equal((await p.state(task, () => true)).enabled, true);
+});
