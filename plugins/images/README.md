@@ -15,7 +15,7 @@ Lets agents convert, edit and inspect image files with built-in tools, and gives
 
 ## How it works
 
-**Send to Pi** posts a message with the picture and its mask. The agent picks an image model and calls the inpaint tool, which sends the model only the marked region with some of its surroundings. The answer is blended back inside the mask, so every pixel you left unpainted keeps its exact value.
+**Send to Pi** posts a message with the picture and its mask. The agent picks an image model and calls the inpaint tool, which sends the model only the marked region with some of its surroundings. The answer is blended back inside the mask, so every pixel you left unpainted keeps its exact value in the PNG it writes.
 
 ```mermaid
 ---
