@@ -1,0 +1,168 @@
+// A goal's rules: each step takes the row as stored and answers the row to store. No clock, store or access here, so
+// the same few functions say when a goal starts a turn, when it stops by itself and what a person may do with it.
+import { bool, type EpochMs, int, nul, obj, type Static, str, union } from "@earendil-works/pi-roam/v1";
+import {
+	activeFor,
+	DEFAULT_TURNS,
+	type GoalEdit,
+	type GoalInput,
+	type GoalReason,
+	type GoalStatus,
+	MAX_STRIKES,
+	type TurnEnd,
+	type TurnStart,
+	unfinished,
+	VIEW_FIELDS,
+} from "./contract.ts";
+
+/** A goal as stored: what everyone sees, and what the rules compare with. */
+export const GoalRow = obj({
+	...VIEW_FIELDS,
+	/** The session's token count at the last reading; `null`: not counting, so the next reading only starts it. */
+	meter: union([int({ min: 0 }), nul()]),
+	/** Whether the agent reported progress in the turn under way. */
+	progressed: bool(),
+	/** The newest summary that counted as progress, so the same words don't count twice. */
+	lastProgress: str(),
+	/** How many plan steps were done when the turn started. */
+	planDone: int({ min: 0 }),
+});
+export type GoalRow = Static<typeof GoalRow>;
+
+/** Why a step was refused; the server words it. */
+export type Refusal = "finished" | "notActive" | "alreadyActive" | "tokensUsed" | "turnsUsed" | "minutesUsed";
+
+export type Step = { readonly row: GoalRow } | { readonly refused: Refusal };
+
+export function start(input: GoalInput, now: EpochMs): GoalRow {
+	return {
+		objective: input.objective.trim(),
+		rubric: (input.rubric ?? "").trim(),
+		status: "active",
+		reason: "none",
+		note: "",
+		limits: {
+			tokens: input.tokens ?? null,
+			turns: input.turns === undefined ? DEFAULT_TURNS : input.turns,
+			minutes: input.minutes ?? null,
+		},
+		tokens: 0,
+		turns: 0,
+		activeMs: 0,
+		activeSince: now,
+		strikes: 0,
+		working: false,
+		conversation: "",
+		meter: null,
+		progressed: false,
+		lastProgress: "",
+		planDone: 0,
+	};
+}
+
+/** `row` no longer active: its clock stands still, and its tokens do once no turn of it is under way. */
+function leaveActive(row: GoalRow, status: Exclude<GoalStatus, "active">, reason: GoalReason, now: EpochMs): GoalRow {
+	return {
+		...row,
+		status,
+		reason,
+		activeMs: activeFor(row, now),
+		activeSince: null,
+		meter: row.working ? row.meter : null,
+	};
+}
+
+/** The limit `row` has used up, if any. Turns count only between turns: the last one allowed may finish. */
+function usedUp(row: GoalRow, now: EpochMs): "tokens" | "turns" | "minutes" | undefined {
+	const { tokens, turns, minutes } = row.limits;
+	if (tokens !== null && row.tokens >= tokens) return "tokens";
+	if (minutes !== null && activeFor(row, now) >= minutes * 60_000) return "minutes";
+	if (turns !== null && !row.working && row.turns >= turns) return "turns";
+	return undefined;
+}
+
+function withinLimits(row: GoalRow, now: EpochMs): GoalRow {
+	if (row.status !== "active") return row;
+	const limit = usedUp(row, now);
+	return limit === undefined ? row : leaveActive(row, "budget_limited", limit, now);
+}
+
+/** Counts what the session used since the last reading. A lower count than before (a new store) starts over. */
+function counted(row: GoalRow, tokens: number): GoalRow {
+	if (row.status !== "active" && !row.working) return row;
+	const used = row.meter === null ? 0 : Math.max(0, tokens - row.meter);
+	return { ...row, tokens: row.tokens + used, meter: tokens };
+}
+
+export function meter(row: GoalRow, tokens: number, now: EpochMs): GoalRow {
+	return withinLimits(counted(row, tokens), now);
+}
+
+export function beginTurn(row: GoalRow, { conversation, tokens, planDone }: TurnStart, now: EpochMs): GoalRow {
+	const read = meter(row, tokens, now);
+	if (read.status !== "active" || read.working) return read;
+	return { ...read, working: true, turns: read.turns + 1, conversation, planDone, progressed: false };
+}
+
+export function endTurn(row: GoalRow, { turn, outcome, tokens, planDone, note }: TurnEnd, now: EpochMs): GoalRow {
+	// Told twice (a worker that restarted before it heard the answer): the turn has ended already.
+	if (!row.working || row.turns !== turn) return row;
+	const ended: GoalRow = { ...counted(row, tokens), working: false };
+	if (ended.status !== "active") return { ...ended, meter: null };
+	if (outcome === "interrupted") return leaveActive(ended, "paused", "interrupted", now);
+	// Also of a turn that failed: what it reported before it did is done.
+	const progressed = row.progressed || planDone > row.planDone;
+	const strikes = progressed ? 0 : row.strikes + 1;
+	const probed: GoalRow = { ...ended, strikes, note: note ?? ended.note };
+	if (strikes >= MAX_STRIKES) return leaveActive(probed, "blocked", "no_progress", now);
+	return withinLimits(probed, now);
+}
+
+export function checkpoint(row: GoalRow, { progress, summary }: { progress: boolean; summary: string }): Step {
+	if (row.status !== "active") return { refused: "notActive" };
+	const note = summary.trim();
+	const counts = progress && note !== row.lastProgress;
+	return {
+		row: counts ? { ...row, note, progressed: true, lastProgress: note } : { ...row, note },
+	};
+}
+
+export function block(row: GoalRow, why: string, now: EpochMs): Step {
+	if (row.status !== "active") return { refused: "notActive" };
+	return { row: leaveActive({ ...row, note: why.trim() }, "blocked", "agent", now) };
+}
+
+export function complete(row: GoalRow, evidence: string, now: EpochMs): Step {
+	if (row.status !== "active") return { refused: "notActive" };
+	return { row: leaveActive({ ...row, note: evidence.trim(), strikes: 0 }, "complete", "evidence", now) };
+}
+
+export function pause(row: GoalRow, now: EpochMs): Step {
+	if (!unfinished(row.status)) return { refused: "finished" };
+	if (row.status !== "active") return { refused: "notActive" };
+	return { row: leaveActive(row, "paused", "person", now) };
+}
+
+export function stop(row: GoalRow, now: EpochMs): Step {
+	if (!unfinished(row.status)) return { refused: "finished" };
+	return { row: leaveActive(row, "stopped", "person", now) };
+}
+
+export function resume(row: GoalRow, now: EpochMs): Step {
+	if (!unfinished(row.status)) return { refused: "finished" };
+	if (row.status === "active") return { refused: "alreadyActive" };
+	const limit = usedUp(row, now);
+	if (limit !== undefined) return { refused: `${limit}Used` };
+	return { row: { ...row, status: "active", reason: "none", strikes: 0, activeSince: now } };
+}
+
+/** What a person changed. A new objective or rubric is a new thing to try: the no-progress count starts over. */
+export function edit(row: GoalRow, change: GoalEdit, now: EpochMs): Step {
+	if (!unfinished(row.status)) return { refused: "finished" };
+	const { tokens = row.limits.tokens, turns = row.limits.turns, minutes = row.limits.minutes } = change;
+	const objective = change.objective?.trim() || row.objective;
+	const rubric = change.rubric?.trim() ?? row.rubric;
+	const same = objective === row.objective && rubric === row.rubric;
+	const strikes = same ? row.strikes : 0;
+	return { row: withinLimits({ ...row, objective, rubric, strikes, limits: { tokens, turns, minutes } }, now) };
+}

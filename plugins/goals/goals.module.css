@@ -1,0 +1,136 @@
+/* A goal's card, its fields, the pane around them, and its two small marks: the composer's chip and a turn's line. */
+
+.pane,
+.page {
+	display: flex;
+	flex-direction: column;
+	gap: var(--semantic-dimension-space-gap-large);
+	padding: var(--semantic-dimension-space-padding-medium);
+}
+
+.pane {
+	block-size: 100%;
+	box-sizing: border-box;
+	overflow: auto;
+}
+
+.page {
+	inline-size: 100%;
+	max-inline-size: 44rem;
+	margin-inline: auto;
+	box-sizing: border-box;
+}
+
+.card,
+.form,
+.controls {
+	display: flex;
+	flex-direction: column;
+	gap: var(--semantic-dimension-space-gap-medium);
+	min-inline-size: 0;
+}
+
+.head,
+.buttons {
+	display: flex;
+	flex-wrap: wrap;
+	align-items: center;
+	gap: var(--semantic-dimension-space-gap-small);
+}
+
+.objective {
+	margin: 0;
+	font: var(--semantic-typography-ui-lead);
+	color: var(--semantic-color-text-primary);
+	overflow-wrap: anywhere;
+	white-space: pre-wrap;
+}
+
+.words {
+	display: flex;
+	flex-direction: column;
+	gap: var(--semantic-dimension-space-gap-xx-small);
+}
+
+.words p {
+	margin: 0;
+	font: var(--semantic-typography-ui-primary);
+	color: var(--semantic-color-text-primary);
+	overflow-wrap: anywhere;
+	white-space: pre-wrap;
+}
+
+.legend {
+	margin: 0;
+	padding: 0;
+	font: var(--semantic-typography-ui-label);
+	color: var(--semantic-color-text-secondary);
+}
+
+.faded,
+.hint {
+	margin: 0;
+	font: var(--semantic-typography-ui-secondary);
+	color: var(--semantic-color-text-secondary);
+}
+
+.wrong {
+	margin: 0;
+	font: var(--semantic-typography-ui-secondary);
+	color: var(--semantic-color-text-negative);
+}
+
+.used {
+	display: flex;
+	flex-direction: column;
+	gap: var(--semantic-dimension-space-gap-small);
+}
+
+.figure {
+	display: flex;
+	flex-wrap: wrap;
+	justify-content: space-between;
+	gap: 0 var(--semantic-dimension-space-gap-small);
+	margin-block-end: var(--semantic-dimension-space-gap-xx-small);
+	font: var(--semantic-typography-ui-primary);
+	color: var(--semantic-color-text-primary);
+}
+
+.value {
+	color: var(--semantic-color-text-secondary);
+	font-variant-numeric: tabular-nums;
+}
+
+.limits {
+	display: flex;
+	flex-direction: column;
+	gap: var(--semantic-dimension-space-gap-small);
+	min-inline-size: 0;
+	margin: 0;
+	padding: 0;
+	border: 0;
+}
+
+.limitGrid {
+	display: grid;
+	grid-template-columns: repeat(auto-fit, minmax(6.5rem, 1fr));
+	gap: var(--semantic-dimension-space-gap-small);
+}
+
+.next {
+	align-self: start;
+}
+
+.chip {
+	max-inline-size: 100%;
+	cursor: pointer;
+}
+
+.turn {
+	display: flex;
+	align-items: center;
+	gap: var(--semantic-dimension-space-gap-x-small);
+	margin: 0;
+	font: var(--semantic-typography-ui-secondary);
+	color: var(--semantic-color-text-secondary);
+}
