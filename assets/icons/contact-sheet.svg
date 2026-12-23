@@ -1,0 +1,1100 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1240 980" width="1240" height="980" font-family="Inter, system-ui, -apple-system, sans-serif">
+  <rect width="1240" height="980" fill="#0B0E14"/>
+  <rect x="40" y="32" width="1160" height="92" rx="16" fill="#12161F" stroke="#263246"/>
+  <circle cx="72" cy="64" r="7" fill="#F08F88"/>
+  <circle cx="92" cy="64" r="7" fill="#F1BE58"/>
+  <circle cx="112" cy="64" r="7" fill="#4D9ABF"/>
+  <circle cx="132" cy="64" r="7" fill="#83CCD2"/>
+  <text x="156" y="69" font-size="22" font-weight="800" fill="#F8FAFC">Pi Mosaic &amp; Wire · Official Icon Asset Sheet</text>
+  <text x="156" y="96" font-size="13" fill="#94A3B8">Precision 1.8px blueprint monoline + lit 1px-gapped Pi Home mosaic cells · @earendil-works/design-tokens</text>
+  <text x="1176" y="68" font-size="11.5" font-weight="700" fill="#CBD5E1" text-anchor="end" font-family="ui-monospace, SFMono-Regular, Menlo, monospace">20 ICONS · 76px / 36px / 20px</text>
+  <text x="1176" y="92" font-size="11" fill="#64748B" text-anchor="end" font-family="ui-monospace, SFMono-Regular, Menlo, monospace">rcarmo/pi-roam-plugins</text>
+  <g transform="translate(40, 148)">
+    <rect width="216" height="178" rx="14" fill="#13161C" stroke="#242936" stroke-width="1"/>
+    <rect x="152" y="12" width="52" height="86" rx="10" fill="#F7F7F5" stroke="#E2E4E9" stroke-width="1"/>
+    <text x="178" y="25" font-size="8.5" font-weight="700" fill="#64748B" text-anchor="middle" font-family="Inter, system-ui, sans-serif">LIGHT</text>
+    <svg x="18" y="16" width="76" height="76" viewBox="0 0 64 64" fill="none">
+  <rect x="2" y="2" width="60" height="60" rx="14" fill="#12161F" stroke="#263246" stroke-width="1.5"/>
+  <path d="M10 13V10H13M54 13V10H51M10 51V54H13M54 51V54H51" stroke="#263246" stroke-width="1.2" stroke-linecap="round"/>
+  <g stroke="#A8B8CE" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" fill="none">
+    <rect x="14" y="14" width="36" height="36" rx="6"/>
+    <path d="M26 14V10M38 14V10M50 26H54M50 38H54"/>
+  </g>
+  <rect x="20" y="20" width="5" height="5" rx="0.8" fill="#F08F88"/>
+  <rect x="26" y="20" width="5" height="5" rx="0.8" fill="#F08F88"/>
+  <rect x="32" y="20" width="5" height="5" rx="0.8" fill="#F08F88"/>
+  <rect x="20" y="26" width="5" height="5" rx="0.8" fill="#4D9ABF"/>
+  <rect x="32" y="26" width="5" height="5" rx="0.8" fill="#F08F88"/>
+  <rect x="20" y="32" width="5" height="5" rx="0.8" fill="#4D9ABF"/>
+  <rect x="26" y="32" width="5" height="5" rx="0.8" fill="#4D9ABF"/>
+  <rect x="38" y="32" width="5" height="5" rx="0.8" fill="#F1BE58"/>
+  <rect x="20" y="38" width="5" height="5" rx="0.8" fill="#4D9ABF"/>
+  <rect x="38" y="38" width="5" height="5" rx="0.8" fill="#F1BE58"/>
+    </svg>
+    <svg x="160" y="31" width="36" height="36" viewBox="0 0 64 64" fill="none">
+  <rect x="2" y="2" width="60" height="60" rx="14" fill="#12161F" stroke="#263246" stroke-width="1.5"/>
+  <path d="M10 13V10H13M54 13V10H51M10 51V54H13M54 51V54H51" stroke="#263246" stroke-width="1.2" stroke-linecap="round"/>
+  <g stroke="#A8B8CE" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" fill="none">
+    <rect x="14" y="14" width="36" height="36" rx="6"/>
+    <path d="M26 14V10M38 14V10M50 26H54M50 38H54"/>
+  </g>
+  <rect x="20" y="20" width="5" height="5" rx="0.8" fill="#F08F88"/>
+  <rect x="26" y="20" width="5" height="5" rx="0.8" fill="#F08F88"/>
+  <rect x="32" y="20" width="5" height="5" rx="0.8" fill="#F08F88"/>
+  <rect x="20" y="26" width="5" height="5" rx="0.8" fill="#4D9ABF"/>
+  <rect x="32" y="26" width="5" height="5" rx="0.8" fill="#F08F88"/>
+  <rect x="20" y="32" width="5" height="5" rx="0.8" fill="#4D9ABF"/>
+  <rect x="26" y="32" width="5" height="5" rx="0.8" fill="#4D9ABF"/>
+  <rect x="38" y="32" width="5" height="5" rx="0.8" fill="#F1BE58"/>
+  <rect x="20" y="38" width="5" height="5" rx="0.8" fill="#4D9ABF"/>
+  <rect x="38" y="38" width="5" height="5" rx="0.8" fill="#F1BE58"/>
+    </svg>
+    <svg x="168" y="72" width="20" height="20" viewBox="0 0 64 64" fill="none">
+  <rect x="2" y="2" width="60" height="60" rx="14" fill="#12161F" stroke="#263246" stroke-width="1.5"/>
+  <path d="M10 13V10H13M54 13V10H51M10 51V54H13M54 51V54H51" stroke="#263246" stroke-width="1.2" stroke-linecap="round"/>
+  <g stroke="#A8B8CE" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" fill="none">
+    <rect x="14" y="14" width="36" height="36" rx="6"/>
+    <path d="M26 14V10M38 14V10M50 26H54M50 38H54"/>
+  </g>
+  <rect x="20" y="20" width="5" height="5" rx="0.8" fill="#F08F88"/>
+  <rect x="26" y="20" width="5" height="5" rx="0.8" fill="#F08F88"/>
+  <rect x="32" y="20" width="5" height="5" rx="0.8" fill="#F08F88"/>
+  <rect x="20" y="26" width="5" height="5" rx="0.8" fill="#4D9ABF"/>
+  <rect x="32" y="26" width="5" height="5" rx="0.8" fill="#F08F88"/>
+  <rect x="20" y="32" width="5" height="5" rx="0.8" fill="#4D9ABF"/>
+  <rect x="26" y="32" width="5" height="5" rx="0.8" fill="#4D9ABF"/>
+  <rect x="38" y="32" width="5" height="5" rx="0.8" fill="#F1BE58"/>
+  <rect x="20" y="38" width="5" height="5" rx="0.8" fill="#4D9ABF"/>
+  <rect x="38" y="38" width="5" height="5" rx="0.8" fill="#F1BE58"/>
+    </svg>
+    <rect x="18" y="106" width="46" height="17" rx="4" fill="#E05A47" fill-opacity="0.16"/>
+    <text x="41" y="117.5" font-size="9.5" font-weight="700" fill="#E05A47" text-anchor="middle" font-family="ui-monospace, SFMono-Regular, Menlo, monospace">BRAND</text>
+    <text x="70" y="117.5" font-size="10.5" font-weight="600" fill="#6E7787" font-family="ui-monospace, SFMono-Regular, Menlo, monospace">REPO</text>
+    <text x="18" y="141" font-size="14.5" font-weight="700" fill="#F3F4F6">pi-roam-plugins</text>
+    <text x="18" y="159" font-size="11" fill="#8B93A3">Catalog &amp; Suite Mark</text>
+  </g>
+  <g transform="translate(276, 148)">
+    <rect width="216" height="178" rx="14" fill="#13161C" stroke="#242936" stroke-width="1"/>
+    <rect x="152" y="12" width="52" height="86" rx="10" fill="#F7F7F5" stroke="#E2E4E9" stroke-width="1"/>
+    <text x="178" y="25" font-size="8.5" font-weight="700" fill="#64748B" text-anchor="middle" font-family="Inter, system-ui, sans-serif">LIGHT</text>
+    <svg x="18" y="16" width="76" height="76" viewBox="0 0 64 64" fill="none">
+  <rect x="2" y="2" width="60" height="60" rx="14" fill="#12161F" stroke="#263246" stroke-width="1.5"/>
+  <path d="M10 13V10H13M54 13V10H51M10 51V54H13M54 51V54H51" stroke="#263246" stroke-width="1.2" stroke-linecap="round"/>
+  <g stroke="#A8B8CE" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" fill="none">
+    <rect x="15" y="15" width="34" height="34" rx="5" stroke-dasharray="4 3"/>
+  </g>
+  <rect x="29.5" y="23.5" width="5" height="5" rx="0.8" fill="#83CCD2"/>
+  <rect x="23.5" y="29.5" width="5" height="5" rx="0.8" fill="#4D9ABF"/>
+  <rect x="29.5" y="29.5" width="5" height="5" rx="0.8" fill="#F08F88"/>
+  <rect x="35.5" y="29.5" width="5" height="5" rx="0.8" fill="#83CCD2"/>
+  <rect x="29.5" y="35.5" width="5" height="5" rx="0.8" fill="#F1BE58"/>
+    </svg>
+    <svg x="160" y="31" width="36" height="36" viewBox="0 0 64 64" fill="none">
+  <rect x="2" y="2" width="60" height="60" rx="14" fill="#12161F" stroke="#263246" stroke-width="1.5"/>
+  <path d="M10 13V10H13M54 13V10H51M10 51V54H13M54 51V54H51" stroke="#263246" stroke-width="1.2" stroke-linecap="round"/>
+  <g stroke="#A8B8CE" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" fill="none">
+    <rect x="15" y="15" width="34" height="34" rx="5" stroke-dasharray="4 3"/>
+  </g>
+  <rect x="29.5" y="23.5" width="5" height="5" rx="0.8" fill="#83CCD2"/>
+  <rect x="23.5" y="29.5" width="5" height="5" rx="0.8" fill="#4D9ABF"/>
+  <rect x="29.5" y="29.5" width="5" height="5" rx="0.8" fill="#F08F88"/>
+  <rect x="35.5" y="29.5" width="5" height="5" rx="0.8" fill="#83CCD2"/>
+  <rect x="29.5" y="35.5" width="5" height="5" rx="0.8" fill="#F1BE58"/>
+    </svg>
+    <svg x="168" y="72" width="20" height="20" viewBox="0 0 64 64" fill="none">
+  <rect x="2" y="2" width="60" height="60" rx="14" fill="#12161F" stroke="#263246" stroke-width="1.5"/>
+  <path d="M10 13V10H13M54 13V10H51M10 51V54H13M54 51V54H51" stroke="#263246" stroke-width="1.2" stroke-linecap="round"/>
+  <g stroke="#A8B8CE" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" fill="none">
+    <rect x="15" y="15" width="34" height="34" rx="5" stroke-dasharray="4 3"/>
+  </g>
+  <rect x="29.5" y="23.5" width="5" height="5" rx="0.8" fill="#83CCD2"/>
+  <rect x="23.5" y="29.5" width="5" height="5" rx="0.8" fill="#4D9ABF"/>
+  <rect x="29.5" y="29.5" width="5" height="5" rx="0.8" fill="#F08F88"/>
+  <rect x="35.5" y="29.5" width="5" height="5" rx="0.8" fill="#83CCD2"/>
+  <rect x="29.5" y="35.5" width="5" height="5" rx="0.8" fill="#F1BE58"/>
+    </svg>
+    <rect x="18" y="106" width="46" height="17" rx="4" fill="#83CCD2" fill-opacity="0.16"/>
+    <text x="41" y="117.5" font-size="9.5" font-weight="700" fill="#83CCD2" text-anchor="middle" font-family="ui-monospace, SFMono-Regular, Menlo, monospace">SEED</text>
+    <text x="70" y="117.5" font-size="10.5" font-weight="600" fill="#6E7787" font-family="ui-monospace, SFMono-Regular, Menlo, monospace">v0.1</text>
+    <text x="18" y="141" font-size="14.5" font-weight="700" fill="#F3F4F6">Sample Counter</text>
+    <text x="18" y="159" font-size="11" fill="#8B93A3">Reference Plugin</text>
+  </g>
+  <g transform="translate(512, 148)">
+    <rect width="216" height="178" rx="14" fill="#13161C" stroke="#242936" stroke-width="1"/>
+    <rect x="152" y="12" width="52" height="86" rx="10" fill="#F7F7F5" stroke="#E2E4E9" stroke-width="1"/>
+    <text x="178" y="25" font-size="8.5" font-weight="700" fill="#64748B" text-anchor="middle" font-family="Inter, system-ui, sans-serif">LIGHT</text>
+    <svg x="18" y="16" width="76" height="76" viewBox="0 0 64 64" fill="none">
+  <rect x="2" y="2" width="60" height="60" rx="14" fill="#12161F" stroke="#263246" stroke-width="1.5"/>
+  <path d="M10 13V10H13M54 13V10H51M10 51V54H13M54 51V54H51" stroke="#263246" stroke-width="1.2" stroke-linecap="round"/>
+  <g stroke="#A8B8CE" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" fill="none">
+    <circle cx="32" cy="33" r="17"/>
+    <path d="M27 12H37M32 12V16"/>
+    <polyline points="32,23 32,33 39,38"/>
+  </g>
+  <rect x="35" y="22" width="3.8" height="3.8" rx="0.8" fill="#F08F88"/>
+  <rect x="39.8" y="22" width="3.8" height="3.8" rx="0.8" fill="#F1BE58"/>
+  <rect x="35" y="26.8" width="3.8" height="3.8" rx="0.8" fill="#83CCD2"/>
+  <rect x="39.8" y="26.8" width="3.8" height="3.8" rx="0.8" fill="#F08F88"/>
+    </svg>
+    <svg x="160" y="31" width="36" height="36" viewBox="0 0 64 64" fill="none">
+  <rect x="2" y="2" width="60" height="60" rx="14" fill="#12161F" stroke="#263246" stroke-width="1.5"/>
+  <path d="M10 13V10H13M54 13V10H51M10 51V54H13M54 51V54H51" stroke="#263246" stroke-width="1.2" stroke-linecap="round"/>
+  <g stroke="#A8B8CE" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" fill="none">
+    <circle cx="32" cy="33" r="17"/>
+    <path d="M27 12H37M32 12V16"/>
+    <polyline points="32,23 32,33 39,38"/>
+  </g>
+  <rect x="35" y="22" width="3.8" height="3.8" rx="0.8" fill="#F08F88"/>
+  <rect x="39.8" y="22" width="3.8" height="3.8" rx="0.8" fill="#F1BE58"/>
+  <rect x="35" y="26.8" width="3.8" height="3.8" rx="0.8" fill="#83CCD2"/>
+  <rect x="39.8" y="26.8" width="3.8" height="3.8" rx="0.8" fill="#F08F88"/>
+    </svg>
+    <svg x="168" y="72" width="20" height="20" viewBox="0 0 64 64" fill="none">
+  <rect x="2" y="2" width="60" height="60" rx="14" fill="#12161F" stroke="#263246" stroke-width="1.5"/>
+  <path d="M10 13V10H13M54 13V10H51M10 51V54H13M54 51V54H51" stroke="#263246" stroke-width="1.2" stroke-linecap="round"/>
+  <g stroke="#A8B8CE" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" fill="none">
+    <circle cx="32" cy="33" r="17"/>
+    <path d="M27 12H37M32 12V16"/>
+    <polyline points="32,23 32,33 39,38"/>
+  </g>
+  <rect x="35" y="22" width="3.8" height="3.8" rx="0.8" fill="#F08F88"/>
+  <rect x="39.8" y="22" width="3.8" height="3.8" rx="0.8" fill="#F1BE58"/>
+  <rect x="35" y="26.8" width="3.8" height="3.8" rx="0.8" fill="#83CCD2"/>
+  <rect x="39.8" y="26.8" width="3.8" height="3.8" rx="0.8" fill="#F08F88"/>
+    </svg>
+    <rect x="18" y="106" width="46" height="17" rx="4" fill="#F08F88" fill-opacity="0.16"/>
+    <text x="41" y="117.5" font-size="9.5" font-weight="700" fill="#F08F88" text-anchor="middle" font-family="ui-monospace, SFMono-Regular, Menlo, monospace">CORE</text>
+    <text x="70" y="117.5" font-size="10.5" font-weight="600" fill="#6E7787" font-family="ui-monospace, SFMono-Regular, Menlo, monospace">#1</text>
+    <text x="18" y="141" font-size="14.5" font-weight="700" fill="#F3F4F6">Scheduler</text>
+    <text x="18" y="159" font-size="11" fill="#8B93A3">Cron &amp; Durable Tasks</text>
+  </g>
+  <g transform="translate(748, 148)">
+    <rect width="216" height="178" rx="14" fill="#13161C" stroke="#242936" stroke-width="1"/>
+    <rect x="152" y="12" width="52" height="86" rx="10" fill="#F7F7F5" stroke="#E2E4E9" stroke-width="1"/>
+    <text x="178" y="25" font-size="8.5" font-weight="700" fill="#64748B" text-anchor="middle" font-family="Inter, system-ui, sans-serif">LIGHT</text>
+    <svg x="18" y="16" width="76" height="76" viewBox="0 0 64 64" fill="none">
+  <rect x="2" y="2" width="60" height="60" rx="14" fill="#12161F" stroke="#263246" stroke-width="1.5"/>
+  <path d="M10 13V10H13M54 13V10H51M10 51V54H13M54 51V54H51" stroke="#263246" stroke-width="1.2" stroke-linecap="round"/>
+  <g stroke="#A8B8CE" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" fill="none">
+    <path d="M39 42.5C30.5 42.5 23.5 35.5 23.5 27C23.5 22.8 25.2 19 28 16.2C20.8 17.8 15.5 24.2 15.5 31.8C15.5 40.7 22.8 48 31.7 48C37.6 48 42.8 44.8 45.6 40.1C43.6 41.6 41.4 42.5 39 42.5Z"/>
+  </g>
+  <rect x="37.5" y="16" width="4.5" height="4.5" rx="0.8" fill="#F1BE58"/>
+  <rect x="32" y="21.5" width="4.5" height="4.5" rx="0.8" fill="#F08F88"/>
+  <rect x="43" y="21.5" width="4.5" height="4.5" rx="0.8" fill="#83CCD2"/>
+  <rect x="37.5" y="27" width="4.5" height="4.5" rx="0.8" fill="#4D9ABF"/>
+    </svg>
+    <svg x="160" y="31" width="36" height="36" viewBox="0 0 64 64" fill="none">
+  <rect x="2" y="2" width="60" height="60" rx="14" fill="#12161F" stroke="#263246" stroke-width="1.5"/>
+  <path d="M10 13V10H13M54 13V10H51M10 51V54H13M54 51V54H51" stroke="#263246" stroke-width="1.2" stroke-linecap="round"/>
+  <g stroke="#A8B8CE" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" fill="none">
+    <path d="M39 42.5C30.5 42.5 23.5 35.5 23.5 27C23.5 22.8 25.2 19 28 16.2C20.8 17.8 15.5 24.2 15.5 31.8C15.5 40.7 22.8 48 31.7 48C37.6 48 42.8 44.8 45.6 40.1C43.6 41.6 41.4 42.5 39 42.5Z"/>
+  </g>
+  <rect x="37.5" y="16" width="4.5" height="4.5" rx="0.8" fill="#F1BE58"/>
+  <rect x="32" y="21.5" width="4.5" height="4.5" rx="0.8" fill="#F08F88"/>
+  <rect x="43" y="21.5" width="4.5" height="4.5" rx="0.8" fill="#83CCD2"/>
+  <rect x="37.5" y="27" width="4.5" height="4.5" rx="0.8" fill="#4D9ABF"/>
+    </svg>
+    <svg x="168" y="72" width="20" height="20" viewBox="0 0 64 64" fill="none">
+  <rect x="2" y="2" width="60" height="60" rx="14" fill="#12161F" stroke="#263246" stroke-width="1.5"/>
+  <path d="M10 13V10H13M54 13V10H51M10 51V54H13M54 51V54H51" stroke="#263246" stroke-width="1.2" stroke-linecap="round"/>
+  <g stroke="#A8B8CE" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" fill="none">
+    <path d="M39 42.5C30.5 42.5 23.5 35.5 23.5 27C23.5 22.8 25.2 19 28 16.2C20.8 17.8 15.5 24.2 15.5 31.8C15.5 40.7 22.8 48 31.7 48C37.6 48 42.8 44.8 45.6 40.1C43.6 41.6 41.4 42.5 39 42.5Z"/>
+  </g>
+  <rect x="37.5" y="16" width="4.5" height="4.5" rx="0.8" fill="#F1BE58"/>
+  <rect x="32" y="21.5" width="4.5" height="4.5" rx="0.8" fill="#F08F88"/>
+  <rect x="43" y="21.5" width="4.5" height="4.5" rx="0.8" fill="#83CCD2"/>
+  <rect x="37.5" y="27" width="4.5" height="4.5" rx="0.8" fill="#4D9ABF"/>
+    </svg>
+    <rect x="18" y="106" width="46" height="17" rx="4" fill="#F08F88" fill-opacity="0.16"/>
+    <text x="41" y="117.5" font-size="9.5" font-weight="700" fill="#F08F88" text-anchor="middle" font-family="ui-monospace, SFMono-Regular, Menlo, monospace">CORE</text>
+    <text x="70" y="117.5" font-size="10.5" font-weight="600" fill="#6E7787" font-family="ui-monospace, SFMono-Regular, Menlo, monospace">#2</text>
+    <text x="18" y="141" font-size="14.5" font-weight="700" fill="#F3F4F6">Dream</text>
+    <text x="18" y="159" font-size="11" fill="#8B93A3">Nightly Consolidation</text>
+  </g>
+  <g transform="translate(984, 148)">
+    <rect width="216" height="178" rx="14" fill="#13161C" stroke="#242936" stroke-width="1"/>
+    <rect x="152" y="12" width="52" height="86" rx="10" fill="#F7F7F5" stroke="#E2E4E9" stroke-width="1"/>
+    <text x="178" y="25" font-size="8.5" font-weight="700" fill="#64748B" text-anchor="middle" font-family="Inter, system-ui, sans-serif">LIGHT</text>
+    <svg x="18" y="16" width="76" height="76" viewBox="0 0 64 64" fill="none">
+  <rect x="2" y="2" width="60" height="60" rx="14" fill="#12161F" stroke="#263246" stroke-width="1.5"/>
+  <path d="M10 13V10H13M54 13V10H51M10 51V54H13M54 51V54H51" stroke="#263246" stroke-width="1.2" stroke-linecap="round"/>
+  <g stroke="#A8B8CE" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" fill="none">
+    <circle cx="32" cy="32" r="17"/>
+    <path d="M32 11V16M32 48V53M11 32H16M48 32H53"/>
+  </g>
+  <rect x="29.5" y="23.5" width="5" height="5" rx="0.8" fill="#4D9ABF"/>
+  <rect x="23.5" y="29.5" width="5" height="5" rx="0.8" fill="#83CCD2"/>
+  <rect x="29.5" y="29.5" width="5" height="5" rx="0.8" fill="#F08F88"/>
+  <rect x="35.5" y="29.5" width="5" height="5" rx="0.8" fill="#83CCD2"/>
+  <rect x="29.5" y="35.5" width="5" height="5" rx="0.8" fill="#F1BE58"/>
+    </svg>
+    <svg x="160" y="31" width="36" height="36" viewBox="0 0 64 64" fill="none">
+  <rect x="2" y="2" width="60" height="60" rx="14" fill="#12161F" stroke="#263246" stroke-width="1.5"/>
+  <path d="M10 13V10H13M54 13V10H51M10 51V54H13M54 51V54H51" stroke="#263246" stroke-width="1.2" stroke-linecap="round"/>
+  <g stroke="#A8B8CE" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" fill="none">
+    <circle cx="32" cy="32" r="17"/>
+    <path d="M32 11V16M32 48V53M11 32H16M48 32H53"/>
+  </g>
+  <rect x="29.5" y="23.5" width="5" height="5" rx="0.8" fill="#4D9ABF"/>
+  <rect x="23.5" y="29.5" width="5" height="5" rx="0.8" fill="#83CCD2"/>
+  <rect x="29.5" y="29.5" width="5" height="5" rx="0.8" fill="#F08F88"/>
+  <rect x="35.5" y="29.5" width="5" height="5" rx="0.8" fill="#83CCD2"/>
+  <rect x="29.5" y="35.5" width="5" height="5" rx="0.8" fill="#F1BE58"/>
+    </svg>
+    <svg x="168" y="72" width="20" height="20" viewBox="0 0 64 64" fill="none">
+  <rect x="2" y="2" width="60" height="60" rx="14" fill="#12161F" stroke="#263246" stroke-width="1.5"/>
+  <path d="M10 13V10H13M54 13V10H51M10 51V54H13M54 51V54H51" stroke="#263246" stroke-width="1.2" stroke-linecap="round"/>
+  <g stroke="#A8B8CE" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" fill="none">
+    <circle cx="32" cy="32" r="17"/>
+    <path d="M32 11V16M32 48V53M11 32H16M48 32H53"/>
+  </g>
+  <rect x="29.5" y="23.5" width="5" height="5" rx="0.8" fill="#4D9ABF"/>
+  <rect x="23.5" y="29.5" width="5" height="5" rx="0.8" fill="#83CCD2"/>
+  <rect x="29.5" y="29.5" width="5" height="5" rx="0.8" fill="#F08F88"/>
+  <rect x="35.5" y="29.5" width="5" height="5" rx="0.8" fill="#83CCD2"/>
+  <rect x="29.5" y="35.5" width="5" height="5" rx="0.8" fill="#F1BE58"/>
+    </svg>
+    <rect x="18" y="106" width="46" height="17" rx="4" fill="#F08F88" fill-opacity="0.16"/>
+    <text x="41" y="117.5" font-size="9.5" font-weight="700" fill="#F08F88" text-anchor="middle" font-family="ui-monospace, SFMono-Regular, Menlo, monospace">CORE</text>
+    <text x="70" y="117.5" font-size="10.5" font-weight="600" fill="#6E7787" font-family="ui-monospace, SFMono-Regular, Menlo, monospace">#3</text>
+    <text x="18" y="141" font-size="14.5" font-weight="700" fill="#F3F4F6">Goals</text>
+    <text x="18" y="159" font-size="11" fill="#8B93A3">Goal Loops &amp; Checks</text>
+  </g>
+  <g transform="translate(40, 344)">
+    <rect width="216" height="178" rx="14" fill="#13161C" stroke="#242936" stroke-width="1"/>
+    <rect x="152" y="12" width="52" height="86" rx="10" fill="#F7F7F5" stroke="#E2E4E9" stroke-width="1"/>
+    <text x="178" y="25" font-size="8.5" font-weight="700" fill="#64748B" text-anchor="middle" font-family="Inter, system-ui, sans-serif">LIGHT</text>
+    <svg x="18" y="16" width="76" height="76" viewBox="0 0 64 64" fill="none">
+  <rect x="2" y="2" width="60" height="60" rx="14" fill="#12161F" stroke="#263246" stroke-width="1.5"/>
+  <path d="M10 13V10H13M54 13V10H51M10 51V54H13M54 51V54H51" stroke="#263246" stroke-width="1.2" stroke-linecap="round"/>
+  <g stroke="#A8B8CE" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" fill="none">
+    <path d="M29 16C22.5 16 18 21 18 27.5V38H40V27.5C40 21 35.5 16 29 16Z"/>
+    <path d="M14 38H44M25 42A4 4 0 0 0 33 42"/>
+  </g>
+  <rect x="42.5" y="14" width="4.5" height="4.5" rx="0.8" fill="#E05A47"/>
+  <rect x="48" y="14" width="4.5" height="4.5" rx="0.8" fill="#F1BE58"/>
+  <rect x="37" y="19.5" width="4.5" height="4.5" rx="0.8" fill="#F08F88"/>
+  <rect x="42.5" y="19.5" width="4.5" height="4.5" rx="0.8" fill="#F08F88"/>
+    </svg>
+    <svg x="160" y="31" width="36" height="36" viewBox="0 0 64 64" fill="none">
+  <rect x="2" y="2" width="60" height="60" rx="14" fill="#12161F" stroke="#263246" stroke-width="1.5"/>
+  <path d="M10 13V10H13M54 13V10H51M10 51V54H13M54 51V54H51" stroke="#263246" stroke-width="1.2" stroke-linecap="round"/>
+  <g stroke="#A8B8CE" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" fill="none">
+    <path d="M29 16C22.5 16 18 21 18 27.5V38H40V27.5C40 21 35.5 16 29 16Z"/>
+    <path d="M14 38H44M25 42A4 4 0 0 0 33 42"/>
+  </g>
+  <rect x="42.5" y="14" width="4.5" height="4.5" rx="0.8" fill="#E05A47"/>
+  <rect x="48" y="14" width="4.5" height="4.5" rx="0.8" fill="#F1BE58"/>
+  <rect x="37" y="19.5" width="4.5" height="4.5" rx="0.8" fill="#F08F88"/>
+  <rect x="42.5" y="19.5" width="4.5" height="4.5" rx="0.8" fill="#F08F88"/>
+    </svg>
+    <svg x="168" y="72" width="20" height="20" viewBox="0 0 64 64" fill="none">
+  <rect x="2" y="2" width="60" height="60" rx="14" fill="#12161F" stroke="#263246" stroke-width="1.5"/>
+  <path d="M10 13V10H13M54 13V10H51M10 51V54H13M54 51V54H51" stroke="#263246" stroke-width="1.2" stroke-linecap="round"/>
+  <g stroke="#A8B8CE" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" fill="none">
+    <path d="M29 16C22.5 16 18 21 18 27.5V38H40V27.5C40 21 35.5 16 29 16Z"/>
+    <path d="M14 38H44M25 42A4 4 0 0 0 33 42"/>
+  </g>
+  <rect x="42.5" y="14" width="4.5" height="4.5" rx="0.8" fill="#E05A47"/>
+  <rect x="48" y="14" width="4.5" height="4.5" rx="0.8" fill="#F1BE58"/>
+  <rect x="37" y="19.5" width="4.5" height="4.5" rx="0.8" fill="#F08F88"/>
+  <rect x="42.5" y="19.5" width="4.5" height="4.5" rx="0.8" fill="#F08F88"/>
+    </svg>
+    <rect x="18" y="106" width="46" height="17" rx="4" fill="#F08F88" fill-opacity="0.16"/>
+    <text x="41" y="117.5" font-size="9.5" font-weight="700" fill="#F08F88" text-anchor="middle" font-family="ui-monospace, SFMono-Regular, Menlo, monospace">CORE</text>
+    <text x="70" y="117.5" font-size="10.5" font-weight="600" fill="#6E7787" font-family="ui-monospace, SFMono-Regular, Menlo, monospace">#4</text>
+    <text x="18" y="141" font-size="14.5" font-weight="700" fill="#F3F4F6">Notify</text>
+    <text x="18" y="159" font-size="11" fill="#8B93A3">Alerts &amp; Quiet Hours</text>
+  </g>
+  <g transform="translate(276, 344)">
+    <rect width="216" height="178" rx="14" fill="#13161C" stroke="#242936" stroke-width="1"/>
+    <rect x="152" y="12" width="52" height="86" rx="10" fill="#F7F7F5" stroke="#E2E4E9" stroke-width="1"/>
+    <text x="178" y="25" font-size="8.5" font-weight="700" fill="#64748B" text-anchor="middle" font-family="Inter, system-ui, sans-serif">LIGHT</text>
+    <svg x="18" y="16" width="76" height="76" viewBox="0 0 64 64" fill="none">
+  <rect x="2" y="2" width="60" height="60" rx="14" fill="#12161F" stroke="#263246" stroke-width="1.5"/>
+  <path d="M10 13V10H13M54 13V10H51M10 51V54H13M54 51V54H51" stroke="#263246" stroke-width="1.2" stroke-linecap="round"/>
+  <g stroke="#A8B8CE" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" fill="none">
+    <path d="M15 16V48H49"/>
+    <path d="M18 24L29 19L44 15" stroke-dasharray="2 3"/>
+  </g>
+  <rect x="19" y="40" width="5" height="5" rx="0.8" fill="#4D9ABF"/>
+  <rect x="25" y="34" width="5" height="5" rx="0.8" fill="#83CCD2"/>
+  <rect x="25" y="40" width="5" height="5" rx="0.8" fill="#83CCD2"/>
+  <rect x="31" y="28" width="5" height="5" rx="0.8" fill="#F1BE58"/>
+  <rect x="31" y="34" width="5" height="5" rx="0.8" fill="#F1BE58"/>
+  <rect x="31" y="40" width="5" height="5" rx="0.8" fill="#F1BE58"/>
+  <rect x="37" y="22" width="5" height="5" rx="0.8" fill="#F08F88"/>
+  <rect x="37" y="28" width="5" height="5" rx="0.8" fill="#F08F88"/>
+  <rect x="37" y="34" width="5" height="5" rx="0.8" fill="#F08F88"/>
+  <rect x="37" y="40" width="5" height="5" rx="0.8" fill="#F08F88"/>
+    </svg>
+    <svg x="160" y="31" width="36" height="36" viewBox="0 0 64 64" fill="none">
+  <rect x="2" y="2" width="60" height="60" rx="14" fill="#12161F" stroke="#263246" stroke-width="1.5"/>
+  <path d="M10 13V10H13M54 13V10H51M10 51V54H13M54 51V54H51" stroke="#263246" stroke-width="1.2" stroke-linecap="round"/>
+  <g stroke="#A8B8CE" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" fill="none">
+    <path d="M15 16V48H49"/>
+    <path d="M18 24L29 19L44 15" stroke-dasharray="2 3"/>
+  </g>
+  <rect x="19" y="40" width="5" height="5" rx="0.8" fill="#4D9ABF"/>
+  <rect x="25" y="34" width="5" height="5" rx="0.8" fill="#83CCD2"/>
+  <rect x="25" y="40" width="5" height="5" rx="0.8" fill="#83CCD2"/>
+  <rect x="31" y="28" width="5" height="5" rx="0.8" fill="#F1BE58"/>
+  <rect x="31" y="34" width="5" height="5" rx="0.8" fill="#F1BE58"/>
+  <rect x="31" y="40" width="5" height="5" rx="0.8" fill="#F1BE58"/>
+  <rect x="37" y="22" width="5" height="5" rx="0.8" fill="#F08F88"/>
+  <rect x="37" y="28" width="5" height="5" rx="0.8" fill="#F08F88"/>
+  <rect x="37" y="34" width="5" height="5" rx="0.8" fill="#F08F88"/>
+  <rect x="37" y="40" width="5" height="5" rx="0.8" fill="#F08F88"/>
+    </svg>
+    <svg x="168" y="72" width="20" height="20" viewBox="0 0 64 64" fill="none">
+  <rect x="2" y="2" width="60" height="60" rx="14" fill="#12161F" stroke="#263246" stroke-width="1.5"/>
+  <path d="M10 13V10H13M54 13V10H51M10 51V54H13M54 51V54H51" stroke="#263246" stroke-width="1.2" stroke-linecap="round"/>
+  <g stroke="#A8B8CE" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" fill="none">
+    <path d="M15 16V48H49"/>
+    <path d="M18 24L29 19L44 15" stroke-dasharray="2 3"/>
+  </g>
+  <rect x="19" y="40" width="5" height="5" rx="0.8" fill="#4D9ABF"/>
+  <rect x="25" y="34" width="5" height="5" rx="0.8" fill="#83CCD2"/>
+  <rect x="25" y="40" width="5" height="5" rx="0.8" fill="#83CCD2"/>
+  <rect x="31" y="28" width="5" height="5" rx="0.8" fill="#F1BE58"/>
+  <rect x="31" y="34" width="5" height="5" rx="0.8" fill="#F1BE58"/>
+  <rect x="31" y="40" width="5" height="5" rx="0.8" fill="#F1BE58"/>
+  <rect x="37" y="22" width="5" height="5" rx="0.8" fill="#F08F88"/>
+  <rect x="37" y="28" width="5" height="5" rx="0.8" fill="#F08F88"/>
+  <rect x="37" y="34" width="5" height="5" rx="0.8" fill="#F08F88"/>
+  <rect x="37" y="40" width="5" height="5" rx="0.8" fill="#F08F88"/>
+    </svg>
+    <rect x="18" y="106" width="46" height="17" rx="4" fill="#F1BE58" fill-opacity="0.16"/>
+    <text x="41" y="117.5" font-size="9.5" font-weight="700" fill="#F1BE58" text-anchor="middle" font-family="ui-monospace, SFMono-Regular, Menlo, monospace">OBS</text>
+    <text x="70" y="117.5" font-size="10.5" font-weight="600" fill="#6E7787" font-family="ui-monospace, SFMono-Regular, Menlo, monospace">#5</text>
+    <text x="18" y="141" font-size="14.5" font-weight="700" fill="#F3F4F6">Usage</text>
+    <text x="18" y="159" font-size="11" fill="#8B93A3">Tokens &amp; Cost Burn</text>
+  </g>
+  <g transform="translate(512, 344)">
+    <rect width="216" height="178" rx="14" fill="#13161C" stroke="#242936" stroke-width="1"/>
+    <rect x="152" y="12" width="52" height="86" rx="10" fill="#F7F7F5" stroke="#E2E4E9" stroke-width="1"/>
+    <text x="178" y="25" font-size="8.5" font-weight="700" fill="#64748B" text-anchor="middle" font-family="Inter, system-ui, sans-serif">LIGHT</text>
+    <svg x="18" y="16" width="76" height="76" viewBox="0 0 64 64" fill="none">
+  <rect x="2" y="2" width="60" height="60" rx="14" fill="#12161F" stroke="#263246" stroke-width="1.5"/>
+  <path d="M10 13V10H13M54 13V10H51M10 51V54H13M54 51V54H51" stroke="#263246" stroke-width="1.2" stroke-linecap="round"/>
+  <g stroke="#A8B8CE" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" fill="none">
+    <rect x="14" y="15" width="36" height="34" rx="4"/>
+    <line x1="20" y1="15" x2="20" y2="49"/>
+  </g>
+  <rect x="23" y="20" width="4.8" height="4.8" rx="0.8" fill="#4D9ABF"/>
+  <rect x="28.8" y="20" width="4.8" height="4.8" rx="0.8" fill="#4D9ABF"/>
+  <rect x="34.6" y="20" width="4.8" height="4.8" rx="0.8" fill="#83CCD2"/>
+  <rect x="28.8" y="25.8" width="4.8" height="4.8" rx="0.8" fill="#F1BE58"/>
+  <rect x="34.6" y="25.8" width="4.8" height="4.8" rx="0.8" fill="#F1BE58"/>
+  <rect x="40.4" y="25.8" width="4.8" height="4.8" rx="0.8" fill="#F1BE58"/>
+  <rect x="34.6" y="31.6" width="4.8" height="4.8" rx="0.8" fill="#F08F88"/>
+  <rect x="40.4" y="31.6" width="4.8" height="4.8" rx="0.8" fill="#F08F88"/>
+  <rect x="23" y="37.4" width="4.8" height="4.8" rx="0.8" fill="#6AB98E"/>
+  <rect x="28.8" y="37.4" width="4.8" height="4.8" rx="0.8" fill="#6AB98E"/>
+    </svg>
+    <svg x="160" y="31" width="36" height="36" viewBox="0 0 64 64" fill="none">
+  <rect x="2" y="2" width="60" height="60" rx="14" fill="#12161F" stroke="#263246" stroke-width="1.5"/>
+  <path d="M10 13V10H13M54 13V10H51M10 51V54H13M54 51V54H51" stroke="#263246" stroke-width="1.2" stroke-linecap="round"/>
+  <g stroke="#A8B8CE" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" fill="none">
+    <rect x="14" y="15" width="36" height="34" rx="4"/>
+    <line x1="20" y1="15" x2="20" y2="49"/>
+  </g>
+  <rect x="23" y="20" width="4.8" height="4.8" rx="0.8" fill="#4D9ABF"/>
+  <rect x="28.8" y="20" width="4.8" height="4.8" rx="0.8" fill="#4D9ABF"/>
+  <rect x="34.6" y="20" width="4.8" height="4.8" rx="0.8" fill="#83CCD2"/>
+  <rect x="28.8" y="25.8" width="4.8" height="4.8" rx="0.8" fill="#F1BE58"/>
+  <rect x="34.6" y="25.8" width="4.8" height="4.8" rx="0.8" fill="#F1BE58"/>
+  <rect x="40.4" y="25.8" width="4.8" height="4.8" rx="0.8" fill="#F1BE58"/>
+  <rect x="34.6" y="31.6" width="4.8" height="4.8" rx="0.8" fill="#F08F88"/>
+  <rect x="40.4" y="31.6" width="4.8" height="4.8" rx="0.8" fill="#F08F88"/>
+  <rect x="23" y="37.4" width="4.8" height="4.8" rx="0.8" fill="#6AB98E"/>
+  <rect x="28.8" y="37.4" width="4.8" height="4.8" rx="0.8" fill="#6AB98E"/>
+    </svg>
+    <svg x="168" y="72" width="20" height="20" viewBox="0 0 64 64" fill="none">
+  <rect x="2" y="2" width="60" height="60" rx="14" fill="#12161F" stroke="#263246" stroke-width="1.5"/>
+  <path d="M10 13V10H13M54 13V10H51M10 51V54H13M54 51V54H51" stroke="#263246" stroke-width="1.2" stroke-linecap="round"/>
+  <g stroke="#A8B8CE" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" fill="none">
+    <rect x="14" y="15" width="36" height="34" rx="4"/>
+    <line x1="20" y1="15" x2="20" y2="49"/>
+  </g>
+  <rect x="23" y="20" width="4.8" height="4.8" rx="0.8" fill="#4D9ABF"/>
+  <rect x="28.8" y="20" width="4.8" height="4.8" rx="0.8" fill="#4D9ABF"/>
+  <rect x="34.6" y="20" width="4.8" height="4.8" rx="0.8" fill="#83CCD2"/>
+  <rect x="28.8" y="25.8" width="4.8" height="4.8" rx="0.8" fill="#F1BE58"/>
+  <rect x="34.6" y="25.8" width="4.8" height="4.8" rx="0.8" fill="#F1BE58"/>
+  <rect x="40.4" y="25.8" width="4.8" height="4.8" rx="0.8" fill="#F1BE58"/>
+  <rect x="34.6" y="31.6" width="4.8" height="4.8" rx="0.8" fill="#F08F88"/>
+  <rect x="40.4" y="31.6" width="4.8" height="4.8" rx="0.8" fill="#F08F88"/>
+  <rect x="23" y="37.4" width="4.8" height="4.8" rx="0.8" fill="#6AB98E"/>
+  <rect x="28.8" y="37.4" width="4.8" height="4.8" rx="0.8" fill="#6AB98E"/>
+    </svg>
+    <rect x="18" y="106" width="46" height="17" rx="4" fill="#F1BE58" fill-opacity="0.16"/>
+    <text x="41" y="117.5" font-size="9.5" font-weight="700" fill="#F1BE58" text-anchor="middle" font-family="ui-monospace, SFMono-Regular, Menlo, monospace">OBS</text>
+    <text x="70" y="117.5" font-size="10.5" font-weight="600" fill="#6E7787" font-family="ui-monospace, SFMono-Regular, Menlo, monospace">#6</text>
+    <text x="18" y="141" font-size="14.5" font-weight="700" fill="#F3F4F6">Telemetry</text>
+    <text x="18" y="159" font-size="11" fill="#8B93A3">Turn &amp; Tool Spans</text>
+  </g>
+  <g transform="translate(748, 344)">
+    <rect width="216" height="178" rx="14" fill="#13161C" stroke="#242936" stroke-width="1"/>
+    <rect x="152" y="12" width="52" height="86" rx="10" fill="#F7F7F5" stroke="#E2E4E9" stroke-width="1"/>
+    <text x="178" y="25" font-size="8.5" font-weight="700" fill="#64748B" text-anchor="middle" font-family="Inter, system-ui, sans-serif">LIGHT</text>
+    <svg x="18" y="16" width="76" height="76" viewBox="0 0 64 64" fill="none">
+  <rect x="2" y="2" width="60" height="60" rx="14" fill="#12161F" stroke="#263246" stroke-width="1.5"/>
+  <path d="M10 13V10H13M54 13V10H51M10 51V54H13M54 51V54H51" stroke="#263246" stroke-width="1.2" stroke-linecap="round"/>
+  <g stroke="#A8B8CE" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" fill="none">
+    <rect x="11" y="15" width="42" height="34" rx="4"/>
+    <line x1="11" y1="22" x2="53" y2="22"/>
+  </g>
+  <rect x="23.6" y="26" width="2.8" height="2.8" rx="0.8" fill="#F08F88"/>
+  <rect x="19.8" y="29.8" width="2.8" height="2.8" rx="0.8" fill="#F08F88"/>
+  <rect x="16" y="33.6" width="2.8" height="2.8" rx="0.8" fill="#F08F88"/>
+  <rect x="19.8" y="37.4" width="2.8" height="2.8" rx="0.8" fill="#F08F88"/>
+  <rect x="23.6" y="41.2" width="2.8" height="2.8" rx="0.8" fill="#F08F88"/>
+  <rect x="35" y="26" width="2.8" height="2.8" rx="0.8" fill="#F1BE58"/>
+  <rect x="35" y="29.8" width="2.8" height="2.8" rx="0.8" fill="#F1BE58"/>
+  <rect x="31.2" y="33.6" width="2.8" height="2.8" rx="0.8" fill="#F1BE58"/>
+  <rect x="27.4" y="37.4" width="2.8" height="2.8" rx="0.8" fill="#F1BE58"/>
+  <rect x="27.4" y="41.2" width="2.8" height="2.8" rx="0.8" fill="#F1BE58"/>
+  <rect x="38.8" y="26" width="2.8" height="2.8" rx="0.8" fill="#4D9ABF"/>
+  <rect x="42.6" y="29.8" width="2.8" height="2.8" rx="0.8" fill="#4D9ABF"/>
+  <rect x="46.4" y="33.6" width="2.8" height="2.8" rx="0.8" fill="#4D9ABF"/>
+  <rect x="42.6" y="37.4" width="2.8" height="2.8" rx="0.8" fill="#4D9ABF"/>
+  <rect x="38.8" y="41.2" width="2.8" height="2.8" rx="0.8" fill="#4D9ABF"/>
+    </svg>
+    <svg x="160" y="31" width="36" height="36" viewBox="0 0 64 64" fill="none">
+  <rect x="2" y="2" width="60" height="60" rx="14" fill="#12161F" stroke="#263246" stroke-width="1.5"/>
+  <path d="M10 13V10H13M54 13V10H51M10 51V54H13M54 51V54H51" stroke="#263246" stroke-width="1.2" stroke-linecap="round"/>
+  <g stroke="#A8B8CE" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" fill="none">
+    <rect x="11" y="15" width="42" height="34" rx="4"/>
+    <line x1="11" y1="22" x2="53" y2="22"/>
+  </g>
+  <rect x="23.6" y="26" width="2.8" height="2.8" rx="0.8" fill="#F08F88"/>
+  <rect x="19.8" y="29.8" width="2.8" height="2.8" rx="0.8" fill="#F08F88"/>
+  <rect x="16" y="33.6" width="2.8" height="2.8" rx="0.8" fill="#F08F88"/>
+  <rect x="19.8" y="37.4" width="2.8" height="2.8" rx="0.8" fill="#F08F88"/>
+  <rect x="23.6" y="41.2" width="2.8" height="2.8" rx="0.8" fill="#F08F88"/>
+  <rect x="35" y="26" width="2.8" height="2.8" rx="0.8" fill="#F1BE58"/>
+  <rect x="35" y="29.8" width="2.8" height="2.8" rx="0.8" fill="#F1BE58"/>
+  <rect x="31.2" y="33.6" width="2.8" height="2.8" rx="0.8" fill="#F1BE58"/>
+  <rect x="27.4" y="37.4" width="2.8" height="2.8" rx="0.8" fill="#F1BE58"/>
+  <rect x="27.4" y="41.2" width="2.8" height="2.8" rx="0.8" fill="#F1BE58"/>
+  <rect x="38.8" y="26" width="2.8" height="2.8" rx="0.8" fill="#4D9ABF"/>
+  <rect x="42.6" y="29.8" width="2.8" height="2.8" rx="0.8" fill="#4D9ABF"/>
+  <rect x="46.4" y="33.6" width="2.8" height="2.8" rx="0.8" fill="#4D9ABF"/>
+  <rect x="42.6" y="37.4" width="2.8" height="2.8" rx="0.8" fill="#4D9ABF"/>
+  <rect x="38.8" y="41.2" width="2.8" height="2.8" rx="0.8" fill="#4D9ABF"/>
+    </svg>
+    <svg x="168" y="72" width="20" height="20" viewBox="0 0 64 64" fill="none">
+  <rect x="2" y="2" width="60" height="60" rx="14" fill="#12161F" stroke="#263246" stroke-width="1.5"/>
+  <path d="M10 13V10H13M54 13V10H51M10 51V54H13M54 51V54H51" stroke="#263246" stroke-width="1.2" stroke-linecap="round"/>
+  <g stroke="#A8B8CE" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" fill="none">
+    <rect x="11" y="15" width="42" height="34" rx="4"/>
+    <line x1="11" y1="22" x2="53" y2="22"/>
+  </g>
+  <rect x="23.6" y="26" width="2.8" height="2.8" rx="0.8" fill="#F08F88"/>
+  <rect x="19.8" y="29.8" width="2.8" height="2.8" rx="0.8" fill="#F08F88"/>
+  <rect x="16" y="33.6" width="2.8" height="2.8" rx="0.8" fill="#F08F88"/>
+  <rect x="19.8" y="37.4" width="2.8" height="2.8" rx="0.8" fill="#F08F88"/>
+  <rect x="23.6" y="41.2" width="2.8" height="2.8" rx="0.8" fill="#F08F88"/>
+  <rect x="35" y="26" width="2.8" height="2.8" rx="0.8" fill="#F1BE58"/>
+  <rect x="35" y="29.8" width="2.8" height="2.8" rx="0.8" fill="#F1BE58"/>
+  <rect x="31.2" y="33.6" width="2.8" height="2.8" rx="0.8" fill="#F1BE58"/>
+  <rect x="27.4" y="37.4" width="2.8" height="2.8" rx="0.8" fill="#F1BE58"/>
+  <rect x="27.4" y="41.2" width="2.8" height="2.8" rx="0.8" fill="#F1BE58"/>
+  <rect x="38.8" y="26" width="2.8" height="2.8" rx="0.8" fill="#4D9ABF"/>
+  <rect x="42.6" y="29.8" width="2.8" height="2.8" rx="0.8" fill="#4D9ABF"/>
+  <rect x="46.4" y="33.6" width="2.8" height="2.8" rx="0.8" fill="#4D9ABF"/>
+  <rect x="42.6" y="37.4" width="2.8" height="2.8" rx="0.8" fill="#4D9ABF"/>
+  <rect x="38.8" y="41.2" width="2.8" height="2.8" rx="0.8" fill="#4D9ABF"/>
+    </svg>
+    <rect x="18" y="106" width="46" height="17" rx="4" fill="#4D9ABF" fill-opacity="0.16"/>
+    <text x="41" y="117.5" font-size="9.5" font-weight="700" fill="#4D9ABF" text-anchor="middle" font-family="ui-monospace, SFMono-Regular, Menlo, monospace">STUDIO</text>
+    <text x="70" y="117.5" font-size="10.5" font-weight="600" fill="#6E7787" font-family="ui-monospace, SFMono-Regular, Menlo, monospace">#7</text>
+    <text x="18" y="141" font-size="14.5" font-weight="700" fill="#F3F4F6">Editor</text>
+    <text x="18" y="159" font-size="11" fill="#8B93A3">Workspace Code IDE</text>
+  </g>
+  <g transform="translate(984, 344)">
+    <rect width="216" height="178" rx="14" fill="#13161C" stroke="#242936" stroke-width="1"/>
+    <rect x="152" y="12" width="52" height="86" rx="10" fill="#F7F7F5" stroke="#E2E4E9" stroke-width="1"/>
+    <text x="178" y="25" font-size="8.5" font-weight="700" fill="#64748B" text-anchor="middle" font-family="Inter, system-ui, sans-serif">LIGHT</text>
+    <svg x="18" y="16" width="76" height="76" viewBox="0 0 64 64" fill="none">
+  <rect x="2" y="2" width="60" height="60" rx="14" fill="#12161F" stroke="#263246" stroke-width="1.5"/>
+  <path d="M10 13V10H13M54 13V10H51M10 51V54H13M54 51V54H51" stroke="#263246" stroke-width="1.2" stroke-linecap="round"/>
+  <g stroke="#A8B8CE" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" fill="none">
+    <path d="M18 13H38L46 21V50H18V13Z"/>
+    <polyline points="38,13 38,21 46,21"/>
+  </g>
+  <rect x="23" y="25" width="5" height="5" rx="0.8" fill="#F08F88"/>
+  <rect x="29" y="25" width="5" height="5" rx="0.8" fill="#F08F88"/>
+  <rect x="35" y="25" width="5" height="5" rx="0.8" fill="#4D9ABF"/>
+  <rect x="23" y="31" width="5" height="5" rx="0.8" fill="#F1BE58"/>
+  <rect x="29" y="31" width="5" height="5" rx="0.8" fill="#F1BE58"/>
+  <rect x="35" y="31" width="5" height="5" rx="0.8" fill="#83CCD2"/>
+  <rect x="23" y="37" width="5" height="5" rx="0.8" fill="#4D9ABF"/>
+  <rect x="29" y="37" width="5" height="5" rx="0.8" fill="#83CCD2"/>
+  <rect x="35" y="37" width="5" height="5" rx="0.8" fill="#6AB98E"/>
+    </svg>
+    <svg x="160" y="31" width="36" height="36" viewBox="0 0 64 64" fill="none">
+  <rect x="2" y="2" width="60" height="60" rx="14" fill="#12161F" stroke="#263246" stroke-width="1.5"/>
+  <path d="M10 13V10H13M54 13V10H51M10 51V54H13M54 51V54H51" stroke="#263246" stroke-width="1.2" stroke-linecap="round"/>
+  <g stroke="#A8B8CE" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" fill="none">
+    <path d="M18 13H38L46 21V50H18V13Z"/>
+    <polyline points="38,13 38,21 46,21"/>
+  </g>
+  <rect x="23" y="25" width="5" height="5" rx="0.8" fill="#F08F88"/>
+  <rect x="29" y="25" width="5" height="5" rx="0.8" fill="#F08F88"/>
+  <rect x="35" y="25" width="5" height="5" rx="0.8" fill="#4D9ABF"/>
+  <rect x="23" y="31" width="5" height="5" rx="0.8" fill="#F1BE58"/>
+  <rect x="29" y="31" width="5" height="5" rx="0.8" fill="#F1BE58"/>
+  <rect x="35" y="31" width="5" height="5" rx="0.8" fill="#83CCD2"/>
+  <rect x="23" y="37" width="5" height="5" rx="0.8" fill="#4D9ABF"/>
+  <rect x="29" y="37" width="5" height="5" rx="0.8" fill="#83CCD2"/>
+  <rect x="35" y="37" width="5" height="5" rx="0.8" fill="#6AB98E"/>
+    </svg>
+    <svg x="168" y="72" width="20" height="20" viewBox="0 0 64 64" fill="none">
+  <rect x="2" y="2" width="60" height="60" rx="14" fill="#12161F" stroke="#263246" stroke-width="1.5"/>
+  <path d="M10 13V10H13M54 13V10H51M10 51V54H13M54 51V54H51" stroke="#263246" stroke-width="1.2" stroke-linecap="round"/>
+  <g stroke="#A8B8CE" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" fill="none">
+    <path d="M18 13H38L46 21V50H18V13Z"/>
+    <polyline points="38,13 38,21 46,21"/>
+  </g>
+  <rect x="23" y="25" width="5" height="5" rx="0.8" fill="#F08F88"/>
+  <rect x="29" y="25" width="5" height="5" rx="0.8" fill="#F08F88"/>
+  <rect x="35" y="25" width="5" height="5" rx="0.8" fill="#4D9ABF"/>
+  <rect x="23" y="31" width="5" height="5" rx="0.8" fill="#F1BE58"/>
+  <rect x="29" y="31" width="5" height="5" rx="0.8" fill="#F1BE58"/>
+  <rect x="35" y="31" width="5" height="5" rx="0.8" fill="#83CCD2"/>
+  <rect x="23" y="37" width="5" height="5" rx="0.8" fill="#4D9ABF"/>
+  <rect x="29" y="37" width="5" height="5" rx="0.8" fill="#83CCD2"/>
+  <rect x="35" y="37" width="5" height="5" rx="0.8" fill="#6AB98E"/>
+    </svg>
+    <rect x="18" y="106" width="46" height="17" rx="4" fill="#4D9ABF" fill-opacity="0.16"/>
+    <text x="41" y="117.5" font-size="9.5" font-weight="700" fill="#4D9ABF" text-anchor="middle" font-family="ui-monospace, SFMono-Regular, Menlo, monospace">STUDIO</text>
+    <text x="70" y="117.5" font-size="10.5" font-weight="600" fill="#6E7787" font-family="ui-monospace, SFMono-Regular, Menlo, monospace">#8</text>
+    <text x="18" y="141" font-size="14.5" font-weight="700" fill="#F3F4F6">Office</text>
+    <text x="18" y="159" font-size="11" fill="#8B93A3">DOCX · XLSX · PDF</text>
+  </g>
+  <g transform="translate(40, 540)">
+    <rect width="216" height="178" rx="14" fill="#13161C" stroke="#242936" stroke-width="1"/>
+    <rect x="152" y="12" width="52" height="86" rx="10" fill="#F7F7F5" stroke="#E2E4E9" stroke-width="1"/>
+    <text x="178" y="25" font-size="8.5" font-weight="700" fill="#64748B" text-anchor="middle" font-family="Inter, system-ui, sans-serif">LIGHT</text>
+    <svg x="18" y="16" width="76" height="76" viewBox="0 0 64 64" fill="none">
+  <rect x="2" y="2" width="60" height="60" rx="14" fill="#12161F" stroke="#263246" stroke-width="1.5"/>
+  <path d="M10 13V10H13M54 13V10H51M10 51V54H13M54 51V54H51" stroke="#263246" stroke-width="1.2" stroke-linecap="round"/>
+  <g stroke="#A8B8CE" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" fill="none">
+    <path d="M32 23V34M21 34H43M21 34V39M43 34V39"/>
+  </g>
+  <rect x="26.5" y="14" width="5" height="5" rx="0.8" fill="#F08F88"/>
+  <rect x="32.5" y="14" width="5" height="5" rx="0.8" fill="#F08F88"/>
+  <rect x="15.5" y="40" width="5" height="5" rx="0.8" fill="#F1BE58"/>
+  <rect x="21.5" y="40" width="5" height="5" rx="0.8" fill="#F1BE58"/>
+  <rect x="37.5" y="40" width="5" height="5" rx="0.8" fill="#4D9ABF"/>
+  <rect x="43.5" y="40" width="5" height="5" rx="0.8" fill="#83CCD2"/>
+    </svg>
+    <svg x="160" y="31" width="36" height="36" viewBox="0 0 64 64" fill="none">
+  <rect x="2" y="2" width="60" height="60" rx="14" fill="#12161F" stroke="#263246" stroke-width="1.5"/>
+  <path d="M10 13V10H13M54 13V10H51M10 51V54H13M54 51V54H51" stroke="#263246" stroke-width="1.2" stroke-linecap="round"/>
+  <g stroke="#A8B8CE" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" fill="none">
+    <path d="M32 23V34M21 34H43M21 34V39M43 34V39"/>
+  </g>
+  <rect x="26.5" y="14" width="5" height="5" rx="0.8" fill="#F08F88"/>
+  <rect x="32.5" y="14" width="5" height="5" rx="0.8" fill="#F08F88"/>
+  <rect x="15.5" y="40" width="5" height="5" rx="0.8" fill="#F1BE58"/>
+  <rect x="21.5" y="40" width="5" height="5" rx="0.8" fill="#F1BE58"/>
+  <rect x="37.5" y="40" width="5" height="5" rx="0.8" fill="#4D9ABF"/>
+  <rect x="43.5" y="40" width="5" height="5" rx="0.8" fill="#83CCD2"/>
+    </svg>
+    <svg x="168" y="72" width="20" height="20" viewBox="0 0 64 64" fill="none">
+  <rect x="2" y="2" width="60" height="60" rx="14" fill="#12161F" stroke="#263246" stroke-width="1.5"/>
+  <path d="M10 13V10H13M54 13V10H51M10 51V54H13M54 51V54H51" stroke="#263246" stroke-width="1.2" stroke-linecap="round"/>
+  <g stroke="#A8B8CE" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" fill="none">
+    <path d="M32 23V34M21 34H43M21 34V39M43 34V39"/>
+  </g>
+  <rect x="26.5" y="14" width="5" height="5" rx="0.8" fill="#F08F88"/>
+  <rect x="32.5" y="14" width="5" height="5" rx="0.8" fill="#F08F88"/>
+  <rect x="15.5" y="40" width="5" height="5" rx="0.8" fill="#F1BE58"/>
+  <rect x="21.5" y="40" width="5" height="5" rx="0.8" fill="#F1BE58"/>
+  <rect x="37.5" y="40" width="5" height="5" rx="0.8" fill="#4D9ABF"/>
+  <rect x="43.5" y="40" width="5" height="5" rx="0.8" fill="#83CCD2"/>
+    </svg>
+    <rect x="18" y="106" width="46" height="17" rx="4" fill="#4D9ABF" fill-opacity="0.16"/>
+    <text x="41" y="117.5" font-size="9.5" font-weight="700" fill="#4D9ABF" text-anchor="middle" font-family="ui-monospace, SFMono-Regular, Menlo, monospace">STUDIO</text>
+    <text x="70" y="117.5" font-size="10.5" font-weight="600" fill="#6E7787" font-family="ui-monospace, SFMono-Regular, Menlo, monospace">#9</text>
+    <text x="18" y="141" font-size="14.5" font-weight="700" fill="#F3F4F6">Draw.io</text>
+    <text x="18" y="159" font-size="11" fill="#8B93A3">Diagram Studio</text>
+  </g>
+  <g transform="translate(276, 540)">
+    <rect width="216" height="178" rx="14" fill="#13161C" stroke="#242936" stroke-width="1"/>
+    <rect x="152" y="12" width="52" height="86" rx="10" fill="#F7F7F5" stroke="#E2E4E9" stroke-width="1"/>
+    <text x="178" y="25" font-size="8.5" font-weight="700" fill="#64748B" text-anchor="middle" font-family="Inter, system-ui, sans-serif">LIGHT</text>
+    <svg x="18" y="16" width="76" height="76" viewBox="0 0 64 64" fill="none">
+  <rect x="2" y="2" width="60" height="60" rx="14" fill="#12161F" stroke="#263246" stroke-width="1.5"/>
+  <path d="M10 13V10H13M54 13V10H51M10 51V54H13M54 51V54H51" stroke="#263246" stroke-width="1.2" stroke-linecap="round"/>
+  <g stroke="#A8B8CE" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" fill="none">
+    <rect x="14" y="16" width="36" height="32" rx="4"/>
+    <circle cx="23" cy="25" r="3.2"/>
+  </g>
+  <rect x="20" y="40" width="4.5" height="4.5" rx="0.8" fill="#4D9ABF"/>
+  <rect x="25.5" y="34.5" width="4.5" height="4.5" rx="0.8" fill="#83CCD2"/>
+  <rect x="25.5" y="40" width="4.5" height="4.5" rx="0.8" fill="#4D9ABF"/>
+  <rect x="31" y="40" width="4.5" height="4.5" rx="0.8" fill="#83CCD2"/>
+  <rect x="36.5" y="29" width="4.5" height="4.5" rx="0.8" fill="#F08F88"/>
+  <rect x="31" y="34.5" width="4.5" height="4.5" rx="0.8" fill="#F08F88"/>
+  <rect x="36.5" y="34.5" width="4.5" height="4.5" rx="0.8" fill="#F08F88"/>
+  <rect x="42" y="34.5" width="4.5" height="4.5" rx="0.8" fill="#F1BE58"/>
+  <rect x="36.5" y="40" width="4.5" height="4.5" rx="0.8" fill="#F08F88"/>
+  <rect x="42" y="40" width="4.5" height="4.5" rx="0.8" fill="#F1BE58"/>
+    </svg>
+    <svg x="160" y="31" width="36" height="36" viewBox="0 0 64 64" fill="none">
+  <rect x="2" y="2" width="60" height="60" rx="14" fill="#12161F" stroke="#263246" stroke-width="1.5"/>
+  <path d="M10 13V10H13M54 13V10H51M10 51V54H13M54 51V54H51" stroke="#263246" stroke-width="1.2" stroke-linecap="round"/>
+  <g stroke="#A8B8CE" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" fill="none">
+    <rect x="14" y="16" width="36" height="32" rx="4"/>
+    <circle cx="23" cy="25" r="3.2"/>
+  </g>
+  <rect x="20" y="40" width="4.5" height="4.5" rx="0.8" fill="#4D9ABF"/>
+  <rect x="25.5" y="34.5" width="4.5" height="4.5" rx="0.8" fill="#83CCD2"/>
+  <rect x="25.5" y="40" width="4.5" height="4.5" rx="0.8" fill="#4D9ABF"/>
+  <rect x="31" y="40" width="4.5" height="4.5" rx="0.8" fill="#83CCD2"/>
+  <rect x="36.5" y="29" width="4.5" height="4.5" rx="0.8" fill="#F08F88"/>
+  <rect x="31" y="34.5" width="4.5" height="4.5" rx="0.8" fill="#F08F88"/>
+  <rect x="36.5" y="34.5" width="4.5" height="4.5" rx="0.8" fill="#F08F88"/>
+  <rect x="42" y="34.5" width="4.5" height="4.5" rx="0.8" fill="#F1BE58"/>
+  <rect x="36.5" y="40" width="4.5" height="4.5" rx="0.8" fill="#F08F88"/>
+  <rect x="42" y="40" width="4.5" height="4.5" rx="0.8" fill="#F1BE58"/>
+    </svg>
+    <svg x="168" y="72" width="20" height="20" viewBox="0 0 64 64" fill="none">
+  <rect x="2" y="2" width="60" height="60" rx="14" fill="#12161F" stroke="#263246" stroke-width="1.5"/>
+  <path d="M10 13V10H13M54 13V10H51M10 51V54H13M54 51V54H51" stroke="#263246" stroke-width="1.2" stroke-linecap="round"/>
+  <g stroke="#A8B8CE" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" fill="none">
+    <rect x="14" y="16" width="36" height="32" rx="4"/>
+    <circle cx="23" cy="25" r="3.2"/>
+  </g>
+  <rect x="20" y="40" width="4.5" height="4.5" rx="0.8" fill="#4D9ABF"/>
+  <rect x="25.5" y="34.5" width="4.5" height="4.5" rx="0.8" fill="#83CCD2"/>
+  <rect x="25.5" y="40" width="4.5" height="4.5" rx="0.8" fill="#4D9ABF"/>
+  <rect x="31" y="40" width="4.5" height="4.5" rx="0.8" fill="#83CCD2"/>
+  <rect x="36.5" y="29" width="4.5" height="4.5" rx="0.8" fill="#F08F88"/>
+  <rect x="31" y="34.5" width="4.5" height="4.5" rx="0.8" fill="#F08F88"/>
+  <rect x="36.5" y="34.5" width="4.5" height="4.5" rx="0.8" fill="#F08F88"/>
+  <rect x="42" y="34.5" width="4.5" height="4.5" rx="0.8" fill="#F1BE58"/>
+  <rect x="36.5" y="40" width="4.5" height="4.5" rx="0.8" fill="#F08F88"/>
+  <rect x="42" y="40" width="4.5" height="4.5" rx="0.8" fill="#F1BE58"/>
+    </svg>
+    <rect x="18" y="106" width="46" height="17" rx="4" fill="#4D9ABF" fill-opacity="0.16"/>
+    <text x="41" y="117.5" font-size="9.5" font-weight="700" fill="#4D9ABF" text-anchor="middle" font-family="ui-monospace, SFMono-Regular, Menlo, monospace">STUDIO</text>
+    <text x="70" y="117.5" font-size="10.5" font-weight="600" fill="#6E7787" font-family="ui-monospace, SFMono-Regular, Menlo, monospace">#10</text>
+    <text x="18" y="141" font-size="14.5" font-weight="700" fill="#F3F4F6">Images</text>
+    <text x="18" y="159" font-size="11" fill="#8B93A3">Mask &amp; Inpaint Lab</text>
+  </g>
+  <g transform="translate(512, 540)">
+    <rect width="216" height="178" rx="14" fill="#13161C" stroke="#242936" stroke-width="1"/>
+    <rect x="152" y="12" width="52" height="86" rx="10" fill="#F7F7F5" stroke="#E2E4E9" stroke-width="1"/>
+    <text x="178" y="25" font-size="8.5" font-weight="700" fill="#64748B" text-anchor="middle" font-family="Inter, system-ui, sans-serif">LIGHT</text>
+    <svg x="18" y="16" width="76" height="76" viewBox="0 0 64 64" fill="none">
+  <rect x="2" y="2" width="60" height="60" rx="14" fill="#12161F" stroke="#263246" stroke-width="1.5"/>
+  <path d="M10 13V10H13M54 13V10H51M10 51V54H13M54 51V54H51" stroke="#263246" stroke-width="1.2" stroke-linecap="round"/>
+  <g stroke="#A8B8CE" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" fill="none">
+    <rect x="14" y="14" width="36" height="14" rx="3"/>
+    <rect x="14" y="36" width="36" height="14" rx="3"/>
+    <path d="M26 28L38 36M38 28L26 36"/>
+  </g>
+  <rect x="18" y="18.5" width="5" height="5" rx="0.8" fill="#F08F88"/>
+  <rect x="24" y="18.5" width="5" height="5" rx="0.8" fill="#F1BE58"/>
+  <rect x="30" y="18.5" width="5" height="5" rx="0.8" fill="#4D9ABF"/>
+  <rect x="18" y="40.5" width="5" height="5" rx="0.8" fill="#6AB98E"/>
+  <rect x="24" y="40.5" width="5" height="5" rx="0.8" fill="#83CCD2"/>
+  <rect x="30" y="40.5" width="5" height="5" rx="0.8" fill="#4D9ABF"/>
+    </svg>
+    <svg x="160" y="31" width="36" height="36" viewBox="0 0 64 64" fill="none">
+  <rect x="2" y="2" width="60" height="60" rx="14" fill="#12161F" stroke="#263246" stroke-width="1.5"/>
+  <path d="M10 13V10H13M54 13V10H51M10 51V54H13M54 51V54H51" stroke="#263246" stroke-width="1.2" stroke-linecap="round"/>
+  <g stroke="#A8B8CE" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" fill="none">
+    <rect x="14" y="14" width="36" height="14" rx="3"/>
+    <rect x="14" y="36" width="36" height="14" rx="3"/>
+    <path d="M26 28L38 36M38 28L26 36"/>
+  </g>
+  <rect x="18" y="18.5" width="5" height="5" rx="0.8" fill="#F08F88"/>
+  <rect x="24" y="18.5" width="5" height="5" rx="0.8" fill="#F1BE58"/>
+  <rect x="30" y="18.5" width="5" height="5" rx="0.8" fill="#4D9ABF"/>
+  <rect x="18" y="40.5" width="5" height="5" rx="0.8" fill="#6AB98E"/>
+  <rect x="24" y="40.5" width="5" height="5" rx="0.8" fill="#83CCD2"/>
+  <rect x="30" y="40.5" width="5" height="5" rx="0.8" fill="#4D9ABF"/>
+    </svg>
+    <svg x="168" y="72" width="20" height="20" viewBox="0 0 64 64" fill="none">
+  <rect x="2" y="2" width="60" height="60" rx="14" fill="#12161F" stroke="#263246" stroke-width="1.5"/>
+  <path d="M10 13V10H13M54 13V10H51M10 51V54H13M54 51V54H51" stroke="#263246" stroke-width="1.2" stroke-linecap="round"/>
+  <g stroke="#A8B8CE" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" fill="none">
+    <rect x="14" y="14" width="36" height="14" rx="3"/>
+    <rect x="14" y="36" width="36" height="14" rx="3"/>
+    <path d="M26 28L38 36M38 28L26 36"/>
+  </g>
+  <rect x="18" y="18.5" width="5" height="5" rx="0.8" fill="#F08F88"/>
+  <rect x="24" y="18.5" width="5" height="5" rx="0.8" fill="#F1BE58"/>
+  <rect x="30" y="18.5" width="5" height="5" rx="0.8" fill="#4D9ABF"/>
+  <rect x="18" y="40.5" width="5" height="5" rx="0.8" fill="#6AB98E"/>
+  <rect x="24" y="40.5" width="5" height="5" rx="0.8" fill="#83CCD2"/>
+  <rect x="30" y="40.5" width="5" height="5" rx="0.8" fill="#4D9ABF"/>
+    </svg>
+    <rect x="18" y="106" width="46" height="17" rx="4" fill="#6AB98E" fill-opacity="0.16"/>
+    <text x="41" y="117.5" font-size="9.5" font-weight="700" fill="#6AB98E" text-anchor="middle" font-family="ui-monospace, SFMono-Regular, Menlo, monospace">INFRA</text>
+    <text x="70" y="117.5" font-size="10.5" font-weight="600" fill="#6E7787" font-family="ui-monospace, SFMono-Regular, Menlo, monospace">#11</text>
+    <text x="18" y="141" font-size="14.5" font-weight="700" fill="#F3F4F6">Proxmox</text>
+    <text x="18" y="159" font-size="11" fill="#8B93A3">PVE Cluster &amp; VMs</text>
+  </g>
+  <g transform="translate(748, 540)">
+    <rect width="216" height="178" rx="14" fill="#13161C" stroke="#242936" stroke-width="1"/>
+    <rect x="152" y="12" width="52" height="86" rx="10" fill="#F7F7F5" stroke="#E2E4E9" stroke-width="1"/>
+    <text x="178" y="25" font-size="8.5" font-weight="700" fill="#64748B" text-anchor="middle" font-family="Inter, system-ui, sans-serif">LIGHT</text>
+    <svg x="18" y="16" width="76" height="76" viewBox="0 0 64 64" fill="none">
+  <rect x="2" y="2" width="60" height="60" rx="14" fill="#12161F" stroke="#263246" stroke-width="1.5"/>
+  <path d="M10 13V10H13M54 13V10H51M10 51V54H13M54 51V54H51" stroke="#263246" stroke-width="1.2" stroke-linecap="round"/>
+  <g stroke="#A8B8CE" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" fill="none">
+    <path d="M13 36H51L46 47H18L13 36Z"/>
+    <path d="M42 20V36M36 20H46"/>
+  </g>
+  <rect x="23" y="17" width="5" height="5" rx="0.8" fill="#F08F88"/>
+  <rect x="29" y="17" width="5" height="5" rx="0.8" fill="#F1BE58"/>
+  <rect x="17" y="23" width="5" height="5" rx="0.8" fill="#4D9ABF"/>
+  <rect x="23" y="23" width="5" height="5" rx="0.8" fill="#83CCD2"/>
+  <rect x="29" y="23" width="5" height="5" rx="0.8" fill="#6AB98E"/>
+  <rect x="17" y="29" width="5" height="5" rx="0.8" fill="#4D9ABF"/>
+  <rect x="23" y="29" width="5" height="5" rx="0.8" fill="#83CCD2"/>
+  <rect x="29" y="29" width="5" height="5" rx="0.8" fill="#F1BE58"/>
+    </svg>
+    <svg x="160" y="31" width="36" height="36" viewBox="0 0 64 64" fill="none">
+  <rect x="2" y="2" width="60" height="60" rx="14" fill="#12161F" stroke="#263246" stroke-width="1.5"/>
+  <path d="M10 13V10H13M54 13V10H51M10 51V54H13M54 51V54H51" stroke="#263246" stroke-width="1.2" stroke-linecap="round"/>
+  <g stroke="#A8B8CE" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" fill="none">
+    <path d="M13 36H51L46 47H18L13 36Z"/>
+    <path d="M42 20V36M36 20H46"/>
+  </g>
+  <rect x="23" y="17" width="5" height="5" rx="0.8" fill="#F08F88"/>
+  <rect x="29" y="17" width="5" height="5" rx="0.8" fill="#F1BE58"/>
+  <rect x="17" y="23" width="5" height="5" rx="0.8" fill="#4D9ABF"/>
+  <rect x="23" y="23" width="5" height="5" rx="0.8" fill="#83CCD2"/>
+  <rect x="29" y="23" width="5" height="5" rx="0.8" fill="#6AB98E"/>
+  <rect x="17" y="29" width="5" height="5" rx="0.8" fill="#4D9ABF"/>
+  <rect x="23" y="29" width="5" height="5" rx="0.8" fill="#83CCD2"/>
+  <rect x="29" y="29" width="5" height="5" rx="0.8" fill="#F1BE58"/>
+    </svg>
+    <svg x="168" y="72" width="20" height="20" viewBox="0 0 64 64" fill="none">
+  <rect x="2" y="2" width="60" height="60" rx="14" fill="#12161F" stroke="#263246" stroke-width="1.5"/>
+  <path d="M10 13V10H13M54 13V10H51M10 51V54H13M54 51V54H51" stroke="#263246" stroke-width="1.2" stroke-linecap="round"/>
+  <g stroke="#A8B8CE" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" fill="none">
+    <path d="M13 36H51L46 47H18L13 36Z"/>
+    <path d="M42 20V36M36 20H46"/>
+  </g>
+  <rect x="23" y="17" width="5" height="5" rx="0.8" fill="#F08F88"/>
+  <rect x="29" y="17" width="5" height="5" rx="0.8" fill="#F1BE58"/>
+  <rect x="17" y="23" width="5" height="5" rx="0.8" fill="#4D9ABF"/>
+  <rect x="23" y="23" width="5" height="5" rx="0.8" fill="#83CCD2"/>
+  <rect x="29" y="23" width="5" height="5" rx="0.8" fill="#6AB98E"/>
+  <rect x="17" y="29" width="5" height="5" rx="0.8" fill="#4D9ABF"/>
+  <rect x="23" y="29" width="5" height="5" rx="0.8" fill="#83CCD2"/>
+  <rect x="29" y="29" width="5" height="5" rx="0.8" fill="#F1BE58"/>
+    </svg>
+    <rect x="18" y="106" width="46" height="17" rx="4" fill="#6AB98E" fill-opacity="0.16"/>
+    <text x="41" y="117.5" font-size="9.5" font-weight="700" fill="#6AB98E" text-anchor="middle" font-family="ui-monospace, SFMono-Regular, Menlo, monospace">INFRA</text>
+    <text x="70" y="117.5" font-size="10.5" font-weight="600" fill="#6E7787" font-family="ui-monospace, SFMono-Regular, Menlo, monospace">#12</text>
+    <text x="18" y="141" font-size="14.5" font-weight="700" fill="#F3F4F6">Portainer</text>
+    <text x="18" y="159" font-size="11" fill="#8B93A3">Docker &amp; Stacks</text>
+  </g>
+  <g transform="translate(984, 540)">
+    <rect width="216" height="178" rx="14" fill="#13161C" stroke="#242936" stroke-width="1"/>
+    <rect x="152" y="12" width="52" height="86" rx="10" fill="#F7F7F5" stroke="#E2E4E9" stroke-width="1"/>
+    <text x="178" y="25" font-size="8.5" font-weight="700" fill="#64748B" text-anchor="middle" font-family="Inter, system-ui, sans-serif">LIGHT</text>
+    <svg x="18" y="16" width="76" height="76" viewBox="0 0 64 64" fill="none">
+  <rect x="2" y="2" width="60" height="60" rx="14" fill="#12161F" stroke="#263246" stroke-width="1.5"/>
+  <path d="M10 13V10H13M54 13V10H51M10 51V54H13M54 51V54H51" stroke="#263246" stroke-width="1.2" stroke-linecap="round"/>
+  <g stroke="#A8B8CE" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" fill="none">
+    <path d="M22 27V21A10 10 0 0 1 42 21V27"/>
+    <rect x="16" y="27" width="32" height="22" rx="4"/>
+  </g>
+  <rect x="23.5" y="32.5" width="5" height="5" rx="0.8" fill="#6AB98E"/>
+  <rect x="29.5" y="32.5" width="5" height="5" rx="0.8" fill="#F1BE58"/>
+  <rect x="35.5" y="32.5" width="5" height="5" rx="0.8" fill="#6AB98E"/>
+  <rect x="23.5" y="38.5" width="5" height="5" rx="0.8" fill="#83CCD2"/>
+  <rect x="29.5" y="38.5" width="5" height="5" rx="0.8" fill="#F08F88"/>
+  <rect x="35.5" y="38.5" width="5" height="5" rx="0.8" fill="#83CCD2"/>
+    </svg>
+    <svg x="160" y="31" width="36" height="36" viewBox="0 0 64 64" fill="none">
+  <rect x="2" y="2" width="60" height="60" rx="14" fill="#12161F" stroke="#263246" stroke-width="1.5"/>
+  <path d="M10 13V10H13M54 13V10H51M10 51V54H13M54 51V54H51" stroke="#263246" stroke-width="1.2" stroke-linecap="round"/>
+  <g stroke="#A8B8CE" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" fill="none">
+    <path d="M22 27V21A10 10 0 0 1 42 21V27"/>
+    <rect x="16" y="27" width="32" height="22" rx="4"/>
+  </g>
+  <rect x="23.5" y="32.5" width="5" height="5" rx="0.8" fill="#6AB98E"/>
+  <rect x="29.5" y="32.5" width="5" height="5" rx="0.8" fill="#F1BE58"/>
+  <rect x="35.5" y="32.5" width="5" height="5" rx="0.8" fill="#6AB98E"/>
+  <rect x="23.5" y="38.5" width="5" height="5" rx="0.8" fill="#83CCD2"/>
+  <rect x="29.5" y="38.5" width="5" height="5" rx="0.8" fill="#F08F88"/>
+  <rect x="35.5" y="38.5" width="5" height="5" rx="0.8" fill="#83CCD2"/>
+    </svg>
+    <svg x="168" y="72" width="20" height="20" viewBox="0 0 64 64" fill="none">
+  <rect x="2" y="2" width="60" height="60" rx="14" fill="#12161F" stroke="#263246" stroke-width="1.5"/>
+  <path d="M10 13V10H13M54 13V10H51M10 51V54H13M54 51V54H51" stroke="#263246" stroke-width="1.2" stroke-linecap="round"/>
+  <g stroke="#A8B8CE" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" fill="none">
+    <path d="M22 27V21A10 10 0 0 1 42 21V27"/>
+    <rect x="16" y="27" width="32" height="22" rx="4"/>
+  </g>
+  <rect x="23.5" y="32.5" width="5" height="5" rx="0.8" fill="#6AB98E"/>
+  <rect x="29.5" y="32.5" width="5" height="5" rx="0.8" fill="#F1BE58"/>
+  <rect x="35.5" y="32.5" width="5" height="5" rx="0.8" fill="#6AB98E"/>
+  <rect x="23.5" y="38.5" width="5" height="5" rx="0.8" fill="#83CCD2"/>
+  <rect x="29.5" y="38.5" width="5" height="5" rx="0.8" fill="#F08F88"/>
+  <rect x="35.5" y="38.5" width="5" height="5" rx="0.8" fill="#83CCD2"/>
+    </svg>
+    <rect x="18" y="106" width="46" height="17" rx="4" fill="#6AB98E" fill-opacity="0.16"/>
+    <text x="41" y="117.5" font-size="9.5" font-weight="700" fill="#6AB98E" text-anchor="middle" font-family="ui-monospace, SFMono-Regular, Menlo, monospace">INFRA</text>
+    <text x="70" y="117.5" font-size="10.5" font-weight="600" fill="#6E7787" font-family="ui-monospace, SFMono-Regular, Menlo, monospace">#13</text>
+    <text x="18" y="141" font-size="14.5" font-weight="700" fill="#F3F4F6">Restic</text>
+    <text x="18" y="159" font-size="11" fill="#8B93A3">Encrypted Backups</text>
+  </g>
+  <g transform="translate(40, 736)">
+    <rect width="216" height="178" rx="14" fill="#13161C" stroke="#242936" stroke-width="1"/>
+    <rect x="152" y="12" width="52" height="86" rx="10" fill="#F7F7F5" stroke="#E2E4E9" stroke-width="1"/>
+    <text x="178" y="25" font-size="8.5" font-weight="700" fill="#64748B" text-anchor="middle" font-family="Inter, system-ui, sans-serif">LIGHT</text>
+    <svg x="18" y="16" width="76" height="76" viewBox="0 0 64 64" fill="none">
+  <rect x="2" y="2" width="60" height="60" rx="14" fill="#12161F" stroke="#263246" stroke-width="1.5"/>
+  <path d="M10 13V10H13M54 13V10H51M10 51V54H13M54 51V54H51" stroke="#263246" stroke-width="1.2" stroke-linecap="round"/>
+  <g stroke="#A8B8CE" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" fill="none">
+    <rect x="13" y="15" width="38" height="34" rx="4"/>
+    <line x1="13" y1="23" x2="51" y2="23"/>
+    <polygon points="35,31 46,36 40.5,38.5 38,44"/>
+  </g>
+  <rect x="18" y="27" width="5" height="5" rx="0.8" fill="#F08F88"/>
+  <rect x="24" y="27" width="5" height="5" rx="0.8" fill="#F1BE58"/>
+  <rect x="18" y="33" width="5" height="5" rx="0.8" fill="#4D9ABF"/>
+  <rect x="24" y="33" width="5" height="5" rx="0.8" fill="#83CCD2"/>
+  <rect x="18" y="39" width="5" height="5" rx="0.8" fill="#4D9ABF"/>
+    </svg>
+    <svg x="160" y="31" width="36" height="36" viewBox="0 0 64 64" fill="none">
+  <rect x="2" y="2" width="60" height="60" rx="14" fill="#12161F" stroke="#263246" stroke-width="1.5"/>
+  <path d="M10 13V10H13M54 13V10H51M10 51V54H13M54 51V54H51" stroke="#263246" stroke-width="1.2" stroke-linecap="round"/>
+  <g stroke="#A8B8CE" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" fill="none">
+    <rect x="13" y="15" width="38" height="34" rx="4"/>
+    <line x1="13" y1="23" x2="51" y2="23"/>
+    <polygon points="35,31 46,36 40.5,38.5 38,44"/>
+  </g>
+  <rect x="18" y="27" width="5" height="5" rx="0.8" fill="#F08F88"/>
+  <rect x="24" y="27" width="5" height="5" rx="0.8" fill="#F1BE58"/>
+  <rect x="18" y="33" width="5" height="5" rx="0.8" fill="#4D9ABF"/>
+  <rect x="24" y="33" width="5" height="5" rx="0.8" fill="#83CCD2"/>
+  <rect x="18" y="39" width="5" height="5" rx="0.8" fill="#4D9ABF"/>
+    </svg>
+    <svg x="168" y="72" width="20" height="20" viewBox="0 0 64 64" fill="none">
+  <rect x="2" y="2" width="60" height="60" rx="14" fill="#12161F" stroke="#263246" stroke-width="1.5"/>
+  <path d="M10 13V10H13M54 13V10H51M10 51V54H13M54 51V54H51" stroke="#263246" stroke-width="1.2" stroke-linecap="round"/>
+  <g stroke="#A8B8CE" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" fill="none">
+    <rect x="13" y="15" width="38" height="34" rx="4"/>
+    <line x1="13" y1="23" x2="51" y2="23"/>
+    <polygon points="35,31 46,36 40.5,38.5 38,44"/>
+  </g>
+  <rect x="18" y="27" width="5" height="5" rx="0.8" fill="#F08F88"/>
+  <rect x="24" y="27" width="5" height="5" rx="0.8" fill="#F1BE58"/>
+  <rect x="18" y="33" width="5" height="5" rx="0.8" fill="#4D9ABF"/>
+  <rect x="24" y="33" width="5" height="5" rx="0.8" fill="#83CCD2"/>
+  <rect x="18" y="39" width="5" height="5" rx="0.8" fill="#4D9ABF"/>
+    </svg>
+    <rect x="18" y="106" width="46" height="17" rx="4" fill="#6AB98E" fill-opacity="0.16"/>
+    <text x="41" y="117.5" font-size="9.5" font-weight="700" fill="#6AB98E" text-anchor="middle" font-family="ui-monospace, SFMono-Regular, Menlo, monospace">INFRA</text>
+    <text x="70" y="117.5" font-size="10.5" font-weight="600" fill="#6E7787" font-family="ui-monospace, SFMono-Regular, Menlo, monospace">#14</text>
+    <text x="18" y="141" font-size="14.5" font-weight="700" fill="#F3F4F6">Browser</text>
+    <text x="18" y="159" font-size="11" fill="#8B93A3">CDP Automation</text>
+  </g>
+  <g transform="translate(276, 736)">
+    <rect width="216" height="178" rx="14" fill="#13161C" stroke="#242936" stroke-width="1"/>
+    <rect x="152" y="12" width="52" height="86" rx="10" fill="#F7F7F5" stroke="#E2E4E9" stroke-width="1"/>
+    <text x="178" y="25" font-size="8.5" font-weight="700" fill="#64748B" text-anchor="middle" font-family="Inter, system-ui, sans-serif">LIGHT</text>
+    <svg x="18" y="16" width="76" height="76" viewBox="0 0 64 64" fill="none">
+  <rect x="2" y="2" width="60" height="60" rx="14" fill="#12161F" stroke="#263246" stroke-width="1.5"/>
+  <path d="M10 13V10H13M54 13V10H51M10 51V54H13M54 51V54H51" stroke="#263246" stroke-width="1.2" stroke-linecap="round"/>
+  <g stroke="#A8B8CE" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" fill="none">
+    <polygon points="14,30 49,16 39,48 29,37"/>
+    <line x1="29" y1="37" x2="49" y2="16"/>
+  </g>
+  <rect x="15" y="39" width="4.5" height="4.5" rx="0.8" fill="#83CCD2"/>
+  <rect x="20.5" y="39" width="4.5" height="4.5" rx="0.8" fill="#4D9ABF"/>
+  <rect x="15" y="44.5" width="4.5" height="4.5" rx="0.8" fill="#F08F88"/>
+  <rect x="20.5" y="44.5" width="4.5" height="4.5" rx="0.8" fill="#F1BE58"/>
+    </svg>
+    <svg x="160" y="31" width="36" height="36" viewBox="0 0 64 64" fill="none">
+  <rect x="2" y="2" width="60" height="60" rx="14" fill="#12161F" stroke="#263246" stroke-width="1.5"/>
+  <path d="M10 13V10H13M54 13V10H51M10 51V54H13M54 51V54H51" stroke="#263246" stroke-width="1.2" stroke-linecap="round"/>
+  <g stroke="#A8B8CE" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" fill="none">
+    <polygon points="14,30 49,16 39,48 29,37"/>
+    <line x1="29" y1="37" x2="49" y2="16"/>
+  </g>
+  <rect x="15" y="39" width="4.5" height="4.5" rx="0.8" fill="#83CCD2"/>
+  <rect x="20.5" y="39" width="4.5" height="4.5" rx="0.8" fill="#4D9ABF"/>
+  <rect x="15" y="44.5" width="4.5" height="4.5" rx="0.8" fill="#F08F88"/>
+  <rect x="20.5" y="44.5" width="4.5" height="4.5" rx="0.8" fill="#F1BE58"/>
+    </svg>
+    <svg x="168" y="72" width="20" height="20" viewBox="0 0 64 64" fill="none">
+  <rect x="2" y="2" width="60" height="60" rx="14" fill="#12161F" stroke="#263246" stroke-width="1.5"/>
+  <path d="M10 13V10H13M54 13V10H51M10 51V54H13M54 51V54H51" stroke="#263246" stroke-width="1.2" stroke-linecap="round"/>
+  <g stroke="#A8B8CE" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" fill="none">
+    <polygon points="14,30 49,16 39,48 29,37"/>
+    <line x1="29" y1="37" x2="49" y2="16"/>
+  </g>
+  <rect x="15" y="39" width="4.5" height="4.5" rx="0.8" fill="#83CCD2"/>
+  <rect x="20.5" y="39" width="4.5" height="4.5" rx="0.8" fill="#4D9ABF"/>
+  <rect x="15" y="44.5" width="4.5" height="4.5" rx="0.8" fill="#F08F88"/>
+  <rect x="20.5" y="44.5" width="4.5" height="4.5" rx="0.8" fill="#F1BE58"/>
+    </svg>
+    <rect x="18" y="106" width="46" height="17" rx="4" fill="#A798D6" fill-opacity="0.16"/>
+    <text x="41" y="117.5" font-size="9.5" font-weight="700" fill="#A798D6" text-anchor="middle" font-family="ui-monospace, SFMono-Regular, Menlo, monospace">BRIDGE</text>
+    <text x="70" y="117.5" font-size="10.5" font-weight="600" fill="#6E7787" font-family="ui-monospace, SFMono-Regular, Menlo, monospace">#15</text>
+    <text x="18" y="141" font-size="14.5" font-weight="700" fill="#F3F4F6">Telegram</text>
+    <text x="18" y="159" font-size="11" fill="#8B93A3">Forum Topic Bridge</text>
+  </g>
+  <g transform="translate(512, 736)">
+    <rect width="216" height="178" rx="14" fill="#13161C" stroke="#242936" stroke-width="1"/>
+    <rect x="152" y="12" width="52" height="86" rx="10" fill="#F7F7F5" stroke="#E2E4E9" stroke-width="1"/>
+    <text x="178" y="25" font-size="8.5" font-weight="700" fill="#64748B" text-anchor="middle" font-family="Inter, system-ui, sans-serif">LIGHT</text>
+    <svg x="18" y="16" width="76" height="76" viewBox="0 0 64 64" fill="none">
+  <rect x="2" y="2" width="60" height="60" rx="14" fill="#12161F" stroke="#263246" stroke-width="1.5"/>
+  <path d="M10 13V10H13M54 13V10H51M10 51V54H13M54 51V54H51" stroke="#263246" stroke-width="1.2" stroke-linecap="round"/>
+  <g stroke="#A8B8CE" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" fill="none">
+    <rect x="13" y="18" width="38" height="28" rx="4"/>
+    <polyline points="14,19 32,33 50,19"/>
+  </g>
+  <rect x="29.5" y="34" width="5" height="5" rx="0.8" fill="#F08F88"/>
+  <rect x="23.5" y="40" width="5" height="5" rx="0.8" fill="#4D9ABF"/>
+  <rect x="29.5" y="40" width="5" height="5" rx="0.8" fill="#F1BE58"/>
+  <rect x="35.5" y="40" width="5" height="5" rx="0.8" fill="#83CCD2"/>
+    </svg>
+    <svg x="160" y="31" width="36" height="36" viewBox="0 0 64 64" fill="none">
+  <rect x="2" y="2" width="60" height="60" rx="14" fill="#12161F" stroke="#263246" stroke-width="1.5"/>
+  <path d="M10 13V10H13M54 13V10H51M10 51V54H13M54 51V54H51" stroke="#263246" stroke-width="1.2" stroke-linecap="round"/>
+  <g stroke="#A8B8CE" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" fill="none">
+    <rect x="13" y="18" width="38" height="28" rx="4"/>
+    <polyline points="14,19 32,33 50,19"/>
+  </g>
+  <rect x="29.5" y="34" width="5" height="5" rx="0.8" fill="#F08F88"/>
+  <rect x="23.5" y="40" width="5" height="5" rx="0.8" fill="#4D9ABF"/>
+  <rect x="29.5" y="40" width="5" height="5" rx="0.8" fill="#F1BE58"/>
+  <rect x="35.5" y="40" width="5" height="5" rx="0.8" fill="#83CCD2"/>
+    </svg>
+    <svg x="168" y="72" width="20" height="20" viewBox="0 0 64 64" fill="none">
+  <rect x="2" y="2" width="60" height="60" rx="14" fill="#12161F" stroke="#263246" stroke-width="1.5"/>
+  <path d="M10 13V10H13M54 13V10H51M10 51V54H13M54 51V54H51" stroke="#263246" stroke-width="1.2" stroke-linecap="round"/>
+  <g stroke="#A8B8CE" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" fill="none">
+    <rect x="13" y="18" width="38" height="28" rx="4"/>
+    <polyline points="14,19 32,33 50,19"/>
+  </g>
+  <rect x="29.5" y="34" width="5" height="5" rx="0.8" fill="#F08F88"/>
+  <rect x="23.5" y="40" width="5" height="5" rx="0.8" fill="#4D9ABF"/>
+  <rect x="29.5" y="40" width="5" height="5" rx="0.8" fill="#F1BE58"/>
+  <rect x="35.5" y="40" width="5" height="5" rx="0.8" fill="#83CCD2"/>
+    </svg>
+    <rect x="18" y="106" width="46" height="17" rx="4" fill="#A798D6" fill-opacity="0.16"/>
+    <text x="41" y="117.5" font-size="9.5" font-weight="700" fill="#A798D6" text-anchor="middle" font-family="ui-monospace, SFMono-Regular, Menlo, monospace">BRIDGE</text>
+    <text x="70" y="117.5" font-size="10.5" font-weight="600" fill="#6E7787" font-family="ui-monospace, SFMono-Regular, Menlo, monospace">#16</text>
+    <text x="18" y="141" font-size="14.5" font-weight="700" fill="#F3F4F6">Mail</text>
+    <text x="18" y="159" font-size="11" fill="#8B93A3">EML &amp; Outbound Mail</text>
+  </g>
+  <g transform="translate(748, 736)">
+    <rect width="216" height="178" rx="14" fill="#13161C" stroke="#242936" stroke-width="1"/>
+    <rect x="152" y="12" width="52" height="86" rx="10" fill="#F7F7F5" stroke="#E2E4E9" stroke-width="1"/>
+    <text x="178" y="25" font-size="8.5" font-weight="700" fill="#64748B" text-anchor="middle" font-family="Inter, system-ui, sans-serif">LIGHT</text>
+    <svg x="18" y="16" width="76" height="76" viewBox="0 0 64 64" fill="none">
+  <rect x="2" y="2" width="60" height="60" rx="14" fill="#12161F" stroke="#263246" stroke-width="1.5"/>
+  <path d="M10 13V10H13M54 13V10H51M10 51V54H13M54 51V54H51" stroke="#263246" stroke-width="1.2" stroke-linecap="round"/>
+  <g stroke="#A8B8CE" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" fill="none">
+    <circle cx="40" cy="40" r="8.5"/>
+    <line x1="46" y1="46" x2="51" y2="51"/>
+    <path d="M28 22L20 34M31 22L36 32"/>
+  </g>
+  <rect x="27" y="14" width="6" height="6" rx="0.8" fill="#F08F88"/>
+  <rect x="15.5" y="35" width="5" height="5" rx="0.8" fill="#4D9ABF"/>
+  <rect x="21.5" y="35" width="5" height="5" rx="0.8" fill="#83CCD2"/>
+  <rect x="37.75" y="37.75" width="4.5" height="4.5" rx="0.8" fill="#F1BE58"/>
+    </svg>
+    <svg x="160" y="31" width="36" height="36" viewBox="0 0 64 64" fill="none">
+  <rect x="2" y="2" width="60" height="60" rx="14" fill="#12161F" stroke="#263246" stroke-width="1.5"/>
+  <path d="M10 13V10H13M54 13V10H51M10 51V54H13M54 51V54H51" stroke="#263246" stroke-width="1.2" stroke-linecap="round"/>
+  <g stroke="#A8B8CE" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" fill="none">
+    <circle cx="40" cy="40" r="8.5"/>
+    <line x1="46" y1="46" x2="51" y2="51"/>
+    <path d="M28 22L20 34M31 22L36 32"/>
+  </g>
+  <rect x="27" y="14" width="6" height="6" rx="0.8" fill="#F08F88"/>
+  <rect x="15.5" y="35" width="5" height="5" rx="0.8" fill="#4D9ABF"/>
+  <rect x="21.5" y="35" width="5" height="5" rx="0.8" fill="#83CCD2"/>
+  <rect x="37.75" y="37.75" width="4.5" height="4.5" rx="0.8" fill="#F1BE58"/>
+    </svg>
+    <svg x="168" y="72" width="20" height="20" viewBox="0 0 64 64" fill="none">
+  <rect x="2" y="2" width="60" height="60" rx="14" fill="#12161F" stroke="#263246" stroke-width="1.5"/>
+  <path d="M10 13V10H13M54 13V10H51M10 51V54H13M54 51V54H51" stroke="#263246" stroke-width="1.2" stroke-linecap="round"/>
+  <g stroke="#A8B8CE" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" fill="none">
+    <circle cx="40" cy="40" r="8.5"/>
+    <line x1="46" y1="46" x2="51" y2="51"/>
+    <path d="M28 22L20 34M31 22L36 32"/>
+  </g>
+  <rect x="27" y="14" width="6" height="6" rx="0.8" fill="#F08F88"/>
+  <rect x="15.5" y="35" width="5" height="5" rx="0.8" fill="#4D9ABF"/>
+  <rect x="21.5" y="35" width="5" height="5" rx="0.8" fill="#83CCD2"/>
+  <rect x="37.75" y="37.75" width="4.5" height="4.5" rx="0.8" fill="#F1BE58"/>
+    </svg>
+    <rect x="18" y="106" width="46" height="17" rx="4" fill="#A798D6" fill-opacity="0.16"/>
+    <text x="41" y="117.5" font-size="9.5" font-weight="700" fill="#A798D6" text-anchor="middle" font-family="ui-monospace, SFMono-Regular, Menlo, monospace">DEV</text>
+    <text x="70" y="117.5" font-size="10.5" font-weight="600" fill="#6E7787" font-family="ui-monospace, SFMono-Regular, Menlo, monospace">#17</text>
+    <text x="18" y="141" font-size="14.5" font-weight="700" fill="#F3F4F6">AST-Grep</text>
+    <text x="18" y="159" font-size="11" fill="#8B93A3">Structural AST Rewrite</text>
+  </g>
+  <g transform="translate(984, 736)">
+    <rect width="216" height="178" rx="14" fill="#13161C" stroke="#242936" stroke-width="1"/>
+    <rect x="152" y="12" width="52" height="86" rx="10" fill="#F7F7F5" stroke="#E2E4E9" stroke-width="1"/>
+    <text x="178" y="25" font-size="8.5" font-weight="700" fill="#64748B" text-anchor="middle" font-family="Inter, system-ui, sans-serif">LIGHT</text>
+    <svg x="18" y="16" width="76" height="76" viewBox="0 0 64 64" fill="none">
+  <rect x="2" y="2" width="60" height="60" rx="14" fill="#12161F" stroke="#263246" stroke-width="1.5"/>
+  <path d="M10 13V10H13M54 13V10H51M10 51V54H13M54 51V54H51" stroke="#263246" stroke-width="1.2" stroke-linecap="round"/>
+  <g stroke="#A8B8CE" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" fill="none">
+    <path d="M26 14H38M29 14V23L19 43C18.2 44.8 19.5 47 21.5 47H42.5C44.5 47 45.8 44.8 45 43L35 23V14"/>
+  </g>
+  <rect x="29.7" y="31" width="4.5" height="4.5" rx="0.8" fill="#83CCD2"/>
+  <rect x="24.2" y="36.5" width="4.5" height="4.5" rx="0.8" fill="#F08F88"/>
+  <rect x="29.7" y="36.5" width="4.5" height="4.5" rx="0.8" fill="#F1BE58"/>
+  <rect x="35.2" y="36.5" width="4.5" height="4.5" rx="0.8" fill="#A798D6"/>
+  <rect x="24.2" y="42" width="4.5" height="4.5" rx="0.8" fill="#F08F88"/>
+  <rect x="29.7" y="42" width="4.5" height="4.5" rx="0.8" fill="#F08F88"/>
+  <rect x="35.2" y="42" width="4.5" height="4.5" rx="0.8" fill="#F1BE58"/>
+    </svg>
+    <svg x="160" y="31" width="36" height="36" viewBox="0 0 64 64" fill="none">
+  <rect x="2" y="2" width="60" height="60" rx="14" fill="#12161F" stroke="#263246" stroke-width="1.5"/>
+  <path d="M10 13V10H13M54 13V10H51M10 51V54H13M54 51V54H51" stroke="#263246" stroke-width="1.2" stroke-linecap="round"/>
+  <g stroke="#A8B8CE" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" fill="none">
+    <path d="M26 14H38M29 14V23L19 43C18.2 44.8 19.5 47 21.5 47H42.5C44.5 47 45.8 44.8 45 43L35 23V14"/>
+  </g>
+  <rect x="29.7" y="31" width="4.5" height="4.5" rx="0.8" fill="#83CCD2"/>
+  <rect x="24.2" y="36.5" width="4.5" height="4.5" rx="0.8" fill="#F08F88"/>
+  <rect x="29.7" y="36.5" width="4.5" height="4.5" rx="0.8" fill="#F1BE58"/>
+  <rect x="35.2" y="36.5" width="4.5" height="4.5" rx="0.8" fill="#A798D6"/>
+  <rect x="24.2" y="42" width="4.5" height="4.5" rx="0.8" fill="#F08F88"/>
+  <rect x="29.7" y="42" width="4.5" height="4.5" rx="0.8" fill="#F08F88"/>
+  <rect x="35.2" y="42" width="4.5" height="4.5" rx="0.8" fill="#F1BE58"/>
+    </svg>
+    <svg x="168" y="72" width="20" height="20" viewBox="0 0 64 64" fill="none">
+  <rect x="2" y="2" width="60" height="60" rx="14" fill="#12161F" stroke="#263246" stroke-width="1.5"/>
+  <path d="M10 13V10H13M54 13V10H51M10 51V54H13M54 51V54H51" stroke="#263246" stroke-width="1.2" stroke-linecap="round"/>
+  <g stroke="#A8B8CE" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" fill="none">
+    <path d="M26 14H38M29 14V23L19 43C18.2 44.8 19.5 47 21.5 47H42.5C44.5 47 45.8 44.8 45 43L35 23V14"/>
+  </g>
+  <rect x="29.7" y="31" width="4.5" height="4.5" rx="0.8" fill="#83CCD2"/>
+  <rect x="24.2" y="36.5" width="4.5" height="4.5" rx="0.8" fill="#F08F88"/>
+  <rect x="29.7" y="36.5" width="4.5" height="4.5" rx="0.8" fill="#F1BE58"/>
+  <rect x="35.2" y="36.5" width="4.5" height="4.5" rx="0.8" fill="#A798D6"/>
+  <rect x="24.2" y="42" width="4.5" height="4.5" rx="0.8" fill="#F08F88"/>
+  <rect x="29.7" y="42" width="4.5" height="4.5" rx="0.8" fill="#F08F88"/>
+  <rect x="35.2" y="42" width="4.5" height="4.5" rx="0.8" fill="#F1BE58"/>
+    </svg>
+    <rect x="18" y="106" width="46" height="17" rx="4" fill="#A798D6" fill-opacity="0.16"/>
+    <text x="41" y="117.5" font-size="9.5" font-weight="700" fill="#A798D6" text-anchor="middle" font-family="ui-monospace, SFMono-Regular, Menlo, monospace">LAB</text>
+    <text x="70" y="117.5" font-size="10.5" font-weight="600" fill="#6E7787" font-family="ui-monospace, SFMono-Regular, Menlo, monospace">#18</text>
+    <text x="18" y="141" font-size="14.5" font-weight="700" fill="#F3F4F6">Autoresearch</text>
+    <text x="18" y="159" font-size="11" fill="#8B93A3">Experiment Loops</text>
+  </g>
+</svg>

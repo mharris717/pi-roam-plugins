@@ -57,6 +57,7 @@ export interface CatalogEntry {
 	version: string;
 	description: string;
 	icon?: string;
+	iconSvg?: string;
 	default: "on" | "off";
 	path: string;
 	facets: string[];
@@ -224,6 +225,7 @@ export async function generateCatalog(repoRoot: string): Promise<Catalog> {
 
 		const preservedDate = existingDates.get(`${slug}@${manifest.version}`);
 		const updatedAt = preservedDate ?? (await gitLastCommitDate(repoRoot, `plugins/${slug}`)) ?? today;
+		const hasIconSvg = existsSync(join(pluginDir, "icon.svg"));
 
 		plugins.push({
 			slug,
@@ -233,6 +235,7 @@ export async function generateCatalog(repoRoot: string): Promise<Catalog> {
 			version: manifest.version,
 			description: manifest.description,
 			...(manifest.icon ? { icon: manifest.icon } : {}),
+			...(hasIconSvg ? { iconSvg: `plugins/${slug}/icon.svg` } : {}),
 			default: manifest.default ?? "off",
 			path: `plugins/${slug}`,
 			facets,

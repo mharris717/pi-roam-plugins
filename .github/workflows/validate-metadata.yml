@@ -55,6 +55,6 @@ jobs:
         env:
           SELECTED_PLUGINS: ${{ needs.routes.outputs.plugins }}
       - name: Run repository & plugin test suites
-        run: bun test sync-catalog.test.ts route-plugin-checks.test.ts && bun run test:plugins
+        run: bun run test
         env:
           SELECTED_PLUGINS: ${{ needs.routes.outputs.plugins }}

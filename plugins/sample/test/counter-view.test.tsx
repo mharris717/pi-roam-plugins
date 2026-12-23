@@ -52,6 +52,7 @@ afterEach(() => page.close(context));
 it("counts with Write, shows the count with Read alone, and is gone without a tick", async () => {
 	await page.user.click(await page.screen.findByRole("button", { name: "+1" }));
 	await page.screen.findByText("1");
+	assert.ok(document.querySelector("[data-sample-icon]") !== null, "renders the Pi Mosaic & Wire sample icon");
 	page.behavior.setTicks(counter, ["read"]);
 	await waitFor(() => assert.ok(page.screen.queryByRole("button", { name: "+1" }) === null));
 	page.behavior.setTicks(counter, []);

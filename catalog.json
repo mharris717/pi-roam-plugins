@@ -7,9 +7,10 @@
       "pluginName": "rcarmo.sample",
       "packageName": "@rcarmo/pi-roam-plugin-sample",
       "title": "Sample Counter",
-      "version": "0.1.0",
+      "version": "0.1.1",
       "description": "Starter reference plugin demonstrating a Pi Roam thing kind, live server state, React view, and automated tests.",
       "icon": "shapes",
+      "iconSvg": "plugins/sample/icon.svg",
       "default": "off",
       "path": "plugins/sample",
       "facets": [

@@ -33,12 +33,14 @@ describe("sync-catalog", () => {
 			);
 			await writeFile(join(root, "plugins", "alpha", "README.md"), "# Alpha Tool\n\nBody.\n");
 			await writeFile(join(root, "plugins", "alpha", "CHANGELOG.md"), "## [0.2.0]\n\n- Initial.\n");
+			await writeFile(join(root, "plugins", "alpha", "icon.svg"), "<svg></svg>\n");
 			await writeFile(join(root, "plugins", "alpha", "server.ts"), "export default {};\n");
 
 			const catalog = await generateCatalog(root);
 			expect(catalog.version).toBe(1);
 			expect(catalog.plugins).toHaveLength(1);
 			expect(catalog.plugins[0]?.pluginName).toBe("rcarmo.alpha");
+			expect(catalog.plugins[0]?.iconSvg).toBe("plugins/alpha/icon.svg");
 			expect(catalog.plugins[0]?.facets).toEqual(["server"]);
 			expect(catalog.plugins[0]?.tags).toEqual(["alpha", "tools"]);
 		} finally {
