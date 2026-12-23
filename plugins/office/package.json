@@ -1,0 +1,38 @@
+{
+	"name": "@rcarmo/pi-roam-plugin-office",
+	"version": "0.1.0",
+	"description": "Word, Excel, and PowerPoint viewers in the File pane, plus agent tools that extract text, tables, and cells from DOCX, XLSX, PPTX, and PDF files.",
+	"type": "module",
+	"license": "MIT",
+	"homepage": "https://rcarmo.github.io/pi-roam-plugins/plugins/office/",
+	"exports": {
+		"./contract": "./contract.ts"
+	},
+	"engines": {
+		"node": ">=26.15.1"
+	},
+	"dependencies": {
+		"fflate": "0.8.4",
+		"numfmt": "4.2.0",
+		"pdfjs-serverless": "0.6.0",
+		"saxes": "6.0.0"
+	},
+	"peerDependencies": {
+		"@earendil-works/pi-roam": "^1.10.0"
+	},
+	"devDependencies": {
+		"@earendil-works/pi-roam": "^1.11.0"
+	},
+	"roam": {
+		"owner": "rcarmo",
+		"contributors": [],
+		"tags": [
+			"docx",
+			"documents",
+			"office",
+			"pdf",
+			"pptx",
+			"xlsx"
+		]
+	}
+}

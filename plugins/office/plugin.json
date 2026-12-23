@@ -1,0 +1,10 @@
+{
+	"$schema": "https://pi.dev/schemas/pi-roam-plugin.schema.json",
+	"name": "rcarmo.office",
+	"version": "0.1.0",
+	"title": "Office",
+	"description": "Word, Excel, and PowerPoint viewers in the File pane, plus agent tools that extract text, tables, and cells from DOCX, XLSX, PPTX, and PDF files.",
+	"icon": "description",
+	"requires": ["pi.files", "pi.harness", "pi.transcript"],
+	"default": "off"
+}

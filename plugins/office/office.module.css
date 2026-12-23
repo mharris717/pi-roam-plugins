@@ -1,0 +1,325 @@
+/* The Office viewers in the File pane. A document and a slide are paper: white with dark ink in either colour scheme,
+ * as their own colours expect; a workbook's grid is the page's. */
+
+.page {
+	container-type: inline-size;
+	box-sizing: border-box;
+	max-inline-size: 52rem;
+	margin-inline: auto;
+	padding: clamp(1rem, 6cqi, 4rem);
+	border: var(--semantic-dimension-border-width-default) solid var(--semantic-color-border-secondary);
+	border-radius: var(--semantic-dimension-radius-small);
+	background: #ffffff;
+	color: #1f1f1f;
+	color-scheme: light;
+	font-family: Calibri, Carlito, "Helvetica Neue", Arial, sans-serif;
+	font-size: 11pt;
+	line-height: 1.4;
+	overflow-wrap: anywhere;
+	-webkit-user-select: text;
+	user-select: text;
+}
+
+.paragraph {
+	margin-block: 0 0.5em;
+	font-weight: inherit;
+	white-space: pre-wrap;
+}
+
+.page :is(h1, h2, h3, h4, h5, h6) {
+	margin-block: 1em 0.4em;
+	font-size: 1.05em;
+	font-weight: 600;
+	line-height: 1.25;
+}
+
+.page h1 {
+	font-size: 1.75em;
+}
+
+.page h2 {
+	font-size: 1.4em;
+}
+
+.page h3 {
+	font-size: 1.2em;
+}
+
+.page > :first-child {
+	margin-block-start: 0;
+}
+
+.listItem {
+	display: flex;
+	gap: 0.6em;
+}
+
+.marker {
+	flex: none;
+	min-inline-size: 1em;
+	text-align: end;
+}
+
+.listText {
+	flex: 1;
+	min-inline-size: 0;
+}
+
+.link {
+	color: #0b57d0;
+	text-decoration-line: underline;
+}
+
+.picture {
+	display: inline-block;
+	max-inline-size: 100%;
+	vertical-align: bottom;
+}
+
+.missingPicture {
+	display: inline-flex;
+	align-items: center;
+	justify-content: center;
+	box-sizing: border-box;
+	max-inline-size: 100%;
+	min-block-size: 3em;
+	padding: 0.5em;
+	border: 1px dashed #a0a0a0;
+	color: #5c5c5c;
+	font-size: 0.85em;
+	text-align: center;
+}
+
+.pageBreak {
+	margin-block: 1.5em;
+	border: 0;
+	border-block-start: 1px dashed #b8b8b8;
+}
+
+.tableFrame {
+	margin-block: 0.5em 1em;
+	overflow-x: auto;
+}
+
+.table {
+	border-collapse: collapse;
+}
+
+.table caption {
+	padding-block-end: 0.4em;
+	font-weight: 600;
+	text-align: start;
+}
+
+.table td {
+	padding: 0.25em 0.5em;
+	border: 1px solid #bdbdbd;
+	vertical-align: top;
+	overflow-wrap: normal;
+}
+
+.table .paragraph {
+	margin-block: 0;
+}
+
+.notes,
+.comments {
+	margin-block: 2em 0;
+	padding-block-start: 1em;
+	border-block-start: 1px solid #c8c8c8;
+	font-size: 0.9em;
+}
+
+.notes {
+	padding-inline-start: 2em;
+	list-style: decimal;
+}
+
+.comments blockquote {
+	margin: 0 0 0.75em;
+	padding-inline-start: 0.75em;
+	border-inline-start: 3px solid #dc9d26;
+}
+
+.comments q {
+	color: #5c5c5c;
+}
+
+.comments p {
+	margin-block: 0.2em 0;
+}
+
+.workbook {
+	display: flex;
+	flex-direction: column;
+	gap: var(--semantic-dimension-space-gap-small);
+	min-inline-size: 0;
+}
+
+.sheets {
+	overflow-x: auto;
+}
+
+.sheets > * {
+	inline-size: max-content;
+}
+
+/* The grid scrolls in a frame of its own, so its letters and numbers stay in sight. */
+.gridFrame {
+	max-block-size: 72vh;
+	overflow: auto;
+	border: var(--semantic-dimension-border-width-default) solid var(--semantic-color-border-secondary);
+	border-radius: var(--semantic-dimension-radius-small);
+}
+
+.grid {
+	inline-size: max-content;
+	border-collapse: separate;
+	border-spacing: 0;
+	table-layout: fixed;
+	font: var(--semantic-typography-ui-secondary);
+	font-variant-numeric: tabular-nums;
+	color: var(--semantic-color-text-primary);
+	-webkit-user-select: text;
+	user-select: text;
+}
+
+.rowNumbers {
+	inline-size: 6ch;
+}
+
+.grid :is(th, td) {
+	box-sizing: border-box;
+	block-size: 1.75em;
+	padding: 0.2em 0.5em;
+	border-block-end: 1px solid var(--semantic-color-border-secondary);
+	border-inline-end: 1px solid var(--semantic-color-border-secondary);
+	overflow: hidden;
+	text-align: start;
+	text-overflow: ellipsis;
+	white-space: pre;
+}
+
+.grid td[data-number] {
+	text-align: end;
+}
+
+.grid :is(th, thead td) {
+	background: var(--semantic-color-background-surface);
+	color: var(--semantic-color-text-secondary);
+	font-weight: 400;
+	text-align: center;
+}
+
+.grid thead :is(th, td) {
+	position: sticky;
+	inset-block-start: 0;
+	z-index: 1;
+}
+
+.grid tbody th {
+	position: sticky;
+	inset-inline-start: 0;
+}
+
+.grid thead td {
+	inset-inline-start: 0;
+	z-index: 2;
+}
+
+.more {
+	display: flex;
+	flex-wrap: wrap;
+	gap: var(--semantic-dimension-space-gap-small);
+}
+
+.deck {
+	display: flex;
+	flex-direction: column;
+	gap: var(--semantic-dimension-space-gap-medium);
+	max-inline-size: 60rem;
+	margin-inline: auto;
+}
+
+.slideItem {
+	display: flex;
+	flex-direction: column;
+	gap: var(--semantic-dimension-space-gap-xx-small);
+	container-type: inline-size;
+}
+
+.slideNumber {
+	color: var(--semantic-color-text-secondary);
+	font: var(--semantic-typography-ui-secondary);
+}
+
+/* A slide's lengths are its own points, `--office-point` one of them at the width it is drawn at. */
+.slide {
+	position: relative;
+	overflow: hidden;
+	background: #ffffff;
+	color: #000000;
+	color-scheme: light;
+	outline: 1px solid var(--semantic-color-border-secondary);
+	font-family: Calibri, Carlito, "Helvetica Neue", Arial, sans-serif;
+	font-size: calc(18 * var(--office-point));
+	line-height: 1.2;
+	-webkit-user-select: text;
+	user-select: text;
+}
+
+.shape,
+.line {
+	position: absolute;
+	box-sizing: border-box;
+}
+
+.line {
+	overflow: visible;
+}
+
+.fill,
+.fillPicture {
+	position: absolute;
+	inset: 0;
+	inline-size: 100%;
+	block-size: 100%;
+	border-radius: inherit;
+}
+
+.shapeText {
+	position: absolute;
+	inset: 0;
+	display: flex;
+	flex-direction: column;
+	box-sizing: border-box;
+	padding: calc(3.6 * var(--office-point)) calc(7.2 * var(--office-point));
+}
+
+.shapeText .paragraph {
+	margin-block: 0 0.2em;
+}
+
+.slide .tableFrame {
+	position: relative;
+	block-size: 100%;
+	margin: 0;
+	overflow: visible;
+}
+
+.slide .table {
+	inline-size: 100%;
+	block-size: 100%;
+}
+
+.speakerNotes {
+	color: var(--semantic-color-text-secondary);
+	font: var(--semantic-typography-ui-secondary);
+	white-space: pre-wrap;
+	-webkit-user-select: text;
+	user-select: text;
+}
+
+.speakerNotes summary {
+	cursor: pointer;
+}

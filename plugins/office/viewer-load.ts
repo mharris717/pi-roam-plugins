@@ -1,0 +1,94 @@
+// What the viewers share: a file's bytes downloaded and opened once, its failure said in the reader's language, and its
+// pictures as blob addresses for as long as they show.
+
+import { type Context, withAbortSignal } from "@earendil-works/pi-roam/v1";
+import { useAction, useMessages } from "@earendil-works/pi-roam/v1/web";
+import type { FileViewerProps, ViewedFile } from "@earendil-works/pi-roam/v1/web/files";
+import { useEffect, useEffectEvent, useState } from "react";
+import { DocumentFailure, type FailureCode, failureOf } from "./failure.ts";
+import { FILE_MAX } from "./formats.ts";
+import { messages } from "./messages.ts";
+import { openPackage, type PackageFile, type Picture } from "./package-file.ts";
+
+const FAILURES = {
+	"too-large": "failedTooLarge",
+	damaged: "failedDamaged",
+	protected: "failedProtected",
+	legacy: "failedLegacy",
+	unsupported: "failedUnsupported",
+} as const satisfies Record<FailureCode, string>;
+
+/** A document opened: its package, and what the viewer made of it. */
+export type Open<T> = { readonly file: PackageFile; readonly value: T };
+
+type Outcome<T> = Open<T> | { readonly failure: FailureCode | "load" };
+
+/**
+ * Viewed file `file` opened and read by `read` (a function of the viewer's module), `undefined` while it loads or after
+ * it failed; how it stands goes to `onStatus`.
+ */
+export function useDocument<T>(
+	{ file, onStatus }: FileViewerProps,
+	read: (file: PackageFile) => T,
+): Open<T> | undefined {
+	const { t } = useMessages(messages);
+	const action = useAction();
+	const [loaded, setLoaded] = useState<{ readonly file: ViewedFile; readonly outcome: Outcome<T> }>();
+	const run = useEffectEvent(action.overlap);
+	useEffect(() => {
+		const aborted = new AbortController();
+		void run((ctx) => opened(file, read, withAbortSignal(aborted.signal, ctx))).then((result) => {
+			if (aborted.signal.aborted) return;
+			setLoaded({ file, outcome: result.kind === "done" ? result.value : { failure: "load" } });
+		});
+		return () => aborted.abort();
+	}, [file, read]);
+	const outcome = loaded?.file === file ? loaded.outcome : undefined;
+	const failure = outcome !== undefined && "failure" in outcome ? outcome.failure : undefined;
+	const shown = outcome !== undefined && failure === undefined;
+	useEffect(() => {
+		if (failure !== undefined)
+			onStatus({ kind: "failed", text: t(failure === "load" ? "failedLoad" : FAILURES[failure]) });
+		else if (shown) onStatus({ kind: "shown" });
+	}, [failure, shown, onStatus, t]);
+	return outcome === undefined || "failure" in outcome ? undefined : outcome;
+}
+
+async function opened<T>(file: ViewedFile, read: (file: PackageFile) => T, ctx: Context): Promise<Outcome<T>> {
+	try {
+		if (file.size > FILE_MAX) throw new DocumentFailure("too-large", "the file is too large");
+		const response = await fetch(await file.url("once", ctx), { signal: ctx.abortSignal ?? null });
+		if (!response.ok) return { failure: "load" };
+		const bytes = new Uint8Array(await response.arrayBuffer());
+		try {
+			const document = openPackage(bytes);
+			return { file: document, value: read(document) };
+		} catch (error) {
+			return { failure: failureOf(error).code };
+		}
+	} catch (error) {
+		if (error instanceof DocumentFailure) return { failure: error.code };
+		throw error;
+	}
+}
+
+/** A blob address of `picture` in `file` while the caller shows; `undefined` until it is there or when it can't be. */
+export function usePicture(file: PackageFile, picture: Picture | undefined): string | undefined {
+	const [url, setUrl] = useState<string>();
+	const { part, type } = picture ?? {};
+	useEffect(() => {
+		if (part === undefined || type === undefined) return;
+		let made: string | undefined;
+		try {
+			const bytes = file.bytes(part);
+			if (bytes !== undefined) made = URL.createObjectURL(new Blob([bytes.slice()], { type }));
+		} catch {
+			// One damaged picture leaves the rest of the document as it is.
+		}
+		setUrl(made);
+		return () => {
+			if (made !== undefined) URL.revokeObjectURL(made);
+		};
+	}, [file, part, type]);
+	return url;
+}
