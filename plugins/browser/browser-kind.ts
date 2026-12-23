@@ -78,7 +78,14 @@ export function serveBrowserKind(host: FacetHost<PiRoamPrincipal>): void {
 					const ticket = tickets.give({ browser: thing, drives: () => drives, life });
 					return { url: await socketAddress(signIns, `${WATCH_PATH}/${ticket}`, ctx) };
 				},
-				inspect: ({ tab }) => heldIn(browsers, thing).inspect(tab),
+				inspect: ({ tab, find }) => heldIn(browsers, thing).inspect(tab, find),
+				waitFor: ({ tab, text, gone, seconds }, ctx) =>
+					heldIn(browsers, thing).waitFor(
+						tab,
+						{ text, gone: gone ?? false, ms: (seconds ?? 10) * 1000 },
+						ctx.abortSignal,
+					),
+				console: async ({ tab }) => heldIn(browsers, thing).console(tab),
 				screenshot: ({ tab, fullPage }) => heldIn(browsers, thing).screenshot(tab, fullPage ?? false),
 				start: async (_args, ctx) => {
 					await (await driven(ctx)).start();
@@ -98,6 +105,7 @@ export function serveBrowserKind(host: FacetHost<PiRoamPrincipal>): void {
 				travel: async ({ tab, to }, ctx) => (await driven(ctx)).travel(tab, to),
 				click: async ({ tab, at, button, clicks }, ctx) =>
 					(await driven(ctx)).click(tab, at, button ?? "left", clicks ?? 1),
+				hover: async ({ tab, at }, ctx) => (await driven(ctx)).hover(tab, at),
 				type: async ({ tab, ref, text, clear, submit }, ctx) =>
 					(await driven(ctx)).type(tab, { ref, text, clear: clear ?? false, submit: submit ?? false }),
 				press: async ({ tab, key }, ctx) => (await driven(ctx)).press(tab, key),

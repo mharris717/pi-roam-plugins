@@ -41,24 +41,25 @@ async function script(code: string): Promise<string> {
 it("makes a browser, finds its way through a page and pictures it", { skip: NO_CHROMIUM }, async () => {
 	const said = await script(`
 		const b = tools;
-		const { browser } = await b.rcarmo__browser__browser__make({ name: "Shop", home: "${site.origin}/" });
-		const before = await b.rcarmo__browser__browser__tabs({ browser });
-		const opened = await b.rcarmo__browser__browser__open({ browser, url: "${site.origin}/" });
+		const { browser } = await b.rcarmo__browser__cdp__make({ name: "Shop", home: "${site.origin}/" });
+		const before = await b.rcarmo__browser__cdp__list_tabs({ browser });
+		const opened = await b.rcarmo__browser__cdp__open({ browser, url: "${site.origin}/" });
 		const refOf = (snapshot, text) => snapshot.split("\\n").find((line) => line.includes(text)).match(/ref=(e\\d+)/)[1];
-		const { snapshot } = await b.rcarmo__browser__browser__inspect({ browser });
-		const found = await b.rcarmo__browser__browser__type({
+		const { snapshot } = await b.rcarmo__browser__cdp__inspect({ browser });
+		const found = await b.rcarmo__browser__cdp__type({
 			browser, ref: refOf(snapshot, '"Search"'), text: "tea", clear: true, submit: true,
 		});
-		const back = await b.rcarmo__browser__browser__travel({ browser, to: "back" });
-		const again = await b.rcarmo__browser__browser__inspect({ browser });
-		const two = await b.rcarmo__browser__browser__click({ browser, at: { kind: "element", ref: refOf(again.snapshot, "Second page") } });
-		const { image, width } = await b.rcarmo__browser__browser__screenshot({ browser });
-		await b.rcarmo__browser__browser__press({ browser, key: "End" });
-		await b.rcarmo__browser__browser__close({ browser, tab: opened.tab });
-		const after = await b.rcarmo__browser__browser__tabs({ browser });
-		await b.rcarmo__browser__browser__stop({ browser });
-		const stopped = await b.rcarmo__browser__browser__tabs({ browser });
-		return { before: before.status, found: found.url, back: back.title, two: two.title, picture: [image.mimeType, width],
+		const back = await b.rcarmo__browser__cdp__travel({ browser, to: "back" });
+		const again = await b.rcarmo__browser__cdp__inspect({ browser });
+		const two = await b.rcarmo__browser__cdp__click({ browser, at: { kind: "element", ref: refOf(again.snapshot, "Second page") } });
+		const { image, width } = await b.rcarmo__browser__cdp__screenshot({ browser });
+		const { met } = await b.rcarmo__browser__cdp__wait_for({ browser, text: "two" });
+		await b.rcarmo__browser__cdp__press({ browser, key: "End" });
+		await b.rcarmo__browser__cdp__close({ browser, tab: opened.tab });
+		const after = await b.rcarmo__browser__cdp__list_tabs({ browser });
+		await b.rcarmo__browser__cdp__stop({ browser });
+		const stopped = await b.rcarmo__browser__cdp__list_tabs({ browser });
+		return { before: before.status, found: found.url, back: back.title, two: two.title, met, picture: [image.mimeType, width],
 			tabs: after.tabs.length, stopped: stopped.status };`);
 	const answer = JSON.parse(said.slice(said.indexOf("{"), said.lastIndexOf("}") + 1));
 	assert.deepEqual(answer, {
@@ -66,6 +67,7 @@ it("makes a browser, finds its way through a page and pictures it", { skip: NO_C
 		found: `${site.origin}/found?q=tea&size=1`,
 		back: "Shop",
 		two: "/two",
+		met: true,
 		picture: ["image/jpeg", 1280],
 		tabs: 1,
 		stopped: "stopped",
@@ -74,11 +76,11 @@ it("makes a browser, finds its way through a page and pictures it", { skip: NO_C
 
 it("tells the agent why a call was refused", async () => {
 	const said = await script(`
-		const { browser } = await tools.rcarmo__browser__browser__make({ name: "Shop", home: "${site.origin}/" });
+		const { browser } = await tools.rcarmo__browser__cdp__make({ name: "Shop", home: "${site.origin}/" });
 		const why = (call) => call.then(() => "no refusal", (error) => String(error.message ?? error));
 		return [
-			await why(tools.rcarmo__browser__browser__inspect({ browser })),
-			await why(tools.rcarmo__browser__browser__navigate({ browser, url: "file:///etc/passwd" })),
+			await why(tools.rcarmo__browser__cdp__inspect({ browser })),
+			await why(tools.rcarmo__browser__cdp__navigate({ browser, url: "file:///etc/passwd" })),
 		];`);
 	assert.match(said, /stopped/);
 	assert.match(said, /url/);

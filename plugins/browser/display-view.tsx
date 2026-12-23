@@ -2,7 +2,7 @@
 // person watches until they turn Control on, so a pointer crossing the screen moves nothing there by accident; the
 // server holds back the input of those without Control whatever the page does.
 
-import { Button, ControlAndLabel, Switch } from "@earendil-works/elanor-react";
+import { Button, SelectionControlAndLabel, Switch } from "@earendil-works/elanor-react";
 import {
 	CommandScope,
 	KeyboardIcon,
@@ -39,6 +39,10 @@ type Connection =
 /** The keysyms of what a phone's keyboard sends as edits, not characters. */
 const BACKSPACE = 0xff08;
 const RETURN = 0xff0d;
+const SHIFT = 0xffe1;
+
+/** The marks a US keyboard types with Shift, as most displays are set up. */
+const SHIFTED = '~!@#$%^&*()_+{}|:"<>?';
 
 /** The view: see the file's head. */
 export function DisplayScreen({ held }: DisplayProps) {
@@ -81,6 +85,8 @@ export function DisplayScreen({ held }: DisplayProps) {
 			rfb.scaleViewport = true;
 			rfb.showDotCursor = true;
 			rfb.background = "transparent";
+			// Under the bar, as the browser's picture is: a phone's keyboard covers the lower half.
+			screen.current!.querySelector("canvas")!.style.margin = "0 auto auto";
 			opened(rfb);
 			rfb.addEventListener("connect", () => {
 				if (!gone) setConnection({ kind: "connected" });
@@ -122,19 +128,24 @@ export function DisplayScreen({ held }: DisplayProps) {
 						>
 							<RestartAltIcon />
 						</PageButton>
-						<ControlAndLabel className={styles.control} label={t("control")}>
-							<Switch.Root
-								aria-label={t("controlNote")}
-								checked={controls}
-								data-display-control=""
-								onCheckedChange={(on: boolean) => {
-									setWanted(on);
-									if (on) viewer.current?.focus({ preventScroll: true });
-								}}
-							>
-								<Switch.Thumb />
-							</Switch.Root>
-						</ControlAndLabel>
+						<SelectionControlAndLabel
+							title={t("controlNote")}
+							className={styles.control}
+							control={
+								<Switch.Root
+									checked={controls}
+									data-display-control=""
+									onCheckedChange={(on: boolean) => {
+										setWanted(on);
+										if (on) viewer.current?.focus({ preventScroll: true });
+									}}
+								>
+									<Switch.Thumb />
+								</Switch.Root>
+							}
+						>
+							{t("control")}
+						</SelectionControlAndLabel>
 					</>
 				) : null}
 			</div>
@@ -197,10 +208,17 @@ export function DisplayScreen({ held }: DisplayProps) {
 	);
 }
 
-/** Types `character` on the display: its keysym is its Latin-1 code, or its Unicode one above that. */
+/**
+ * Types `character` on the display: its keysym is its Latin-1 code, or its Unicode one above that. Shift goes with what a
+ * keyboard types with it, for displays that look up the key of a keysym and leave its Shift out (x0vncserver).
+ */
 function type(rfb: Viewer | undefined, character: string): void {
+	if (rfb === undefined) return;
 	const point = character.codePointAt(0)!;
-	rfb?.sendKey(character === "\n" ? RETURN : point < 0x100 ? point : 0x01000000 + point, null);
+	const shifted = character !== character.toLowerCase() || SHIFTED.includes(character);
+	if (shifted) rfb.sendKey(SHIFT, "ShiftLeft", true);
+	rfb.sendKey(character === "\n" ? RETURN : point < 0x100 ? point : 0x01000000 + point, null);
+	if (shifted) rfb.sendKey(SHIFT, "ShiftLeft", false);
 }
 
 function reasonOf(reason: string): DisplayReason | undefined {

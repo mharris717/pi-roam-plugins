@@ -5,7 +5,7 @@ Runs managed Chromium browsers beside your sessions: agents open pages, read the
 ## Browsers
 
 - **Live view:** the shown tab streams into the page as it changes. With the **Control** permission you get tabs, an address bar and **Back**, **Forward**, **Reload** and **Stop browser**, and your clicks, scrolling, typing and pastes go to the page. On a phone, a tap clicks and a drag scrolls. With **Watch** you only see the picture.
-- **Agent tools:** agents can list tabs, open, navigate, go back or forward, inspect, take a screenshot, click, type, press keys, close tabs and stop the browser. **Inspect** returns the page's accessibility tree with a reference on each element that can be used, frames included.
+- **Agent tools:** agents can list tabs, open, navigate, go back or forward, inspect, take a screenshot, click, hover, type, press keys, close tabs and stop the browser. **Inspect** returns the page's accessibility tree with a reference on each element that can be used, frames included, or only the parts that contain a given text. Agents can also wait for text to appear or go, and read the page's console, which helps when they check a site they are building. The tools are `rcarmo__browser__cdp__*` in Code Mode and reach only browsers the session has access to.
 - **Private by default:** each browser has a fresh profile of its own. Cookies and sign-ins last until it stops, then the profile is deleted. It never touches your own browser.
 - **Clean teardown:** a browser stops when you press **Stop browser**, when it or its session is archived or removed, when Pi Roam stops, and after 30 minutes without use. **Start browser** begins again at the home page.
 
@@ -57,7 +57,7 @@ An administrator can limit where browsers and displays connect, with an entry fo
 ```json
 {
   "kinds": {
-    "rcarmo.browser.browser": { "deny": [{ "url": "https://intranet.example.com/" }] }
+    "rcarmo.browser.cdp": { "deny": [{ "url": "https://intranet.example.com/" }] }
   }
 }
 ```

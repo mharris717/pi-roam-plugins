@@ -56,7 +56,7 @@ afterEach(async () => {
 
 /** Writes device policy with the managed browser's `deny`ed addresses. */
 async function policy(deny: readonly string[]): Promise<void> {
-	const kinds = { "rcarmo.browser.browser": { deny: deny.map((url) => ({ url })) } };
+	const kinds = { "rcarmo.browser.cdp": { deny: deny.map((url) => ({ url })) } };
 	await writeFile(join(admin, "pi.json"), JSON.stringify({ kinds }));
 }
 
@@ -123,6 +123,32 @@ it("keeps tabs, waits for pages and pictures them", { skip: NO_CHROMIUM }, async
 		for (const { tab } of ref.tabs!.value) await ref.closeTab!({ tab }, ctx);
 		await eventually("one empty tab", () => ref.tabs!.value.length === 1);
 		assert.equal(ref.tabs!.value[0]!.url, "about:blank");
+	});
+});
+
+it("finds, waits, hovers and reads the console of a page being built", { skip: NO_CHROMIUM }, async () => {
+	await holding(t, BrowserKind, as(mike), async (ref, ctx) => {
+		await refused(ref.waitFor!({ text: "Order" }, ctx), "invalid", "stoppedNow");
+		await ref.navigate!({ url: `${site.origin}/built` }, ctx);
+		const gone = await ref.waitFor!({ text: "loading ORDERS", gone: true, seconds: 5 }, ctx);
+		assert.deepEqual([gone.met, gone.title], [true, "Built"]);
+		assert.equal((await ref.waitFor!({ text: "Order 18" }, ctx)).met, true);
+		assert.equal((await ref.waitFor!({ text: "Order 19", seconds: 1 }, ctx)).met, false);
+		const { snapshot } = await ref.inspect!({ find: "order 18" }, ctx);
+		assert.match(snapshot, /^- main\n(.*\n)*.*Order 18/);
+		assert.doesNotMatch(snapshot, /Order 17|More/);
+		assert.equal((await ref.inspect!({ find: "nowhere" }, ctx)).snapshot, "");
+		const more = refIn((await ref.inspect!({ find: "More" }, ctx)).snapshot, "More");
+		await ref.hover!({ at: { kind: "element", ref: more } }, ctx);
+		assert.equal((await ref.waitFor!({ text: "Hidden menu", seconds: 2 }, ctx)).met, true);
+		const said = (await ref.console!({}, ctx)).messages;
+		assert.deepEqual(said.slice(0, 2), [
+			{ level: "info", text: "got 3 Object" },
+			{ level: "warning", text: "slow" },
+		]);
+		assert.ok(said.some(({ level, text }) => level === "error" && text.startsWith("Error: no totals")));
+		await ref.navigate!({ url: `${site.origin}/two` }, ctx);
+		assert.deepEqual((await ref.console!({}, ctx)).messages, [], "another page's console");
 	});
 });
 
@@ -239,6 +265,14 @@ it("shows the tab live and takes a person's keys and pointer", { skip: NO_CHROMI
 			await new Promise((resolve) => setTimeout(resolve, 300));
 			assert.doesNotMatch((await ref.inspect!({}, ctx)).snapshot, /NOT/);
 		});
+		// A person's own click opens a page, whose title the tab takes.
+		const title = () => ref.tabs!.value.find(({ active }) => active)?.title;
+		const link = { ...press, x: 50, y: 123 };
+		socket.send({ ...link, does: "down", buttons: 1 });
+		socket.send({ ...link, does: "up", buttons: 0 });
+		await eventually("the clicked page's title", () => title() === "/two");
+		await ref.navigate!({ url: `${site.origin}/late` }, ctx);
+		await eventually("the title a page took later", () => title() === "Late");
 		socket.close();
 	});
 });

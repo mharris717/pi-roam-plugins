@@ -42,6 +42,21 @@ const HOME = `<!doctype html><title>Shop</title><h1>Shop</h1><p>Welcome</p>
 
 const FRAME = `<button onclick="this.textContent = 'Pressed'">Inner</button>`;
 
+/** A page that names itself anew after it loaded, as an app's page does. */
+const LATE = `<title>Soon</title><script>setTimeout(() => { document.title = "Late"; }, 400)</script>`;
+
+/** A page as a site being built has them: it logs, fails, shows its list later and a menu under the pointer. */
+const BUILT = `<title>Built</title><style>#menu { display: none } #more:hover + #menu { display: block }</style>
+<nav><button id="more">More</button><a id="menu" href="/two">Hidden menu</a></nav>
+<main><h1>Orders</h1><p id="wait">Loading orders</p><ul></ul></main><script>
+console.log("got", 3, { a: 1 });
+console.warn("slow");
+setTimeout(() => {
+	document.getElementById("wait").remove();
+	document.querySelector("ul").innerHTML = "<li>Order 17 <button>Pay</button></li><li>Order 18 <button>Pay</button></li>";
+	throw new Error("no totals");
+}, 600)</script>`;
+
 /** A page that reaches for `/secret` in every way a page has. */
 const leaking = (origin: string) => `<title>Leaking</title><img src="/secret/image"><script>
 const say = (text) => { document.title = text; };
@@ -63,6 +78,8 @@ export async function startSite(): Promise<Site> {
 		else if (path === "/frame") response.end(FRAME);
 		else if (path === "/leaking") response.end(leaking(origin));
 		else if (path === "/hop") response.writeHead(302, { location: "/secret/hop" }).end();
+		else if (path === "/built") response.end(BUILT);
+		else if (path === "/late") response.end(LATE);
 		else if (path === "/slow") setTimeout(() => response.end("<title>Slow</title>"), 700);
 		else response.end(`<title>${path}</title><h1>${path}</h1>`);
 	});

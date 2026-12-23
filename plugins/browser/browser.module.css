@@ -26,6 +26,12 @@
 	background: var(--semantic-color-background-surface);
 }
 
+/* No address bar follows: the tabs close the head themselves. */
+.tabs[data-alone] {
+	padding-block-end: var(--semantic-dimension-space-gap-x-small);
+	border-block-end: 1px solid var(--semantic-color-border-secondary);
+}
+
 .tab {
 	position: relative;
 	display: flex;
@@ -167,7 +173,8 @@
 	pointer-events: none;
 }
 
-.stage:has(.field:focus-visible) {
+/* The ring goes on the picture, not on the space around it. */
+.stage:has(.field:focus-visible) .screen {
 	outline: var(--semantic-dimension-border-width-focus-ring) solid var(--semantic-color-focus-ring);
 	outline-offset: -2px;
 }

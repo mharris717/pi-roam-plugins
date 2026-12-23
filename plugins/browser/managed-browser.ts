@@ -10,6 +10,9 @@ import { type CdpEvent, type CdpObject, CdpPipe } from "./cdp.ts";
 import { type Chromium, findChromium, startChromium } from "./chromium.ts";
 import {
 	type ClickAt,
+	CONSOLE_MAX,
+	type ConsoleAnswer,
+	type ConsoleMessage,
 	type Inspection,
 	type Screenshot,
 	SNAPSHOT_MAX,
@@ -22,7 +25,7 @@ import { EgressGate } from "./egress.ts";
 import { keyEvent, keyPressOf } from "./keys.ts";
 import { messages } from "./messages.ts";
 import type { WatchInput } from "./own.ts";
-import { drawTree, type ElementAt, type FrameTree } from "./snapshot.ts";
+import { drawTree, type ElementAt, type FrameTree, foundIn } from "./snapshot.ts";
 
 /** What a managed browser shows of itself. */
 export type BrowserState = {
@@ -59,8 +62,17 @@ const SETTLE_MS = 150;
 /** How long a browser nobody watches or uses runs on. */
 export const IDLE_MS = 30 * 60_000;
 
+/** How often a running browser's tabs are read again, and its use is looked at. */
+const REFRESH_MS = 1000;
+
 /** The tallest and widest page a whole-page picture shows. */
 const PICTURE_MAX = { width: 2000, height: 8000 };
+
+/** How much of a page's outline a search reads. */
+const SEARCHED_MAX = 2 * 1024 * 1024;
+
+/** How often a wait looks at the page. */
+const WAIT_MS = 250;
 
 /** How many dialogs' messages a tab keeps. */
 const DIALOGS_MAX = 5;
@@ -72,6 +84,7 @@ type OpenTab = {
 	title: string;
 	loading: boolean;
 	dialogs: string[];
+	console: ConsoleMessage[];
 	/** Why the last navigation was refused by `judge`. */
 	refused: Error | undefined;
 	refs: Map<string, ElementAt>;
@@ -97,7 +110,7 @@ export class ManagedBrowser {
 	#cast: { readonly session: string; last: Buffer | undefined } | undefined;
 	readonly #watchers = new Set<Watcher>();
 	#used = Date.now();
-	#idle: ReturnType<typeof setInterval> | undefined;
+	#tick: ReturnType<typeof setInterval> | undefined;
 	#nextRef = 1;
 	/** Rises with each start and stop: what an ended Chromium says of itself after another began is dropped. */
 	#life = 0;
@@ -123,7 +136,7 @@ export class ManagedBrowser {
 	/** Ends Chromium, its profile and its gate; resolves once they are gone. */
 	async stop(problem: string | null = null): Promise<void> {
 		this.#life++;
-		clearInterval(this.#idle);
+		clearInterval(this.#tick);
 		const chromium = this.#chromium;
 		this.#chromium = undefined;
 		const cdp = this.#cdp;
@@ -264,6 +277,14 @@ export class ManagedBrowser {
 		return answerOf(tab);
 	}
 
+	async hover(id: string | undefined, at: ClickAt): Promise<TabAnswer> {
+		const tab = await this.#acting(id);
+		const { x, y } = at.kind === "point" ? at : await this.#centerOf(tab, at.ref);
+		await this.#send("Input.dispatchMouseEvent", { type: "mouseMoved", x, y }, tab.session);
+		await this.#settle(tab);
+		return answerOf(tab);
+	}
+
 	async type(
 		id: string | undefined,
 		{ ref, text, clear, submit }: { ref: string | undefined; text: string; clear: boolean; submit: boolean },
@@ -291,12 +312,40 @@ export class ManagedBrowser {
 		return answerOf(tab);
 	}
 
-	async inspect(id: string | undefined): Promise<Inspection> {
+	async inspect(id: string | undefined, find?: string): Promise<Inspection> {
 		const tab = this.#tab(id);
 		const { frameTree } = await this.#send("Page.getFrameTree", {}, tab.session);
 		const tree = await this.#read(tab.session, frameTree);
-		const { text, cut } = drawTree(tree, (at) => this.#refOf(tab, at), SNAPSHOT_MAX);
-		return { ...answerOf(tab), snapshot: text, cut, dialogs: [...tab.dialogs] };
+		const drawn = drawTree(tree, (at) => this.#refOf(tab, at), find === undefined ? SNAPSHOT_MAX : SEARCHED_MAX);
+		const { text, cut } = find === undefined ? drawn : foundIn(drawn.text, find, SNAPSHOT_MAX);
+		return { ...answerOf(tab), snapshot: text, cut: cut || drawn.cut, dialogs: [...tab.dialogs] };
+	}
+
+	/** Waits until the page's outline has `text` (or lacks it, with `gone`), `ms` at most; `met`: whether it did. */
+	async waitFor(
+		id: string | undefined,
+		{ text, gone, ms }: { text: string; gone: boolean; ms: number },
+		signal: AbortSignal | undefined,
+	): Promise<TabAnswer & { met: boolean }> {
+		const tab = this.#tab(id);
+		const deadline = Date.now() + ms;
+		for (;;) {
+			// A page being left has no outline to read for a moment: looked at again.
+			const seen = await this.inspect(tab.id, text).then(
+				({ snapshot }) => snapshot !== "",
+				() => undefined,
+			);
+			const met = seen !== undefined && seen !== gone;
+			if (met || Date.now() >= deadline) return { ...answerOf(this.#tab(tab.id)), met };
+			signal?.throwIfAborted();
+			await sleep(WAIT_MS);
+		}
+	}
+
+	/** What the page's console said since it was opened. */
+	console(id: string | undefined): ConsoleAnswer {
+		const tab = this.#tab(id);
+		return { ...answerOf(tab), messages: [...tab.console] };
 	}
 
 	async screenshot(id: string | undefined, fullPage: boolean): Promise<Screenshot> {
@@ -356,10 +405,11 @@ export class ManagedBrowser {
 			await cdp.send("Target.setAutoAttach", AUTO_ATTACH);
 			const tab = this.#tabs.values().next().value ?? (await this.#newTab());
 			if (life !== this.#life) throw closed();
-			this.#idle = setInterval(() => {
+			this.#tick = setInterval(() => {
 				if (this.#watchers.size === 0 && Date.now() - this.#used > IDLE_MS) void this.stop();
-			}, 60_000);
-			this.#idle.unref();
+				else void this.#refresh().catch(() => {});
+			}, REFRESH_MS);
+			this.#tick.unref();
 			this.#set({ ...this.#state, status: "running" });
 			await this.#showTab(tab);
 			// The home page failing to load is the page's to show, not a browser that failed to start.
@@ -462,12 +512,22 @@ export class ManagedBrowser {
 		await this.#titled(tab);
 	}
 
-	/** Reads where `tab` is now: Chromium tells a changed title a moment after the page loaded. */
+	/** Reads where `tab` is now: Chromium may keep the address as a page's title until it is asked. */
 	async #titled(tab: OpenTab): Promise<void> {
 		if (this.#tabs.get(tab.id) !== tab) return;
 		const { targetInfo } = await this.#send("Target.getTargetInfo", { targetId: tab.id });
 		tab.url = targetInfo.url;
 		tab.title = targetInfo.title;
+		this.#told();
+	}
+
+	/** Reads where every tab is: Chromium tells nobody of a title a page changes after it loaded. */
+	async #refresh(): Promise<void> {
+		const { targetInfos } = await this.#send("Target.getTargets");
+		for (const { targetId, url, title } of targetInfos) {
+			const tab = this.#tabs.get(targetId);
+			if (tab !== undefined) Object.assign(tab, { url, title });
+		}
 		this.#told();
 	}
 
@@ -617,7 +677,10 @@ export class ManagedBrowser {
 			case "Page.frameStoppedLoading": {
 				if (params.frameId !== tab.id) return;
 				tab.loading = method === "Page.frameStartedLoading";
-				if (!tab.loading) this.#wake(tab);
+				if (!tab.loading) {
+					this.#wake(tab);
+					void this.#titled(tab).catch(() => {});
+				}
 				this.#told();
 				return;
 			}
@@ -627,8 +690,14 @@ export class ManagedBrowser {
 				tab.refs = new Map();
 				tab.names = new Map();
 				tab.dialogs = [];
+				tab.console = [];
 				return;
 			}
+			case "Runtime.consoleAPICalled":
+			case "Runtime.exceptionThrown":
+			case "Log.entryAdded":
+				tab.console = [...tab.console, consoleMessageOf(method, params)].slice(-CONSOLE_MAX);
+				return;
 			case "Page.javascriptDialogOpening": {
 				tab.dialogs = [...tab.dialogs, String(params.message).slice(0, 1000)].slice(-DIALOGS_MAX);
 				// Leaving a page is what was asked; anything else a page asks gets no yes from here.
@@ -660,6 +729,8 @@ export class ManagedBrowser {
 				return;
 			}
 			tell("Page.enable");
+			tell("Runtime.enable");
+			tell("Log.enable");
 			tell("Page.setInterceptFileChooserDialog", { enabled: true });
 			tell("Emulation.setDeviceMetricsOverride", { ...VIEWPORT, deviceScaleFactor: 1, mobile: false });
 			const tab: OpenTab = {
@@ -669,6 +740,7 @@ export class ManagedBrowser {
 				title: target.title,
 				loading: false,
 				dialogs: [],
+				console: [],
 				refused: undefined,
 				refs: new Map(),
 				names: new Map(),
@@ -745,6 +817,26 @@ const FOCUS = `function (clear, text) {
 	}
 	return false;
 }`;
+
+/** A message of a page's console from the event `method` that brought it; a page chooses its text, so it is cut. */
+function consoleMessageOf(method: string, params: CdpObject): ConsoleMessage {
+	let level: string;
+	let text: string;
+	if (method === "Log.entryAdded") {
+		({ level } = params.entry);
+		text = [params.entry.text, params.entry.url].filter(Boolean).join(" ");
+	} else if (method === "Runtime.exceptionThrown") {
+		level = "error";
+		text = params.exceptionDetails.exception?.description ?? params.exceptionDetails.text;
+	} else {
+		level = params.type === "assert" ? "error" : params.type;
+		text = params.args.map((each: CdpObject) => String(each.value ?? each.description ?? each.type)).join(" ");
+	}
+	const known = CONSOLE_LEVELS.find((each) => each === level) ?? "info";
+	return { level: known, text: text.slice(0, 1000) };
+}
+
+const CONSOLE_LEVELS = ["debug", "info", "warning", "error"] as const;
 
 function isWeb(url: string): boolean {
 	return /^https?:/i.test(url);

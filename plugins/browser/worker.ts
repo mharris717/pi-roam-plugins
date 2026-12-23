@@ -35,11 +35,13 @@ import {
 	BrowserKind,
 	BrowserStatus,
 	ClickAt,
+	ConsoleAnswer,
 	ElementRef,
 	Inspection,
 	Tab,
 	TabAnswer,
 	TabId,
+	WaitAnswer,
 	WebAddress,
 } from "./contract.ts";
 
@@ -52,13 +54,16 @@ export default defineFacet((_host, self) => {
 		instructions: INSTRUCTIONS,
 		tools: ({ here }) => [
 			make(here),
-			tabs(),
+			listTabs(),
 			open(),
 			navigate(),
 			travel(),
 			inspect(),
 			screenshot(),
+			waitFor(),
+			readConsole(),
 			click(),
+			hover(),
 			type(),
 			press(),
 			close(),
@@ -67,13 +72,15 @@ export default defineFacet((_host, self) => {
 	});
 });
 
-/** How to use the tools, on demand (`api("rcarmo__browser__browser")`). */
+/** How to use the tools, on demand (`api("rcarmo__browser__cdp")`). */
 const INSTRUCTIONS = [
 	"A managed browser is a headless Chromium on the machine Pi Roam runs on, so it reaches what that machine reaches " +
 		"(a dev server on its localhost too). It starts at its home page the first time you act on it, keeps its cookies " +
 		"and sign-ins until it stops, and stops by itself after 30 minutes without use.",
 	"Look, act, look again: inspect gives the page as an outline with a `[ref=e12]` on what you can act on; click and " +
 		"type take that `ref`. A ref lasts until its page is left; after a refusal of a stale one, inspect again. " +
+		"On a long page give inspect a `find` text. " +
+		"wait_for waits for what a page shows later; console has its errors, for a site you build. " +
 		"screenshot shows what the outline can't: layout, images, canvases. Its pixels are the coordinates click takes.",
 	"Every tool acts on the shown tab unless you name one, and shows the tab it acted on: people with the browser open " +
 		"see each step, and may click and type in it themselves, for example to sign in where you must not.",
@@ -133,9 +140,9 @@ function make(here: SessionObjects["here"]) {
 	});
 }
 
-function tabs() {
+function listTabs() {
 	return defineTool({
-		name: "tabs",
+		name: "list-tabs",
 		subject: onBrowser,
 		description:
 			`Lists the tabs of a browser (${BROWSER_FROM}) and whether it runs: \`{ status, home, tabs }\`, each tab with ` +
@@ -201,8 +208,9 @@ function inspect() {
 			`Reads a tab's page (${BROWSER_FROM}) as its accessibility tree: a line per element with its role, name, state ` +
 			"and value, and `[ref=e12]` on what click and type can act on; frames included. Answers `{ tab, url, title, " +
 			"snapshot, cut, dialogs }`: `cut` when the page was longer than 48 KiB, `dialogs` the last messages the page " +
-			"asked in a dialog, each answered with Cancel.",
-		parameters: obj(AT),
+			"asked in a dialog, each answered with Cancel. With `find`, only the lines with that text (any case), each under " +
+			"the elements it lies in: cheaper on a long page; none is an empty snapshot.",
+		parameters: obj({ ...AT, find: opt(str({ min: 1, max: 200 })) }),
 		structuredOutputSchema: Inspection,
 		replay: "safe",
 		execute: async ({ browser, ...args }, _api, context) => {
@@ -245,6 +253,65 @@ function screenshot() {
 				structuredOutput: { image, ...rest },
 			};
 		},
+	});
+}
+
+function waitFor() {
+	return defineTool({
+		name: "wait-for",
+		subject: onBrowser,
+		description:
+			`Waits until a tab's page (${BROWSER_FROM}) shows \`text\` (any case), or with \`gone\` no longer shows it, for ` +
+			"`seconds` at most (10 without it). Answers `{ tab, url, title, met }`: `met` false when the time ran out.",
+		parameters: obj({
+			...AT,
+			text: str({ min: 1, max: 200 }),
+			gone: opt(lit(true)),
+			seconds: opt(int({ min: 1, max: 30 })),
+		}),
+		structuredOutputSchema: WaitAnswer,
+		replay: "safe",
+		execute: async ({ browser, ...args }, _api, context) =>
+			answered(
+				await chord(
+					async (ctx) => (await getThingWith(BrowserKind, browser, "read", ctx)).waitFor(args, ctx),
+					context,
+				),
+			),
+	});
+}
+
+function readConsole() {
+	return defineTool({
+		name: "console",
+		subject: onBrowser,
+		description:
+			`Reads the console of a tab's page (${BROWSER_FROM}) since it was opened: what it logged, errors nobody caught ` +
+			"and loads that failed. Answers `{ tab, url, title, messages }`, each message `{ level, text }`, the last 100.",
+		parameters: obj(AT),
+		structuredOutputSchema: ConsoleAnswer,
+		replay: "safe",
+		execute: async ({ browser, ...args }, _api, context) =>
+			answered(
+				await chord(
+					async (ctx) => (await getThingWith(BrowserKind, browser, "read", ctx)).console(args, ctx),
+					context,
+				),
+			),
+	});
+}
+
+function hover() {
+	return defineTool({
+		name: "hover",
+		subject: onBrowser,
+		description:
+			`Moves the pointer over an element or a point in a tab (${BROWSER_FROM}), \`at\` as click takes it, and leaves it ` +
+			"there: for menus and hints that open under it. Answers `{ tab, url, title }`.",
+		parameters: obj({ ...AT, at: ClickAt }),
+		structuredOutputSchema: TabAnswer,
+		execute: async ({ browser, ...args }, _api, context) =>
+			answered(await driven(browser, context, (ref, ctx) => ref.hover(args, ctx))),
 	});
 }
 

@@ -140,3 +140,29 @@ function details(node: CdpObject): string {
 		typeof url === "string" && node.role?.value === "link" ? ` <${url.slice(0, 200)}>` : "",
 	].join("");
 }
+
+/**
+ * The lines of the outline `text` that say `find`, in any case, each under the lines it lies in; cut at `max`
+ * characters.
+ */
+export function foundIn(text: string, find: string, max: number): { readonly text: string; readonly cut: boolean } {
+	const wanted = find.toLowerCase();
+	const kept: string[] = [];
+	/** The lines around the one read now, those not kept yet, by how deep they are. */
+	let around: { readonly depth: number; readonly line: string }[] = [];
+	let size = 0;
+	for (const line of text.split("\n")) {
+		const depth = line.length - line.trimStart().length;
+		around = around.filter((each) => each.depth < depth);
+		if (!line.toLowerCase().includes(wanted)) {
+			around.push({ depth, line });
+			continue;
+		}
+		const lines = [...around.map((each) => each.line), line];
+		around = [];
+		size += lines.reduce((sum, each) => sum + each.length + 1, 0);
+		if (size > max) return { text: kept.join("\n"), cut: true };
+		kept.push(...lines);
+	}
+	return { text: kept.join("\n"), cut: false };
+}

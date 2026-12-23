@@ -81,7 +81,7 @@ function Tabs({ held }: Pick<BrowserProps, "held">) {
 	const action = useAction(held);
 	return (
 		<>
-			<div className={styles.tabs} data-browser-tabs="">
+			<div className={styles.tabs} data-alone={control === undefined ? "" : undefined} data-browser-tabs="">
 				{held.data.tabs.map(({ tab, title, url, active, loading }) => {
 					const name = url === "about:blank" || title === "" ? t("untitled") : title;
 					return (

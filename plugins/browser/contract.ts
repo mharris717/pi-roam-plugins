@@ -38,6 +38,9 @@ export const WebAddress = str({ min: 1, max: 4096, pattern: "^[hH][tT][tT][pP][s
 /** Whether a managed browser's Chromium runs. */
 export const BrowserStatus = oneOf("stopped", "starting", "running", "failed");
 
+/** Whether a managed browser's Chromium runs (see the schema). */
+export type BrowserStatus = Static<typeof BrowserStatus>;
+
 /** A tab's id: Chromium's own, new each time the browser starts. */
 export const TabId = str({ min: 1, max: 100, pattern: "^[A-Za-z0-9-]+$" });
 
@@ -53,8 +56,11 @@ export const TABS_MAX = 12;
 /** Which tab a call acts on: the shown one when left out. */
 const TAB = { tab: opt(TabId) };
 
+/** Where a tab is. */
+const PAGE = { tab: TabId, url: str(), title: str() };
+
 /** What an action answers: the tab it acted on, and where that is now. */
-export const TabAnswer = obj({ tab: TabId, url: str(), title: str() });
+export const TabAnswer = obj(PAGE);
 
 /** What an action answers (see the schema). */
 export type TabAnswer = Static<typeof TabAnswer>;
@@ -81,6 +87,24 @@ export type Inspection = Static<typeof Inspection>;
 
 /** The characters an inspection answers at most. */
 export const SNAPSHOT_MAX = 48 * 1024;
+
+/** How a wait for a page ended: `met` when it came to what was waited for. */
+export const WaitAnswer = obj({ ...PAGE, met: bool() });
+
+/** A message of a page's console: what it logged, an error nobody caught, or a load that failed. */
+export const ConsoleMessage = obj({ level: oneOf("debug", "info", "warning", "error"), text: str() });
+
+/** A message of a page's console (see the schema). */
+export type ConsoleMessage = Static<typeof ConsoleMessage>;
+
+/** A page's console since it was opened, the oldest first; only the last `CONSOLE_MAX` are kept. */
+export const ConsoleAnswer = obj({ ...PAGE, messages: arr(ConsoleMessage) });
+
+/** A page's console (see the schema). */
+export type ConsoleAnswer = Static<typeof ConsoleAnswer>;
+
+/** How many messages of its console a page keeps. */
+export const CONSOLE_MAX = 100;
 
 /** Where a click lands: an element, or a point of the viewport in CSS pixels. */
 export const ClickAt = union([
@@ -111,7 +135,7 @@ export const BrowserInput = obj({ home: WebAddress });
 export type BrowserInput = Static<typeof BrowserInput>;
 
 /** A managed browser: a headless Chromium on the machine Pi Roam runs on, started when it is first used. */
-export const BrowserKind = browserPlugin.thing("browser", {
+export const BrowserKind = browserPlugin.thing("cdp", {
 	version: 1,
 	make: { atLeast: editor },
 	state: {
@@ -124,7 +148,14 @@ export const BrowserKind = browserPlugin.thing("browser", {
 	methods: {
 		/** Where the page connects to see the shown tab live, for one use; the socket drives it only with Control. */
 		watchSocket: method(obj({}), obj({ url: str() })),
-		inspect: method(obj(TAB), Inspection),
+		/** With `find`, only the elements whose line has that text, each under the ones around it. */
+		inspect: method(obj({ ...TAB, find: opt(str({ min: 1, max: 200 })) }), Inspection),
+		/** Waits until the page shows `text`, or no longer does with `gone`; `met` says whether it came to that. */
+		waitFor: method(
+			obj({ ...TAB, text: str({ min: 1, max: 200 }), gone: opt(bool()), seconds: opt(int({ min: 1, max: 30 })) }),
+			WaitAnswer,
+		),
+		console: method(obj(TAB), ConsoleAnswer),
 		/** A picture of the viewport, or of the whole page (cut at a bounded height). */
 		screenshot: method(obj({ ...TAB, fullPage: opt(bool()) }), Screenshot),
 		/** Starts Chromium at its home page; nothing when it runs. */
@@ -145,6 +176,8 @@ export const BrowserKind = browserPlugin.thing("browser", {
 			}),
 			TabAnswer,
 		),
+		/** Moves the pointer there and leaves it: menus and hints open. */
+		hover: method(obj({ ...TAB, at: ClickAt }), TabAnswer),
 		/** Types into an element (the focused one without `ref`), after emptying it with `clear`. */
 		type: method(
 			obj({ ...TAB, ref: opt(ElementRef), text: str({ max: 20_000 }), clear: opt(bool()), submit: opt(bool()) }),
@@ -156,7 +189,7 @@ export const BrowserKind = browserPlugin.thing("browser", {
 	ticks: {
 		read: {
 			label: messages.message("tickWatch"),
-			gives: ["home", "status", "problem", "tabs", "watchSocket", "inspect", "screenshot"],
+			gives: ["home", "status", "problem", "tabs", "watchSocket", "inspect", "waitFor", "console", "screenshot"],
 			atLeast: viewer,
 		},
 		// Control also needs the machine Pi Roam runs on (Use for people, Work for agents), checked at each call: the
@@ -173,6 +206,7 @@ export const BrowserKind = browserPlugin.thing("browser", {
 				"navigate",
 				"travel",
 				"click",
+				"hover",
 				"type",
 				"press",
 			],
