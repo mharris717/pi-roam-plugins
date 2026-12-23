@@ -5,17 +5,20 @@ export interface SampleIconProps extends SVGProps<SVGSVGElement> {
 	readonly size?: number | string;
 }
 
-export function SampleIcon({ size = "1em", ...props }: SampleIconProps) {
+export function SampleIcon({ size = 20, ...props }: SampleIconProps) {
+	const named = props["aria-label"] != null || props["aria-labelledby"] != null;
 	return (
 		<svg
+			{...props}
 			xmlns="http://www.w3.org/2000/svg"
 			viewBox="0 0 64 64"
-			width={size}
-			height={size}
+			width={props.width ?? size}
+			height={props.height ?? size}
 			fill="none"
-			aria-hidden="true"
+			role={props.role ?? (named ? "img" : undefined)}
+			aria-hidden={props["aria-hidden"] ?? (named ? undefined : true)}
+			focusable={props.focusable ?? "false"}
 			data-sample-icon=""
-			{...props}
 		>
 			<rect
 				x="2"

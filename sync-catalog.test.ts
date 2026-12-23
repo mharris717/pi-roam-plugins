@@ -2,7 +2,7 @@ import { describe, expect, test } from "bun:test";
 import { mkdtemp, mkdir, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { generateCatalog } from "./scripts/sync-catalog.ts";
+import { assertPureCommonMark, generateCatalog } from "./scripts/sync-catalog.ts";
 
 describe("sync-catalog", () => {
 	test("generates deterministic catalog metadata for valid plugins", async () => {
@@ -83,6 +83,44 @@ describe("sync-catalog", () => {
 			await writeFile(join(root, "plugins", "bad", "server.ts"), "export default {};\n");
 
 			await expect(generateCatalog(root)).rejects.toThrow(/host package "react"/);
+		} finally {
+			await rm(root, { recursive: true, force: true });
+		}
+	});
+
+	test("rejects raw HTML in plugin READMEs while allowing HTML inside code spans/fences", () => {
+		expect(() => assertPureCommonMark("# Sample counter\n\nUse `<picture>` in HTML.\n\n```html\n<img src=\"x\"/>\n```\n", "ok.md")).not.toThrow();
+		expect(() => assertPureCommonMark("# Sample counter\n\n<picture><img src=\"./icon.svg\"/></picture>\n", "bad.md")).toThrow(/raw HTML/);
+	});
+
+	test("enforces rcarmo.<slug> single-word plugin namespacing", async () => {
+		const root = await mkdtemp(join(tmpdir(), "piroam-cat-ns-"));
+		try {
+			await mkdir(join(root, "plugins", "alpha"), { recursive: true });
+			await writeFile(join(root, "package.json"), JSON.stringify({ name: "test", private: true }));
+			await writeFile(
+				join(root, "plugins", "alpha", "plugin.json"),
+				JSON.stringify({
+					name: "other.alpha",
+					version: "0.1.0",
+					title: "Alpha",
+					description: "Alpha.",
+					default: "off",
+				}),
+			);
+			await writeFile(
+				join(root, "plugins", "alpha", "package.json"),
+				JSON.stringify({
+					name: "@rcarmo/alpha",
+					version: "0.1.0",
+					peerDependencies: { "@earendil-works/pi-roam": "^1.10.0" },
+				}),
+			);
+			await writeFile(join(root, "plugins", "alpha", "README.md"), "# Alpha\n");
+			await writeFile(join(root, "plugins", "alpha", "CHANGELOG.md"), "## [0.1.0]\n");
+			await writeFile(join(root, "plugins", "alpha", "server.ts"), "export default {};\n");
+
+			await expect(generateCatalog(root)).rejects.toThrow(/must equal "rcarmo\.alpha"/);
 		} finally {
 			await rm(root, { recursive: true, force: true });
 		}

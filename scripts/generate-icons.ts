@@ -96,12 +96,12 @@ export const ICON_ITEMS: readonly IconManifestItem[] = [
 	},
 	{
 		slug: "sample",
-		title: "Sample Counter",
+		title: "Sample counter",
 		pluginName: "rcarmo.sample",
 		issueNumber: null,
 		tier: "starter",
 		tierLabel: "SEED",
-		roamManifestIcon: "shapes",
+		roamManifestIcon: "plug_connect",
 		subtitle: "Reference Plugin",
 		summary: "Starter reference plugin demonstrating a Pi Roam thing kind, live server state, React view, and automated tests.",
 		...itemPaths("sample"),
@@ -817,8 +817,9 @@ function svgElementToJsx(xml: string, indent: string): string {
 }
 
 /**
- * Emits a React TSX component that natively adapts to Pi Roam’s Elanor light/dark
- * semantic tokens (`--semantic-color-*`) as well as catalog `--pmw-*` variables.
+ * Emits a React TSX component matching Elanor’s `ElanorIcon` contract (`size = 20` default,
+ * `width`/`height` overrideable, `aria-hidden` unless labeled) and binding to Pi Roam’s
+ * native `--semantic-color-*` light/dark tokens as well as catalog `--pmw-*` variables.
  */
 export function renderPluginIconTsx(slug: string, componentName: string): string {
 	const spec = ICON_SPECS[slug];
@@ -836,17 +837,20 @@ export interface ${componentName}Props extends SVGProps<SVGSVGElement> {
 	readonly size?: number | string;
 }
 
-export function ${componentName}({ size = "1em", ...props }: ${componentName}Props) {
+export function ${componentName}({ size = 20, ...props }: ${componentName}Props) {
+	const named = props["aria-label"] != null || props["aria-labelledby"] != null;
 	return (
 		<svg
+			{...props}
 			xmlns="http://www.w3.org/2000/svg"
 			viewBox="0 0 64 64"
-			width={size}
-			height={size}
+			width={props.width ?? size}
+			height={props.height ?? size}
 			fill="none"
-			aria-hidden="true"
+			role={props.role ?? (named ? "img" : undefined)}
+			aria-hidden={props["aria-hidden"] ?? (named ? undefined : true)}
+			focusable={props.focusable ?? "false"}
 			data-${slug}-icon=""
-			{...props}
 		>
 			<rect
 				x="2"

@@ -4,7 +4,7 @@ import { samplePlugin } from "./plugin.ts";
 
 export const messages = samplePlugin.messages({
 	en: {
-		kindTitle: "Sample Counter",
+		kindTitle: "Sample counter",
 		view: "Count",
 		tickRead: "Read",
 		tickWrite: "Count",

@@ -1,3 +1,10 @@
+## [0.1.3]
+
+### Fixed
+
+- Removed raw `<picture>`/`<img>` HTML from `README.md` (Pi Roam’s Plugins page renders pure CommonMark without raw HTML pass-through).
+- Changed `plugin.json` `"icon"` from Pi Roam’s generic `"shapes"` fallback to `"plug_connect"`, adopted sentence-case title (`"Sample counter"`), and aligned `SampleIcon` default `size = 20` with Elanor’s icon contract.
+
 ## [0.1.2]
 
 ### Added

@@ -137,6 +137,24 @@ function detectFacets(pluginDir: string): string[] {
 }
 
 const GITHUB_LOGIN_RE = /^[a-zA-Z0-9](?:[a-zA-Z0-9-]{0,37}[a-zA-Z0-9])?$/;
+const SINGLE_WORD_SLUG_RE = /^[a-z][a-z0-9]*$/;
+const RAW_HTML_TAG_RE =
+	/<\/?(?:picture|source|img|div|span|p|a|details|summary|table|thead|tbody|tr|td|th|br|hr|script|style|iframe|svg)\b/i;
+
+/**
+ * Pi Roam's `<Markdown>` renderer on the Plugins page renders pure CommonMark without
+ * raw HTML pass-through (raw `<picture>` / `<img>` tags display as literal text).
+ */
+export function assertPureCommonMark(markdown: string, label: string): void {
+	const withoutFences = markdown.replace(/```[\s\S]*?```|~~~[\s\S]*?~~~/g, "");
+	const withoutInlineCode = withoutFences.replace(/`[^`\n]+`/g, "");
+	const match = RAW_HTML_TAG_RE.exec(withoutInlineCode);
+	if (match) {
+		throw new Error(
+			`${label}: raw HTML (${match[0]}...) is not supported in Pi Roam plugin Markdown; use pure CommonMark`,
+		);
+	}
+}
 
 function normalizePerson(raw: RawPersonSpec, contextLabel: string): CatalogPerson {
 	if (typeof raw === "string") {
@@ -214,8 +232,15 @@ export async function generateCatalog(repoRoot: string): Promise<Catalog> {
 		const readme = await readFile(readmePath, "utf8");
 		const changelog = await readFile(changelogPath, "utf8");
 
-		if (!manifest.name || /^(pi|earendil|mcp)(\.|$)/.test(manifest.name)) {
-			throw new Error(`plugins/${slug}: invalid or reserved plugin name "${manifest.name}"`);
+		if (!SINGLE_WORD_SLUG_RE.test(slug)) {
+			throw new Error(
+				`plugins/${slug}: folder slug must be a single lowercase alphanumeric word (no hyphens) to avoid dashedNameWarning in Code Mode`,
+			);
+		}
+		if (manifest.name !== `rcarmo.${slug}`) {
+			throw new Error(
+				`plugins/${slug}: plugin.json name ("${manifest.name}") must equal "rcarmo.${slug}"`,
+			);
 		}
 		if (seenPluginNames.has(manifest.name)) {
 			throw new Error(`Duplicate plugin name "${manifest.name}"`);
@@ -229,6 +254,18 @@ export async function generateCatalog(repoRoot: string): Promise<Catalog> {
 		}
 		if (manifest.default !== "off") {
 			throw new Error(`plugins/${slug}: plugin.json must set "default": "off" so suite installs stay opt-in`);
+		}
+
+		assertPureCommonMark(readme, `plugins/${slug}/README.md`);
+		assertPureCommonMark(changelog, `plugins/${slug}/CHANGELOG.md`);
+		const pluginDocsDir = join(pluginDir, "docs");
+		if (existsSync(pluginDocsDir)) {
+			for (const docEntry of await readdir(pluginDocsDir, { withFileTypes: true })) {
+				if (docEntry.isFile() && docEntry.name.endsWith(".md")) {
+					const docText = await readFile(join(pluginDocsDir, docEntry.name), "utf8");
+					assertPureCommonMark(docText, `plugins/${slug}/docs/${docEntry.name}`);
+				}
+			}
 		}
 
 		const firstHeading = readme.split(/\r?\n/).find((line) => line.startsWith("# "));

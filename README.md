@@ -43,7 +43,7 @@ pi-roam plugin on rcarmo.sample
 
 | Icon | Plugin | ID | Version | Maintainer | Facets | Description |
 |---|---|---|---|---|---|---|
-| <picture><source media="(prefers-color-scheme: dark)" srcset="assets/icons/dark/sample.svg" /><img src="assets/icons/light/sample.svg" width="36" height="36" alt="Sample Counter" /></picture> | [`sample`](plugins/sample/) | `rcarmo.sample` | `0.1.2` | [`@rcarmo`](https://github.com/rcarmo) | `server`, `web` | Starter reference plugin demonstrating a Pi Roam thing kind, live server state, light/dark-adaptive **Pi Mosaic & Wire** icon (`SampleIcon`), React view, and automated tests. |
+| <picture><source media="(prefers-color-scheme: dark)" srcset="assets/icons/dark/sample.svg" /><img src="assets/icons/light/sample.svg" width="36" height="36" alt="Sample counter" /></picture> | [`sample`](plugins/sample/) | `rcarmo.sample` | `0.1.3` | [`@rcarmo`](https://github.com/rcarmo) | `server`, `web` | Starter reference plugin demonstrating a Pi Roam thing kind, live server state, light/dark-adaptive **Pi Mosaic & Wire** icon (`SampleIcon`), React view, and automated tests. |
 
 ---
 
