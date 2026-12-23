@@ -134,6 +134,7 @@ function TableGrid({ table: { rows } }: { readonly table: TextTable }) {
 											setFilters(next);
 										}}
 										placeholder={t("filter")}
+										size={1}
 										title={t("filterHelp")}
 										type="text"
 										value={filters.get(column) ?? ""}
@@ -150,7 +151,7 @@ function TableGrid({ table: { rows } }: { readonly table: TextTable }) {
 									const text = cells[column] ?? "";
 									return (
 										<td
-											data-number={readNumber(text) === undefined ? undefined : ""}
+											data-number={isAmount(text) ? "" : undefined}
 											key={column}
 											title={text.length > 40 ? text : undefined}
 										>
@@ -184,6 +185,11 @@ function TableGrid({ table: { rows } }: { readonly table: TextTable }) {
 			)}
 		</div>
 	);
+}
+
+/** Whether `text` reads as an amount: a code with leading zeros doesn't. */
+function isAmount(text: string): boolean {
+	return !/^0\d/.test(text) && readNumber(text) !== undefined;
 }
 
 /** What a press on `column`'s head makes of the order: up, then down, then as in the file. */

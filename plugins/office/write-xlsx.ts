@@ -19,7 +19,12 @@ const Cell = union([
 	nul(),
 	obj({
 		value: opt(union([str(), num(), bool()])),
-		formula: opt(described(str({ min: 1, max: 8_192 }), "Such as `SUM(B2:B9)`; Excel computes it on opening.")),
+		formula: opt(
+			described(
+				str({ min: 1, max: 8_192 }),
+				"Such as `SUM(B2:B9)`. Give what it comes to as `value` too: Excel computes it again on opening, but a viewer shows only what the file holds.",
+			),
+		),
 		date: opt(described(str(), "An ISO date, time or both: `2026-01-31`, `2026-01-31T09:30`.")),
 		format,
 		bold: opt(bool()),
@@ -175,10 +180,15 @@ function contentOf(
 	{ value, formula, date }: Exclude<CellToWrite, string | number | boolean | null>,
 	reference: string,
 ): { readonly content: string; readonly type?: string; readonly shown: string; readonly format?: string } {
-	if ([value, formula, date].filter((given) => given !== undefined).length > 1)
-		throw new NotWritable(`${reference} has more than one of \`value\`, \`formula\` and \`date\``);
-	if (formula !== undefined)
-		return { content: `<f>${escaped(withPrefixes(formula.trim().replace(/^=/, "")))}</f>`, shown: "" };
+	if (date !== undefined && (value !== undefined || formula !== undefined))
+		throw new NotWritable(`${reference} has a \`date\` beside a \`value\` or a \`formula\``);
+	if (formula !== undefined) {
+		const written = `<f>${escaped(withPrefixes(formula.trim().replace(/^=/, "")))}</f>`;
+		if (value === undefined) return { content: written, shown: "" };
+		const type = typeof value === "string" ? "str" : typeof value === "boolean" ? "b" : undefined;
+		const stored = typeof value === "boolean" ? String(Number(value)) : escaped(String(value));
+		return { content: `${written}<v>${stored}</v>`, shown: String(value), ...(type === undefined ? {} : { type }) };
+	}
 	if (date !== undefined) {
 		const { serial, format } = serialOf(date, reference);
 		return { content: `<v>${serial}</v>`, shown: format, format };

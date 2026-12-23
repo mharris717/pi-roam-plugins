@@ -23,10 +23,13 @@ export function openOpenSheet(file: PackageFile): Workbook {
 	};
 }
 
-/** `attributes`' value of `name` whatever its prefix. */
-function named(attributes: Readonly<Record<string, string>>, name: string): string | undefined {
-	for (const [key, value] of Object.entries(attributes)) if (localName(key) === name) return value;
-	return undefined;
+/** An element's attributes by their local names. */
+type Attributes = Readonly<Record<string, string | undefined>>;
+
+function localNamed(attributes: Readonly<Record<string, string>>): Attributes {
+	const named: Record<string, string> = Object.create(null);
+	for (const key in attributes) named[localName(key)] = attributes[key] ?? "";
+	return named;
 }
 
 /**
@@ -41,16 +44,17 @@ function sheetsIn(content: string) {
 	let style = "";
 	let depth = 0;
 	scanXml(content, {
-		open: (name, attributes, end) => {
-			if (name === "style") style = named(attributes, "name") ?? "";
-			else if (name === "table-properties" && named(attributes, "display") === "false") hidden.add(style);
+		open: (name, written, end) => {
+			const attributes = localNamed(written);
+			if (name === "style") style = attributes.name ?? "";
+			else if (name === "table-properties" && attributes.display === "false") hidden.add(style);
 			else if (name === "table-column-properties") {
-				const width = characters(named(attributes, "column-width"));
+				const width = characters(attributes["column-width"]);
 				if (width !== undefined) widths.set(style, width);
 			} else if (name === "table" && depth++ === 0) {
 				sheets.push({
-					name: named(attributes, "name") ?? "",
-					hidden: hidden.has(named(attributes, "style-name") ?? ""),
+					name: attributes.name ?? "",
+					hidden: hidden.has(attributes["style-name"] ?? ""),
 					part: String(sheets.length),
 				});
 				places.push({ start: end, end });
@@ -78,7 +82,7 @@ function readSheet(content: string, widths: ReadonlyMap<string, number>, wanted:
 	let rows = 1;
 	let repeated = 0;
 	let cells: { readonly column: number; readonly count: number; readonly cell: Filled }[] = [];
-	let cell: { attributes: Readonly<Record<string, string>>; covered: boolean; lines: string[] } | undefined;
+	let cell: { attributes: Attributes; covered: boolean; lines: string[] } | undefined;
 	/** How deep in what a cell carries beside its text: a comment, a drawing. */
 	let beside = 0;
 	let inText = 0;
@@ -88,7 +92,8 @@ function readSheet(content: string, widths: ReadonlyMap<string, number>, wanted:
 	};
 
 	scanXml(content, {
-		open: (name, attributes) => {
+		open: (name, written) => {
+			const attributes = localNamed(written);
 			if (name === "table") depth++;
 			if (depth > 0) return;
 			if (name === "annotation" || name === "shapes" || name === "frame" || name === "custom-shape") beside++;
@@ -96,8 +101,8 @@ function readSheet(content: string, widths: ReadonlyMap<string, number>, wanted:
 			switch (name) {
 				case "table-column": {
 					const count = counted(attributes, "number-columns-repeated");
-					const wide = widths.get(named(attributes, "style-name") ?? "");
-					const hidden = named(attributes, "visibility") === "collapse";
+					const wide = widths.get(attributes["style-name"] ?? "");
+					const hidden = attributes.visibility === "collapse";
 					// The last column's style often runs to the sheet's edge: only the columns a window may show are kept.
 					for (let next = width; next < Math.min(width + count, 1_024); next++)
 						if (hidden || wide !== undefined) sheet.widths.set(next, hidden ? 0 : (wide ?? 10));
@@ -117,7 +122,7 @@ function readSheet(content: string, widths: ReadonlyMap<string, number>, wanted:
 					if (inText++ === 0) cell?.lines.push("");
 					break;
 				case "s":
-					write(" ".repeat(Math.min(1_000, Number(named(attributes, "c") ?? 1) || 1)));
+					write(" ".repeat(Math.min(1_000, Number(attributes.c ?? 1) || 1)));
 					break;
 				case "tab":
 					write("\t");
@@ -168,29 +173,29 @@ function readSheet(content: string, widths: ReadonlyMap<string, number>, wanted:
 type Filled = { readonly value: CellValue; readonly text: string; readonly formula?: string };
 
 /** The cell its `attributes` and shown `text` make; `undefined` for an empty one. */
-function filledBy(attributes: Readonly<Record<string, string>>, text: string): Filled | undefined {
-	const formula = formulaOf(named(attributes, "formula"));
+function filledBy(attributes: Attributes, text: string): Filled | undefined {
+	const formula = formulaOf(attributes.formula);
 	const value = cellValue(attributes, text);
 	if (value === "" && formula === undefined) return undefined;
 	return { value, text: text === "" ? String(value) : text, ...(formula === undefined ? {} : { formula }) };
 }
 
-function cellValue(attributes: Readonly<Record<string, string>>, text: string): CellValue {
-	switch (named(attributes, "value-type")) {
+function cellValue(attributes: Attributes, text: string): CellValue {
+	switch (attributes["value-type"]) {
 		case "float":
 		case "percentage":
 		case "currency": {
-			const number = Number(named(attributes, "value"));
+			const number = Number(attributes.value);
 			return Number.isFinite(number) ? number : text;
 		}
 		case "boolean":
-			return named(attributes, "boolean-value") === "true";
+			return attributes["boolean-value"] === "true";
 		case "date":
-			return named(attributes, "date-value") ?? text;
+			return attributes["date-value"] ?? text;
 		case "time":
-			return clockTime(named(attributes, "time-value")) ?? text;
+			return clockTime(attributes["time-value"]) ?? text;
 		default:
-			return named(attributes, "string-value") ?? text;
+			return attributes["string-value"] ?? text;
 	}
 }
 
@@ -220,8 +225,8 @@ function formulaOf(written: string | undefined): string | undefined {
 	);
 }
 
-function counted(attributes: Readonly<Record<string, string>>, name: string): number {
-	const count = Number(named(attributes, name) ?? 1);
+function counted(attributes: Attributes, name: string): number {
+	const count = Number(attributes[name] ?? 1);
 	return Number.isInteger(count) && count > 0 ? Math.min(count, ROWS_MAX) : 1;
 }
 

@@ -21,7 +21,7 @@ describe("a written workbook", () => {
 					rows: [
 						["Region", "Sum", "When", "Ok"],
 						["<North>\nand \u0001more", 1200.5, { date: "2026-01-31T09:30" }, true],
-						["=1+1", { formula: "=SUM(B2:B2)" }, { date: "1900-02-01" }, null],
+						["=1+1", { formula: "=SUM(B2:B2)", value: 1200.5 }, { date: "1900-02-01" }, null],
 						["007", { formula: 'TEXTJOIN(",",TRUE,A2:A3)&"SORT("' }, { value: 0.125, format: "0.0%" }],
 					],
 					columns: [{}, { format: "#,##0.00" }],
@@ -50,7 +50,7 @@ describe("a written workbook", () => {
 		assert.deepEqual(rows, [
 			["Region", "Sum", "When", "Ok"],
 			["<North>\nand more", 1200.5, "2026-01-31T09:30:00", true],
-			["=1+1", null, "1900-02-01", null],
+			["=1+1", 1200.5, "1900-02-01", null],
 			["007", null, 0.125, null],
 		]);
 		assert.deepEqual(formulas, [
@@ -75,7 +75,7 @@ describe("a written workbook", () => {
 				],
 				/two sheets/,
 			],
-			[[{ name: "A", rows: [[{ value: 1, formula: "B1" }]] }], /A1 has more than one/],
+			[[{ name: "A", rows: [[{ value: 1, date: "2026-01-01" }]] }], /A1 has a `date` beside/],
 			[[{ name: "A", rows: [["x", { date: "31.01.2026" }]] }], /B1: .* no ISO date/],
 			[[{ name: "A", rows: [[{ date: "2026-02-30" }]] }], /no ISO date/],
 			[[{ name: "A", rows: [[{ date: "1899-01-01" }]] }], /no dates before 1900/],

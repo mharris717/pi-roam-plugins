@@ -95,7 +95,7 @@ const writeXlsxTool = defineTool({
 	name: agentTool(OfficeToolsKind.name, "write-xlsx"),
 	description:
 		"Writes a new Excel workbook (XLSX) from sheets of rows: numbers, texts, booleans, dates and formulas, with number " +
-		"formats. The first row is a head: bold, kept in sight, with filters. Formulas compute when the file is opened.",
+		"formats. The first row is a head: bold, kept in sight, with filters. A formula's value is computed when Excel opens the file.",
 	parameters: obj({ path, sheets: arr(SheetToWrite), title, author, overwrite }),
 	structuredOutputSchema: obj({
 		...Written,
