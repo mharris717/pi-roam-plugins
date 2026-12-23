@@ -3,16 +3,17 @@ import { afterEach, it } from "node:test";
 import { fileURLToPath } from "node:url";
 import { BACKGROUND_CONTEXT as context } from "@earendil-works/pi-roam/v1";
 import { fauxAssistantMessage, fauxToolCall } from "@earendil-works/pi-roam/v1/server";
-import { owner, person, TEST_MODEL_PROVIDER, testHarness, testServer } from "@earendil-works/pi-roam/v1/testing";
-import { EditorSource } from "../contract.ts";
-import { DEFAULT_EDITOR_URL, EDITOR_URL_VARIABLE } from "../editor-url.ts";
+import { kindServer, refused, TEST_MODEL_PROVIDER, testHarness, testServer } from "@earendil-works/pi-roam/v1/testing";
+import { DiagramKind } from "../contract.ts";
+import { EDITOR_PATH, EDITOR_VERSION } from "../editor-address.ts";
+import { drawioPlugin } from "../plugin.ts";
+import drawioServer from "../server.ts";
 import { connector, file, shape } from "./diagrams.ts";
 
 const ROOT = fileURLToPath(new URL("../", import.meta.url));
 const cleanups: (() => Promise<void>)[] = [];
 
 afterEach(async () => {
-	delete process.env[EDITOR_URL_VARIABLE];
 	for (const end of cleanups.splice(0).reverse()) await end();
 });
 
@@ -22,36 +23,72 @@ async function serving() {
 	return server;
 }
 
-/** The editor's address as `who` reads it, and the page's `frame-src`. */
-async function source(server: Awaited<ReturnType<typeof serving>>, who: Awaited<ReturnType<typeof owner>>) {
-	const client = await server.client(who, context);
-	const held = client.hold(EditorSource, {}, context);
-	const watch = await held.url.watch(context);
-	const url = watch.value;
-	await watch.stop();
-	held.release();
-	const response = await fetch(`http://127.0.0.1:${server.port}/`);
-	const csp = response.headers.get("content-security-policy") ?? "";
-	return { url, frames: /frame-src ([^;]*)/.exec(csp)?.[1]?.split(" ") ?? [] };
-}
+const EDITOR = `${EDITOR_PATH}/${EDITOR_VERSION}`;
 
-it("lets every signed-in person's page frame draw.io's host, and no other", async () => {
+it("frames its own copy of draw.io, which connects nowhere and has no origin", async () => {
 	const server = await serving();
-	for (const who of [await owner(server, context), await person(server, { name: "Vera" }, context)]) {
-		const { url, frames } = await source(server, who);
-		assert.equal(url, DEFAULT_EDITOR_URL);
-		assert.ok(frames.includes("https://embed.diagrams.net"), frames.join(" "));
-	}
+	const at = `http://127.0.0.1:${server.port}`;
+	const roam = await fetch(`${at}/`);
+	assert.match(roam.headers.get("content-security-policy") ?? "", /frame-src [^;]*'self'/);
+
+	const page = await fetch(`${at}${EDITOR}/index.html?embed=1`);
+	assert.equal(page.status, 200);
+	const csp = new Map(
+		(page.headers.get("content-security-policy") ?? "").split("; ").map((directive) => {
+			const [name = "", ...sources] = directive.split(" ");
+			return [name, sources];
+		}),
+	);
+	assert.deepEqual(csp.get("default-src"), ["'none'"]);
+	assert.deepEqual(csp.get("connect-src"), ["data:", "blob:"]);
+	assert.deepEqual(csp.get("frame-ancestors"), ["'self'"]);
+	assert.ok(csp.get("sandbox")?.includes("allow-scripts"));
+	for (const never of ["allow-same-origin", "allow-top-navigation"]) assert.ok(!csp.get("sandbox")?.includes(never));
+	const html = await page.text();
+	assert.doesNotMatch(html, /<script src|<link /, "the page loads nothing itself");
+	assert.match(html, /piRoamFile/);
 	assert.deepEqual(server.errors, []);
 });
 
-it("frames the copy the server's environment names instead", async () => {
-	process.env[EDITOR_URL_VARIABLE] = "https://draw.example.test/app/";
+it("serves draw.io's files as the zip holds them, and nothing beside them", async () => {
 	const server = await serving();
-	const { url, frames } = await source(server, await owner(server, context));
-	assert.equal(url, "https://draw.example.test/app/");
-	assert.ok(frames.includes("https://draw.example.test"));
-	assert.ok(!frames.includes("https://embed.diagrams.net"));
+	const get = (path: string, headers = {}) => fetch(`http://127.0.0.1:${server.port}${path}`, { headers });
+	const app = await get(`${EDITOR}/js/app.min.js`);
+	assert.equal(app.headers.get("content-type"), "text/javascript; charset=utf-8");
+	assert.match(app.headers.get("cache-control") ?? "", /immutable/);
+	assert.ok(
+		(await app.text()).includes(`EditorUi.VERSION="${EDITOR_VERSION}"`),
+		"the address names the packed release",
+	);
+	const picture = await get(`${EDITOR}/images/sidebar-flowchart.png`);
+	assert.deepEqual([...new Uint8Array(await picture.arrayBuffer())].slice(1, 4), [...Buffer.from("PNG")]);
+	for (const none of [`${EDITOR}/nothing.js`, `${EDITOR}/js`, `${EDITOR_PATH}/1.0.0/index.html`, `${EDITOR}/LICENSE`])
+		assert.equal((await get(none)).status, 404, none);
+	assert.equal((await get(`${EDITOR}/..%2f..%2fserver.ts`)).status, 400);
+	const elsewhere = await get(`${EDITOR}/js/main.js`, { "Sec-Fetch-Site": "cross-site" });
+	assert.equal(elsewhere.status, 403, "no other site loads from here");
+	assert.deepEqual(server.errors, []);
+});
+
+it("lets an Editor switch a tool, a Viewer only see it, and hides it without a role", async () => {
+	const kinds = await kindServer({ name: drawioPlugin.name, root: ROOT, server: drawioServer }, DiagramKind, context);
+	cleanups.push(() => kinds.close());
+	const tools = await kinds.thingIn(kinds.pi, "Draw.io", { disabled: [] });
+	const editor = await kinds.person("Ada");
+	const viewer = await kinds.person("Vera");
+	await kinds.role(kinds.pi, kinds.pi, { kind: "person", person: viewer.person }, "viewer");
+	await kinds.holding(editor, kinds.pi, tools, async (held, ctx) => {
+		assert.deepEqual(await held.switchTool!({ tool: "inspect", on: false }, ctx), ["inspect"]);
+	});
+	await kinds.holding(viewer, kinds.pi, tools, async (held) => {
+		assert.deepEqual(held.disabled?.value, ["inspect"]);
+		assert.equal(held.switchTool, undefined);
+	});
+	await kinds.role(kinds.pi, tools, { kind: "person", person: viewer.person }, "none");
+	await refused(
+		kinds.holding(viewer, kinds.pi, tools, async () => {}),
+		"forbidden",
+	);
 });
 
 it("gives agents validate and inspect in code mode", async () => {

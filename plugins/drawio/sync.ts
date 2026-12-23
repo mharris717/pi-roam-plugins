@@ -34,6 +34,9 @@ export type SyncState =
 	| { readonly kind: "loading" | "saved" | "saving" | "gone" | "plain" }
 	| { readonly kind: "broken" | "failed"; readonly why: string };
 
+/** A page of a diagram. */
+export type DiagramPage = { readonly id: string; readonly name: string };
+
 /** How long after an edit it is saved, in milliseconds: a drag is one save. */
 export const SAVE_AFTER = 300;
 
@@ -71,6 +74,15 @@ export class DiagramSync {
 		this.#file = options.file;
 		this.#editable = options.editable;
 		this.#onState = options.onState;
+	}
+
+	/** The diagram's pages as the file has them, none while it can't be read. */
+	get pages(): readonly DiagramPage[] {
+		return (this.#theirs?.root.children ?? []).flatMap((child) =>
+			child.name === "diagram"
+				? [{ id: child.attributes.get("id") ?? "", name: child.attributes.get("name") ?? "" }]
+				: [],
+		);
 	}
 
 	/** The editor is up (again: a frame moved in the page loads anew): it gets the diagram with every unsaved edit. */

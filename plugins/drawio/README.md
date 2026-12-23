@@ -8,7 +8,7 @@ Opens `.drawio`, `.dio`, and `.drawio.svg` files as live diagrams in the File pa
 - **Agent edits appear while you draw:** When an agent writes to the open file, its changes show up within about two seconds and your selection stays. Edits made on both sides are merged cell by cell and attribute by attribute; where both set the same attribute, your drawing wins, and a cell one side deleted stays if the other side changed it.
 - **Plain XML that diffs:** Files are saved uncompressed with one element per line, so agents can edit them as text and Git shows what moved. Older compressed diagrams open as they are and are saved as plain XML on your first edit. Opening a file never changes it.
 - **SVG files that hold a diagram:** A `.drawio.svg` or `.dio.svg` file is drawn again on every save and stays a normal picture everywhere else. An SVG without a diagram shows as a picture, never as a document that runs scripts.
-- **View only where you may only read:** With Read alone on the machine you get draw.io's viewer, following the file live.
+- **View only where you may only read:** With Read alone on the machine you get draw.io's viewer, following the file live. Tabs above the diagram turn its pages.
 - **Never writes over a file it can't read:** If a file is broken, half-written, or gone, the pane says why and keeps your unsaved edits until it is back.
 
 ## Agent tools
@@ -24,7 +24,7 @@ To start a new diagram, ask an agent for one, or open an empty file named `somet
 
 ## How it works
 
-The editor runs in a sandboxed frame of its own origin and exchanges the diagram with the page as messages. The page reads and writes the file through Pi Roam's own file access as you, so the server checks your access to the machine on every call. The plugin's server part only tells the page which editor to load and allows that one origin in the page's content security policy.
+The editor runs in a sandboxed frame with an origin of its own, so draw.io's code reaches nothing of Pi Roam's: not your sign-in, not your sessions, not the page around it. It exchanges the diagram with the File pane as messages. The pane reads and writes the file through Pi Roam's own file access as you, so the server checks your access to the machine on every call.
 
 ```mermaid
 ---
@@ -46,20 +46,17 @@ Edit · Validate · Inspect`"]
   Agent -->|"Write"| File
 ```
 
-## Where the editor comes from
+## The editor is included
 
-draw.io's web app is about 140 MB, so it is not part of this plugin. By default the browser loads it from `https://embed.diagrams.net/`, draw.io's public host for embedding. The diagram itself stays in your browser and on your machine: it is passed to the frame as a message, and the editor runs in its stealth mode, which turns off the features that contact draw.io's servers.
+The plugin ships the browser files of [draw.io](https://github.com/jgraph/drawio) 33.0.9, about 24 MB compressed, with its shape libraries, languages, formulas, and layouts. Your Pi Roam server hands them to the page, so the editor works without internet access and no diagram goes to draw.io's servers: the frame may not connect anywhere. The one thing it loads from elsewhere is a picture that a diagram names by an `https` address.
 
-To keep everything on your own network, serve a copy of [draw.io's web app](https://github.com/jgraph/drawio) and name it in the Pi Roam server's environment before it starts:
+draw.io's template gallery and its cloud storages are left out. Settings you change in the editor last until you close the file.
 
-```sh
-PI_ROAM_DRAWIO_URL=https://drawio.example.com/
-```
-
-Serve that copy from a different origin than Pi Roam (another host name or port). On Pi Roam's own origin its scripts could act as you, so the plugin locks it down and it won't start.
+draw.io is under the Apache License 2.0; its icons and stencils may not be used in Atlassian products. The details are in `vendor/drawio/NOTICE.md`. This plugin is not affiliated with draw.io.
 
 ## Good to know
 
+- Pi Roam's own Canvas is the quicker choice for a sketch in a conversation. Use this plugin when the diagram should be a `.drawio` file that other tools open too.
 - Pi Roam picks a viewer by a file name's last extension, so with this plugin on every `.svg` file opens as a picture or diagram first. **Source** is still in the viewer menu.
 - An agent that edits the diagram inside an `.svg` file changes the diagram, not the picture around it. The picture is drawn again on the next save from the editor. Prefer `.drawio` for diagrams that agents edit.
 - If you close the pane within a moment of your last edit to an `.svg`, the diagram is saved and its picture follows on the next save.

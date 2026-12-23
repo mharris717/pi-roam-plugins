@@ -1,9 +1,9 @@
 // The diagram viewer: a `.drawio`, `.dio` or `.drawio.svg` file in the draw.io editor, in the File pane. The editor runs
-// in a sandboxed frame of its own origin; it gets the diagram and gives it back as messages (`editor-frame.ts`), and the
+// in a sandboxed frame with an origin of its own; it gets the diagram and gives it back as messages (`editor-frame.ts`), and the
 // file is read and written as the person themselves (`file-port.ts`), kept in step both ways (`sync.ts`). With Read
 // alone it is draw.io's viewer. An SVG that holds no diagram shows as the picture it is.
 
-import { Button, Text } from "@earendil-works/elanor-react";
+import { Button, Tabs, Text } from "@earendil-works/elanor-react";
 import { Files } from "@earendil-works/pi-roam/v1/files";
 import {
 	ErrorLine,
@@ -15,12 +15,12 @@ import {
 } from "@earendil-works/pi-roam/v1/web";
 import type { FileViewerProps, ViewedFile } from "@earendil-works/pi-roam/v1/web/files";
 import { useCallback, useEffect, useEffectEvent, useLayoutEffect, useRef, useState } from "react";
-import { EditorSource } from "./contract.ts";
-import { openEditor } from "./editor-frame.ts";
-import { frameUrl } from "./editor-url.ts";
+import { FRAME_SANDBOX, frameAddress } from "./editor-address.ts";
+import { openEditor, type PagePort } from "./editor-frame.ts";
+
 import { type FilePlace, filePort, placeOf } from "./file-port.ts";
 import { messages } from "./messages.ts";
-import { DiagramSync, LOOK_EVERY, type SyncState } from "./sync.ts";
+import { type DiagramPage, DiagramSync, type EditorPort, LOOK_EVERY, type SyncState } from "./sync.ts";
 import styles from "./viewer.module.css";
 
 /** How long the editor has to come up before its absence is said, in milliseconds. */
@@ -30,7 +30,6 @@ const UP_WITHIN = 20_000;
 const RETRY_EVERY = 10_000;
 
 const ACCESS = ["access"] as const;
-const URL_READ = ["url"] as const;
 
 /** The plugin's texts in the reader's language. */
 function useTexts() {
@@ -41,28 +40,17 @@ function useTexts() {
 export function DiagramViewer({ file, onStatus }: FileViewerProps) {
 	const place = usePlace(file, onStatus);
 	const files = useHeld(Files, place, ACCESS);
-	const source = useHeld(EditorSource, {}, URL_READ);
-	const why = files.kind === "failed" ? files.error : source.kind === "failed" ? source.error : undefined;
-	const refused = files.kind === "unavailable" || source.kind === "unavailable";
+	const why = files.kind === "failed" ? files.error : undefined;
+	const refused = files.kind === "unavailable";
 	const { t } = useTexts();
 	useEffect(() => {
 		if (why !== undefined) onStatus({ kind: "failed", text: why });
 		else if (refused) onStatus({ kind: "failed", text: t("refused") });
 	}, [why, refused, onStatus, t]);
 	const access = files.kind === "ready" ? files.held.data.access.kind : undefined;
-	const url = source.kind === "ready" ? source.held.data.url : undefined;
-	if (files.kind !== "ready" || url === undefined) return null;
+	if (files.kind !== "ready") return null;
 	const editable = access === "use";
-	return (
-		<Diagram
-			editable={editable}
-			editor={url}
-			file={file}
-			files={files.held}
-			key={`${editable}`}
-			onStatus={onStatus}
-		/>
-	);
+	return <Diagram editable={editable} file={file} files={files.held} key={`${editable}`} onStatus={onStatus} />;
 }
 
 /** The place `file` is at, asked once per path. */
@@ -83,21 +71,22 @@ function usePlace(file: ViewedFile, onStatus: FileViewerProps["onStatus"]): File
 function Diagram(props: {
 	readonly file: ViewedFile;
 	readonly files: Held<typeof Files, typeof ACCESS>;
-	readonly editor: string;
 	readonly editable: boolean;
 	readonly onStatus: FileViewerProps["onStatus"];
 }) {
-	const { file, files, editor, editable, onStatus } = props;
-	const { t } = useTexts();
+	const { file, files, editable, onStatus } = props;
+	const { t, locale } = useTexts();
 	const { overlap } = useAction(files);
 	const frame = useRef<HTMLIFrameElement>(null);
 	const [state, setState] = useState<SyncState>({ kind: "loading" });
 	const [late, setLate] = useState(false);
+	const [pages, setPages] = useState<readonly DiagramPage[]>([]);
+	const [chosen, setChosen] = useState<string>();
 	const sync = useRef<DiagramSync>(undefined);
-	// The frame's address is chosen once: another width would load the editor anew.
+	const editor = useRef<EditorPort & PagePort>(undefined);
+	// The frame's address is chosen once: another width or language would load the editor anew.
 	const narrow = useNarrowViewport();
-	const [src] = useState(() => frameUrl(editor, { editable, narrow }));
-	const origin = new URL(src).origin;
+	const [src] = useState(() => frameAddress({ editable, narrow, locale }));
 	const { path } = file;
 	const text = useEffectEvent((key: "refused" | "noAnswer") => t(key));
 	const port = useEffectEvent(() =>
@@ -113,9 +102,14 @@ function Diagram(props: {
 		),
 	);
 	const plain = state.kind === "plain";
+	const heard = useEffectEvent((now: SyncState) => {
+		setState(now);
+		const next = sync.current?.pages ?? [];
+		if (now.kind === "saved" && !samePages(pages, next)) setPages(next);
+	});
 	// Before the frame can say it is up: both are there from the commit that shows it.
 	useLayoutEffect(() => {
-		const made = new DiagramSync({ file: port(), editable, onState: setState });
+		const made = new DiagramSync({ file: port(), editable, onState: heard });
 		sync.current = made;
 		// The file is read while the editor still loads: a broken one, or a plain picture, says so at once.
 		void made.look();
@@ -126,11 +120,11 @@ function Diagram(props: {
 		const timer = setTimeout(() => setLate(true), UP_WITHIN);
 		const close = openEditor({
 			frame: frame.current!,
-			origin,
 			editable,
 			onReady: (up) => {
 				clearTimeout(timer);
 				setLate(false);
+				editor.current = up;
 				sync.current?.attach(up);
 			},
 			onEdit: (xml) => sync.current?.edited(xml),
@@ -140,7 +134,7 @@ function Diagram(props: {
 			clearTimeout(timer);
 			close();
 		};
-	}, [plain, origin, editable]);
+	}, [plain, editable]);
 	// Looked at on a clock while the page shows, and at once when the File pane reads the file anew.
 	const failed = state.kind === "failed";
 	useEffect(() => {
@@ -158,9 +152,14 @@ function Diagram(props: {
 	useEffect(() => {
 		if (!plain) onStatus({ kind: "shown" });
 	}, [plain, onStatus]);
+	const turn = (page: string) => {
+		setChosen(page);
+		editor.current?.turnTo(page);
+		if (editor.current !== undefined) sync.current?.attach(editor.current);
+	};
 	const retry = useCallback(() => void sync.current?.look(), []);
 	if (plain) return <PlainPicture file={file} onStatus={onStatus} />;
-	const problem = problemOf(state, editable, t) ?? (late ? t("noEditor", origin) : undefined);
+	const problem = problemOf(state, editable, t) ?? (late ? t("noEditor") : undefined);
 	const line = !editable
 		? t("viewOnly")
 		: state.kind === "loading"
@@ -179,6 +178,23 @@ function Diagram(props: {
 					</Text>
 				)}
 				<ErrorLine text={problem} />
+				{/* The editor has its own; the viewer's hide in a bar this pane is too small for. */}
+				{editable || pages.length < 2 ? null : (
+					<Tabs.Root
+						className={styles.pages}
+						onValueChange={(page) => turn(page as string)}
+						value={(pages.find(({ id }) => id === chosen) ?? pages[0]!).id}
+					>
+						<Tabs.List aria-label={t("pages")}>
+							{pages.map(({ id, name }) => (
+								<Tabs.Tab data-drawio-page={id} key={id} value={id}>
+									{name}
+								</Tabs.Tab>
+							))}
+							<Tabs.Indicator />
+						</Tabs.List>
+					</Tabs.Root>
+				)}
 				{failed ? (
 					<Button data-drawio-retry="" density="compact" hierarchy="secondary" onClick={retry}>
 						{t("retry")}
@@ -192,12 +208,16 @@ function Diagram(props: {
 				data-narrow={narrow ? "" : undefined}
 				ref={frame}
 				referrerPolicy="no-referrer"
-				sandbox={sandboxOf(origin)}
+				sandbox={FRAME_SANDBOX}
 				src={src}
 				title={t("editorTitle", file.name)}
 			/>
 		</div>
 	);
+}
+
+function samePages(a: readonly DiagramPage[], b: readonly DiagramPage[]): boolean {
+	return a.length === b.length && a.every(({ id, name }, at) => id === b[at]!.id && name === b[at]!.name);
 }
 
 /** What went wrong, in the reader's words. */
@@ -206,15 +226,6 @@ function problemOf(state: SyncState, editable: boolean, t: ReturnType<typeof use
 	if (state.kind === "broken") return t("broken", state.why);
 	if (state.kind === "failed") return t(editable ? "failed" : "viewFailed", state.why);
 	return undefined;
-}
-
-/**
- * What the frame may do. The editor needs its own origin (its settings, its libraries); a copy served from Pi Roam's own
- * origin gets none, or its scripts would be the page's: it then isn't heard, and the pane says it doesn't answer.
- */
-function sandboxOf(origin: string): string {
-	const base = "allow-scripts allow-popups allow-forms allow-downloads allow-modals";
-	return origin === window.location.origin ? base : `${base} allow-same-origin`;
 }
 
 /** SVG `file` that holds no diagram, as an image: its scripts never run. */

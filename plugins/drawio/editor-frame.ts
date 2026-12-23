@@ -1,11 +1,22 @@
 // The draw.io editor in a frame, spoken to by its JSON embed protocol (https://www.drawio.com/doc/faq/embed-mode):
-// messages are JSON strings, and an answer carries the message it answers. Only messages of that very frame, from the
-// editor's own origin, are heard, and diagrams are only ever posted to that origin.
+// messages are JSON strings, and an answer carries the message it answers. Only messages of that very frame are heard. It
+// is sandboxed into an origin that has no name (`null`), so a message to it can't name one either.
 
+import { EDITOR_PATH, EDITOR_VERSION } from "./editor-address.ts";
+import { FILE_KEY, PAGE_KEY } from "./frame-start.ts";
 import type { EditorPort } from "./sync.ts";
 
 /** How long the editor has to answer, in milliseconds. */
 const ANSWER_WITHIN = 20_000;
+
+/** The origin a sandboxed frame's messages come from. */
+const OPAQUE = "null";
+
+/** Which page the editor shows. */
+export type PagePort = {
+	/** The next load shows the diagram's page with the id `page`. */
+	turnTo(page: string): void;
+};
 
 /** What the editor says, as far as it is read here. */
 type Said = {
@@ -28,19 +39,18 @@ const CONFIG = { compressXml: false, override: false };
 /** Listens to the editor in `frame` until the returned function is called. */
 export function openEditor(options: {
 	readonly frame: HTMLIFrameElement;
-	readonly origin: string;
 	readonly editable: boolean;
 	/** The editor is up, at each load of the frame. */
-	readonly onReady: (editor: EditorPort) => void;
+	readonly onReady: (editor: EditorPort & PagePort) => void;
 	/** The person changed the diagram: what it is now. */
 	readonly onEdit: (xml: string) => void;
 	/** What an answer that didn't come says. */
 	readonly noAnswer: () => string;
 }): () => void {
-	const { frame, origin } = options;
+	const { frame } = options;
 	const waiting = new Map<number, Waiting>();
 	let asked = 0;
-	const post = (message: object) => frame.contentWindow?.postMessage(JSON.stringify(message), origin);
+	const post = (message: object) => frame.contentWindow?.postMessage(JSON.stringify(message), "*");
 	const dropAll = () => {
 		for (const { failed } of waiting.values()) failed(new Error(options.noAnswer()));
 		waiting.clear();
@@ -72,7 +82,7 @@ export function openEditor(options: {
 		await ask({ action: "load", xml, autosave, noExitBtn: 1, noSaveBtn: 1 }, "load");
 		return diagram();
 	};
-	const editor: EditorPort = {
+	const editor: EditorPort & PagePort = {
 		load,
 		apply: async (from, to) => {
 			// The editor merges against what it was last given, not what it shows: told that first, `to` is a change of it.
@@ -90,11 +100,13 @@ export function openEditor(options: {
 			return new TextDecoder().decode(Uint8Array.from(atob(packed), (char) => char.charCodeAt(0)));
 		},
 		saved: () => void post({ action: "status", modified: false }),
+		turnTo: (page) => void frame.contentWindow?.postMessage({ [PAGE_KEY]: page }, "*"),
 	};
 	/** The load a `load` event answers: it is the one event that doesn't carry its message. */
 	const firstLoad = () => [...waiting].find(([, { event }]) => event === "load")?.[0];
 	const heard = (event: MessageEvent) => {
-		if (event.source !== frame.contentWindow || event.origin !== origin || typeof event.data !== "string") return;
+		if (event.source !== frame.contentWindow || event.origin !== OPAQUE) return;
+		if (typeof event.data !== "string") return void handFile(frame, event.data);
 		let said: Said;
 		try {
 			said = JSON.parse(event.data) as Said;
@@ -120,6 +132,23 @@ export function openEditor(options: {
 		window.removeEventListener("message", heard);
 		dropAll();
 	};
+}
+
+/** Posts the file of draw.io's that `asked` names into `frame`, or that there is none (`frame-start.ts`). */
+async function handFile(frame: HTMLIFrameElement, asked: unknown): Promise<void> {
+	const { [FILE_KEY]: id, name } = (asked ?? {}) as { readonly [FILE_KEY]?: unknown; readonly name?: unknown };
+	if (typeof id !== "number" || typeof name !== "string") return;
+	const file = await editorFile(name).catch(() => undefined);
+	frame.contentWindow?.postMessage({ [FILE_KEY]: id, file }, "*");
+}
+
+/** File `name` of draw.io's, never one outside its folder. */
+async function editorFile(name: string): Promise<Blob | undefined> {
+	const segments = name.split("/");
+	if (segments.some((segment) => segment === "" || segment === "." || segment === "..")) return undefined;
+	const path = segments.map(encodeURIComponent).join("/");
+	const response = await fetch(`${EDITOR_PATH}/${EDITOR_VERSION}/${path}`);
+	return response.ok ? await response.blob() : undefined;
 }
 
 function textOf(value: unknown): string {

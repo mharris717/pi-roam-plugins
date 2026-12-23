@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 import { inspect, validate } from "../check.ts";
 import { DiagramError, readDiagram, same, withDiagram, writeDiagram } from "../diagram.ts";
-import { DEFAULT_EDITOR_URL, editorUrl, frameUrl } from "../editor-url.ts";
+import { frameAddress } from "../editor-address.ts";
 import { placeOf } from "../file-port.ts";
 import { mergeDiagrams } from "../merge.ts";
 import { parseXml, writeXml, XmlError } from "../xml.ts";
@@ -286,24 +286,15 @@ describe("inspect", () => {
 });
 
 describe("addresses", () => {
-	it("takes an http(s) address for the editor and refuses others", () => {
-		assert.equal(editorUrl(undefined), DEFAULT_EDITOR_URL);
-		assert.equal(editorUrl(" "), DEFAULT_EDITOR_URL);
-		assert.equal(editorUrl("http://box:8080/draw/?x=1#y"), "http://box:8080/draw/");
-		for (const bad of ["draw", "javascript:alert(1)", "https://me:secret@box/"])
-			assert.equal(editorUrl(bad), undefined);
-	});
-
 	it("asks for the editor, or its viewer where nothing may change", () => {
-		const edit = new URL(frameUrl("http://box/draw/", { editable: true, narrow: false })).searchParams;
+		const asked = (editable: boolean, locale?: string) =>
+			new URL(frameAddress({ editable, narrow: false, locale }), "http://box").searchParams;
+		const edit = asked(true, "pt-BR");
 		assert.deepEqual(
-			[edit.get("embed"), edit.get("proto"), edit.get("stealth"), edit.get("chrome")],
-			["1", "json", "1", null],
+			["embed", "proto", "stealth", "chrome", "lang"].map((name) => edit.get(name)),
+			["1", "json", "1", null, "pt-br"],
 		);
-		assert.equal(
-			new URL(frameUrl("http://box/", { editable: false, narrow: false })).searchParams.get("chrome"),
-			"0",
-		);
+		assert.deepEqual([asked(false).get("chrome"), asked(false).get("lang")], ["0", null]);
 	});
 
 	it("reads a file's place from its download address, and none from another", () => {
