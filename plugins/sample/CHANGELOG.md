@@ -1,8 +1,14 @@
+## [0.1.5]
+
+### Changed
+
+- Restored pure text-only CommonMark `README.md` without external CSP-patching plugins (`@earendil-works/elanor-markdown` escapes raw `<svg>` tags and strips `data:` image URLs inside Pi Roam’s **Plugins** settings dialog; the SVG remains embedded inline in `icon.tsx` and on the web catalog).
+
 ## [0.1.4]
 
 ### Added
 
-- Added pure-CommonMark linked **Pi Mosaic & Wire** SVG icon badge to `README.md` (enabled inside Pi Roam’s **Plugins** description via `rcarmo.catalog`’s `img-src` CSP contribution).
+- Added pure-CommonMark linked **Pi Mosaic & Wire** SVG icon badge to `README.md`.
 
 ## [0.1.3]
 

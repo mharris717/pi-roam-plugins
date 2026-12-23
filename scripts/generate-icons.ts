@@ -95,18 +95,6 @@ export const ICON_ITEMS: readonly IconManifestItem[] = [
 		...itemPaths("brand"),
 	},
 	{
-		slug: "catalog",
-		title: "Catalog icons",
-		pluginName: "rcarmo.catalog",
-		issueNumber: null,
-		tier: "starter",
-		tierLabel: "SEED",
-		roamManifestIcon: "apps",
-		subtitle: "Suite Icon CSP Bridge",
-		summary: "Enables rich Pi Mosaic & Wire SVG icons inside Pi Roam’s Plugins page descriptions via Http img-src.",
-		...itemPaths("catalog"),
-	},
-	{
 		slug: "sample",
 		title: "Sample counter",
 		pluginName: "rcarmo.sample",
@@ -382,20 +370,6 @@ export const ICON_SPECS: Record<string, IconGeometrySpec> = {
 					[3, 3, "yellow"],
 				],
 			},
-		],
-	},
-	catalog: {
-		wire: [
-			`<rect x="14" y="14" width="16" height="16" rx="3.5"/>`,
-			`<rect x="34" y="14" width="16" height="16" rx="3.5"/>`,
-			`<rect x="14" y="34" width="16" height="16" rx="3.5"/>`,
-			`<rect x="34" y="34" width="16" height="16" rx="3.5"/>`,
-		],
-		groups: [
-			{ originX: 19, originY: 19, cellSize: 6, cells: [[0, 0, "coral"]] },
-			{ originX: 39, originY: 19, cellSize: 6, cells: [[0, 0, "yellow"]] },
-			{ originX: 19, originY: 39, cellSize: 6, cells: [[0, 0, "blue"]] },
-			{ originX: 39, originY: 39, cellSize: 6, cells: [[0, 0, "cyan"]] },
 		],
 	},
 	sample: {

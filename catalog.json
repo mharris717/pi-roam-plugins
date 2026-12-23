@@ -3,44 +3,11 @@
   "source": "git:github.com/rcarmo/pi-roam-plugins",
   "plugins": [
     {
-      "slug": "catalog",
-      "pluginName": "rcarmo.catalog",
-      "packageName": "@rcarmo/pi-roam-plugin-catalog",
-      "title": "Catalog icons",
-      "version": "0.1.0",
-      "description": "Permits loading Pi Mosaic & Wire SVG icons from rcarmo.github.io inside Pi Roam's Plugins page descriptions.",
-      "icon": "apps",
-      "iconSvg": "plugins/catalog/icon.svg",
-      "default": "on",
-      "path": "plugins/catalog",
-      "facets": [
-        "server"
-      ],
-      "requires": [],
-      "tags": [
-        "catalog",
-        "icons",
-        "ui"
-      ],
-      "compatibleVersions": "^1.10.0",
-      "homepage": "https://rcarmo.github.io/pi-roam-plugins/plugins/catalog/",
-      "install": {
-        "source": "git:github.com/rcarmo/pi-roam-plugins",
-        "enable": "pi-roam plugin on rcarmo.catalog"
-      },
-      "updatedAt": "2026-12-23",
-      "owner": {
-        "login": "rcarmo",
-        "url": "https://github.com/rcarmo"
-      },
-      "contributors": []
-    },
-    {
       "slug": "sample",
       "pluginName": "rcarmo.sample",
       "packageName": "@rcarmo/pi-roam-plugin-sample",
       "title": "Sample counter",
-      "version": "0.1.4",
+      "version": "0.1.5",
       "description": "Starter reference plugin demonstrating a Pi Roam thing kind, live server state, React view, and automated tests.",
       "icon": "plug_connect",
       "iconSvg": "plugins/sample/icon.svg",

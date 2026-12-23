@@ -195,17 +195,6 @@ export function checkRepoIcons(repoRoot: string): string[] {
 					);
 				}
 			}
-
-			const readmePath = join(pluginDir, "README.md");
-			const expectedBadgeUrl = `https://rcarmo.github.io/pi-roam-plugins/assets/icons/${slug}.svg`;
-			if (existsSync(readmePath)) {
-				const readmeText = readFileSync(readmePath, "utf8");
-				if (!readmeText.includes(expectedBadgeUrl)) {
-					errors.push(
-						`plugins/${slug}/README.md: missing CommonMark icon badge (${expectedBadgeUrl}) for Pi Roam Plugins description`,
-					);
-				}
-			}
 		}
 	}
 
