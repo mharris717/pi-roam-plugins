@@ -17,7 +17,7 @@ import {
 } from "@earendil-works/pi-roam/v1";
 import { callerKey, Things } from "@earendil-works/pi-roam/v1/server";
 import { MachineConnections } from "@earendil-works/pi-roam/v1/server/environments";
-import { callAnswer, person, within } from "@earendil-works/pi-roam/v1/testing";
+import { callAnswer, ids, person, within } from "@earendil-works/pi-roam/v1/testing";
 import { DreamBook } from "../book.ts";
 import type { NotesId } from "../contract.ts";
 import { NotesIndex } from "../index-store.ts";
@@ -279,8 +279,18 @@ describe("a Dream", () => {
 	});
 
 	it("says when there is no model, and refuses a second Dream at once", async () => {
-		await w.session("Work", "Hello.", ["Hi."]);
-		// Neither the notes nor the project names a model.
+		const { provider } = await w.model(["Hi."]);
+		const session = await w.emptySession(
+			"Work",
+			["Hi."],
+			{},
+			{ provider, model: ids.model("faux-1"), thinking: "off" },
+		);
+		await w.say(session, "Hello.");
+		await w.asServer(async (ctx) => {
+			const here = withTicks(await ctx.get(Workspace, { workspace: w.project }), "move");
+			await here!.removeThing({ thing: provider }, ctx);
+		});
 		const notes = await w.notes();
 		const after = Date.now() - 1;
 		await w.holding(w.owner, notes, async (ref, ctx) => {
@@ -289,7 +299,19 @@ describe("a Dream", () => {
 		});
 		const result = await w.ended(notes, after);
 		assert.equal(result.outcome, "failed");
-		assert.equal(result.cause, "modelFailed", JSON.stringify(result));
+		assert.equal(result.cause, "noModel", JSON.stringify(result));
+	});
+});
+
+describe("a Dream without a chosen model", () => {
+	it("uses the first one a provider there offers", async () => {
+		// Offered at the project, chosen nowhere. Every session of it gets the first answer.
+		await w.session("Work", "Hello.", [JOURNAL]);
+		const notes = await w.notes();
+		const after = Date.now() - 1;
+		await w.holding(w.owner, notes, (ref, ctx) => ref.dream!({}, ctx));
+		const result = await w.ended(notes, after);
+		assert.equal(result.outcome, "done", JSON.stringify(result));
 	});
 });
 

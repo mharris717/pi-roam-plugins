@@ -150,8 +150,13 @@ export class World {
 		return session;
 	}
 
-	async emptySession(name: string, script: Script, input: { readonly shared?: boolean } = {}): Promise<SessionId> {
-		const model = await this.model(script);
+	async emptySession(
+		name: string,
+		script: Script,
+		input: { readonly shared?: boolean } = {},
+		chosen?: ModelChoice,
+	): Promise<SessionId> {
+		const model = chosen ?? (await this.model(script));
 		return this.asServer(async (ctx) => {
 			const { workspace } = await makeWorkspace(
 				await ctx.get(Things, {}),

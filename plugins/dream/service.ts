@@ -57,6 +57,7 @@ import {
 } from "./dream-text.ts";
 import type { Hit, NotesIndex } from "./index-store.ts";
 import { messages } from "./messages.ts";
+import { startModel } from "./model.ts";
 import { dueSlot } from "./nightly.ts";
 import { chunkIdOf, cutTo, INDEX_FILE, JOURNAL_FOLDER, linesOf, parseChunkId, titleOf } from "./notes.ts";
 import { NoteChanged, NotesFolder, type NoteText } from "./notes-folder.ts";
@@ -493,6 +494,8 @@ export class DreamService {
 		made: () => void,
 		ctx: ServerCtx,
 	): Promise<Plan> {
+		const model = config.model ?? (await startModel(at.workspace, ctx));
+		if (model === undefined) throw new DreamEnd("noModel");
 		const things = await ctx.get(Things, {});
 		const { workspace } = await makeWorkspace(
 			things,
@@ -501,7 +504,7 @@ export class DreamService {
 				workspace: at.workspace,
 				name: `Dream ${dayOf(new Date(run.startedAt))} ${timeOf(new Date(run.startedAt))}`,
 				// Private: it quotes what this person may read. A scratch folder: no project's files or instructions.
-				input: { shared: false, location: null, ...(config.model === null ? {} : { model: config.model }) },
+				input: { shared: false, location: null, model },
 				by: { kind: "person", person },
 			},
 			ctx,

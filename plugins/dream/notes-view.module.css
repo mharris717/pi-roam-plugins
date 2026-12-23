@@ -50,6 +50,13 @@
 	font: var(--semantic-typography-ui-primary);
 }
 
+/* In line with the rows below. */
+.state,
+.link,
+.cite {
+	padding-inline: var(--semantic-dimension-space-padding-small);
+}
+
 .failed {
 	color: var(--semantic-color-text-negative);
 }

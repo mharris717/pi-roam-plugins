@@ -32,6 +32,7 @@ const CAUSE_WORDS = {
 	quiet: "causeQuiet",
 	noFolder: "causeNoFolder",
 	noAccess: "causeNoAccess",
+	noModel: "causeNoModel",
 	modelFailed: "causeModelFailed",
 	timedOut: "causeTimedOut",
 	badAnswer: "causeBadAnswer",
@@ -76,6 +77,7 @@ function Dreams({ held, status }: { readonly held: Props["held"]; readonly statu
 				{run !== undefined && running !== null && (
 					<Button
 						data-dream-stop=""
+						hierarchy="secondary"
 						onClick={() => void action.run((ctx) => run.stop(ctx))}
 						pending={action.pending}
 					>
@@ -87,7 +89,7 @@ function Dreams({ held, status }: { readonly held: Props["held"]; readonly statu
 			{running !== null && <Progress running={running} />}
 			{running === null && last === null && (
 				<div data-dream-last="none">
-					<Text>{t("idle")}</Text>
+					<Text className={styles.state}>{t("idle")}</Text>
 					{run !== undefined && <RowNote>{t("idleNote")}</RowNote>}
 				</div>
 			)}
@@ -142,7 +144,9 @@ function Last({ last }: { readonly last: DreamResult }) {
 	const { t } = useMessages(messages);
 	return (
 		<div data-dream-last={last.cause ?? last.outcome}>
-			<Text className={last.outcome === "failed" ? styles.failed : undefined}>{t(last.outcome, last.endedAt)}</Text>
+			<Text className={last.outcome === "failed" ? `${styles.state} ${styles.failed}` : styles.state}>
+				{t(last.outcome, last.endedAt)}
+			</Text>
 			{last.cause !== null && (
 				<RowNote>
 					{t(CAUSE_WORDS[last.cause])}
@@ -192,6 +196,7 @@ function Index({ held, status: { index, running } }: { readonly held: Props["hel
 					<Button
 						data-dream-rebuild=""
 						disabled={running !== null}
+						hierarchy="secondary"
 						onClick={() => void action.run((ctx) => run.rebuild(ctx))}
 						pending={action.pending}
 					>
@@ -251,7 +256,7 @@ function Recall({ held }: { readonly held: Props["held"] }) {
 					rootClassName={styles.field}
 					value={query}
 				/>
-				<Button pending={action.pending} type="submit">
+				<Button hierarchy="secondary" pending={action.pending} type="submit">
 					{t("searchLabel")}
 				</Button>
 			</form>

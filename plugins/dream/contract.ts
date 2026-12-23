@@ -79,6 +79,7 @@ export const Cause = oneOf(
 	"quiet",
 	"noFolder",
 	"noAccess",
+	"noModel",
 	"modelFailed",
 	"timedOut",
 	"badAnswer",
