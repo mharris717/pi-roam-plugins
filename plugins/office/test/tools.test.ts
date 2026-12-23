@@ -34,7 +34,7 @@ async function repository(t: TestContext): Promise<string> {
 	const modules = fileURLToPath(new URL("../../../node_modules/", import.meta.url));
 	await cp(ROOT, root, { recursive: true, filter: (path) => !/[\\/](?:test|node_modules)$/.test(path) });
 	// xmlchars is saxes' own.
-	for (const name of ["fflate", "marked", "numfmt", "pdfjs-serverless", "saxes", "xmlchars"])
+	for (const name of ["fflate", "numfmt", "pdfjs-serverless", "saxes", "xmlchars"])
 		await cp(join(modules, name), join(root, "node_modules", name), { recursive: true });
 	return root;
 }
