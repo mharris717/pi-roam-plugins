@@ -188,6 +188,12 @@ it("shows Read alone the status and the search, and no action", async () => {
 	assert.ok(button("Rebuild index") === null);
 	page.screen.getByText("No Dream yet");
 	assert.ok(button("Search") !== null);
+	// Dream's own sessions are private: a link would lead nowhere.
+	status.set({ ...IDLE, last: { ...DONE, outcome: "failed", cause: "badAnswer", session: ids.session("s1") } });
+	await page.screen.findByText(/^Failed/);
+	assert.ok(page.screen.queryByText("Open the Dream session") === null);
+	status.set(IDLE);
+	await page.screen.findByText("No Dream yet");
 	page.behavior.setTicks(notes, []);
 	await waitFor(() => assert.ok(page.screen.queryByText("No Dream yet") === null));
 });
