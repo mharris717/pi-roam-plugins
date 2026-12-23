@@ -1,0 +1,56 @@
+/* The File pane draws each viewer in a box as high as its content; the editor scrolls inside itself, so its box fills
+ * the pane's body instead. By flex: the body's height is no definite one a percentage could be of. */
+[data-files-shown="rcarmo.editor.edit"]:has(> div > .pane),
+[data-files-shown="rcarmo.editor.edit"] > div:has(> .pane):not([hidden]) {
+	display: flex;
+	flex: 1;
+	flex-direction: column;
+	min-block-size: 0;
+}
+
+.pane {
+	display: flex;
+	flex: 1;
+	flex-direction: column;
+	min-block-size: 12rem;
+	min-inline-size: 0;
+}
+
+.bar {
+	display: flex;
+	flex: none;
+	align-items: center;
+	gap: var(--semantic-dimension-space-gap-x-small);
+	padding: var(--semantic-dimension-space-padding-x-small) var(--semantic-dimension-space-padding-small);
+	border-block-end: var(--semantic-dimension-border-width-default) solid var(--semantic-color-border-secondary);
+}
+
+.status {
+	flex: 1;
+	min-inline-size: 0;
+	color: var(--semantic-color-text-secondary);
+	font: var(--semantic-typography-ui-secondary);
+}
+
+.conflict {
+	display: flex;
+	flex: none;
+	flex-direction: column;
+	gap: var(--semantic-dimension-space-gap-x-small);
+	padding: var(--semantic-dimension-space-padding-small);
+	background: var(--semantic-color-background-fill-secondary-warning);
+	color: var(--semantic-color-text-on-secondary-fill-warning);
+	font: var(--semantic-typography-ui-secondary);
+}
+
+.choices {
+	display: flex;
+	flex-wrap: wrap;
+	gap: var(--semantic-dimension-space-gap-x-small);
+}
+
+.text {
+	flex: 1;
+	min-block-size: 0;
+	min-inline-size: 0;
+}

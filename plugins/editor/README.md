@@ -1,0 +1,61 @@
+# Editor
+
+Edit code, configuration and Markdown files right in the File pane, on this device or any machine Pi Roam reaches. Open a file from the Files pane or from a path in an answer: it shows in **Edit**, a [CodeMirror 6](https://codemirror.net/) editor coloured by Pi Roam's own code theme. **Source**, and **Rendered** for Markdown, stay one step away in the menu at the pane's foot.
+
+[![The Edit view of the File pane](https://rcarmo.github.io/pi-roam-plugins/assets/screenshots/editor.png)](https://rcarmo.github.io/pi-roam-plugins/assets/screenshots/editor.png)
+
+## Edit and save
+
+- Press Cmd/Ctrl+S or **Save** to write the file. **Revert** takes back every unsaved change, and one undo brings them back.
+- Cmd/Ctrl+F finds and replaces. Tab indents: with tabs in a file that uses them, with spaces otherwise. Press Escape and then Tab to move the focus out of the text.
+- Files keep their line endings, their byte-order mark and their permissions.
+- Unsaved text is kept while you look at other files or panes, for as long as the page is open. Closing the page asks first.
+- A link to a line opens the file at that line.
+
+Edit opens JavaScript, TypeScript, Python, Go, Rust, JSON, YAML, TOML, SQL, HTML, CSS, Markdown, XML, shell, C, C++, C#, Java, Kotlin, Swift, Ruby, Lua, PowerShell, diff, INI and plain text files of up to 1 MiB, in UTF-8. Pi Roam picks a file's views by its extension, so files without one, such as `Dockerfile` or `.gitignore`, show in Source only. While the plugin is on, Edit is the first view of every file it opens, Markdown and HTML included.
+
+## When an agent edits the same file
+
+The editor follows the file on disk. A file you haven't changed updates as the agent writes it. If you have unsaved changes, nothing is replaced: the editor says that the file changed, and you choose **Discard mine and load it** or **Overwrite with mine**. Every save names the version you started from, and the server writes nothing if the file has a newer one.
+
+[![A file changed on disk while it had unsaved changes](https://rcarmo.github.io/pi-roam-plugins/assets/screenshots/editor-conflict.png)](https://rcarmo.github.io/pi-roam-plugins/assets/screenshots/editor-conflict.png)
+
+```mermaid
+---
+config:
+  flowchart:
+    curve: step
+---
+flowchart LR
+  You["`**Save**
+Text and its version`"] --> Check["Compare with disk"]
+  Agent["Agent's edit"] --> Disk["File on the machine"]
+  Disk --> Check
+  subgraph Outcome["Result"]
+    Same["Same version: written"]
+    Newer["Newer version: you choose"]
+  end
+  Check --> Same
+  Check --> Newer
+```
+
+A program that writes the file in the instant between that comparison and the write is the one case it can't see.
+
+## Who can save
+
+Saving needs **Use** on the machine, as uploading does. With Read alone you can open the files of the session's folders, marked **Read only**.
+
+## Settings
+
+Open your settings and choose **Editor**, press the gear above the text, or run **Open editor settings…** from Cmd/Ctrl+K. They follow you to every browser:
+
+- **Vim keys**: normal, insert and visual modes. `:w` saves.
+- **Show whitespace**: marks spaces and tabs, and highlights trailing whitespace.
+- **Text size** and **Tab size**.
+
+## Installation
+
+```sh
+pi-roam plugin install git:github.com/rcarmo/pi-roam-plugins --yes
+pi-roam plugin on rcarmo.editor
+```
