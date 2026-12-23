@@ -198,7 +198,7 @@ export function journalText(
 	const entry = [
 		`## Dream at ${time}`,
 		journal === "" ? "Nothing worth keeping." : journal,
-		`From ${sessions.length === 1 ? "session" : "sessions"}: ${sessions.map((name) => escapeLabel(oneLine(name))).join("; ")}.`,
+		`Sessions read:\n\n${sessions.map((name) => `- ${escapeLabel(oneLine(name))}`).join("\n")}`,
 	].join("\n\n");
 	return before === undefined || before.trim() === "" ? `# ${day}\n\n${entry}\n` : `${before.trimEnd()}\n\n${entry}\n`;
 }

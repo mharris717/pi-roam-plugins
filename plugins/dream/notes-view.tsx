@@ -95,10 +95,14 @@ function Dreams({ held, status }: { readonly held: Props["held"]; readonly statu
 			)}
 			{running === null && last !== null && <Last last={last} />}
 			<RowList>
-				<ValueRow
-					label={t("lastDream")}
-					value={status.lastDreamAt === 0 ? t("never") : t("when", status.lastDreamAt)}
-				/>
+				{running === null && last !== null && <LastRows last={last} />}
+				{/* A finished Dream's own line says when. */}
+				{(running !== null || last?.outcome !== "done") && (
+					<ValueRow
+						label={t("lastDream")}
+						value={status.lastDreamAt === 0 ? t("never") : t("when", status.lastDreamAt)}
+					/>
+				)}
 				<ValueRow
 					label={t("nextDream")}
 					value={status.nextDreamAt === 0 ? t("off") : t("when", status.nextDreamAt)}
@@ -153,16 +157,22 @@ function Last({ last }: { readonly last: DreamResult }) {
 					{last.detail !== "" && ` ${last.detail}`}
 				</RowNote>
 			)}
-			<RowList>
-				<ValueRow label={t("startedBy")} value={t(last.trigger === "manual" ? "byHand" : "byNight")} />
-				{last.sessions > 0 && <ValueRow label={t("sessionsRead")} value={t("count", last.sessions)} />}
-				{last.written.length > 0 && <Paths label={t("notesWritten")} paths={last.written} />}
-				{last.pruned.length > 0 && <Paths label={t("notesPruned")} paths={last.pruned} />}
-				{last.refused.length > 0 && <Paths label={t("refusedHeading")} paths={last.refused} />}
-			</RowList>
 			{/* A finished Dream's session is archived; one that failed stays, to see why. */}
 			{last.outcome === "failed" && last.session !== null && <SessionLink session={last.session} />}
 		</div>
+	);
+}
+
+function LastRows({ last }: { readonly last: DreamResult }) {
+	const { t } = useMessages(messages);
+	return (
+		<>
+			<ValueRow label={t("startedBy")} value={t(last.trigger === "manual" ? "byHand" : "byNight")} />
+			{last.sessions > 0 && <ValueRow label={t("sessionsRead")} value={t("count", last.sessions)} />}
+			{last.written.length > 0 && <Paths label={t("notesWritten")} paths={last.written} />}
+			{last.pruned.length > 0 && <Paths label={t("notesPruned")} paths={last.pruned} />}
+			{last.refused.length > 0 && <Paths label={t("refusedHeading")} paths={last.refused} />}
+		</>
 	);
 }
 
