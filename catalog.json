@@ -22,7 +22,8 @@
         "pi.commands",
         "pi.environments",
         "pi.files",
-        "pi.preferences"
+        "pi.preferences",
+        "pi.transcript"
       ],
       "tags": [
         "codemirror",

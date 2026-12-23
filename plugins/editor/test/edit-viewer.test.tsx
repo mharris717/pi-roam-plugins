@@ -8,7 +8,14 @@ import { useRegistry } from "@earendil-works/pi-roam/v1/web";
 import { FileViewers, type ViewerStatus } from "@earendil-works/pi-roam/v1/web/files";
 import { PageRoot } from "@earendil-works/pi-roam/v1/web/kit";
 import { fireEvent, waitFor } from "@testing-library/dom";
-import { FontSizePreference, TabSizePreference, VimPreference, WhitespacePreference } from "../contract.ts";
+import { composerOf, offerComposer, reference } from "../composers.ts";
+import {
+	FontSizePreference,
+	TabSizePreference,
+	VimPreference,
+	WhitespacePreference,
+	WrapPreference,
+} from "../contract.ts";
 import { EDIT_VIEWER } from "../edit-viewer.tsx";
 import { messages } from "../messages.ts";
 import { EditedFile, type EditorAccess, type OnDisk, type Saved } from "../own.ts";
@@ -92,6 +99,7 @@ async function start({
 			preferences: [
 				[VimPreference, false],
 				[WhitespacePreference, false],
+				[WrapPreference, true],
 				[FontSizePreference, "default"],
 				[TabSizePreference, "4"],
 			],
@@ -225,6 +233,78 @@ it("keeps unsaved text when the file changes, and loads or overwrites only when 
 	press("overwrite");
 	await waitFor(() => assert.equal(status(), "saved"));
 	assert.deepEqual(saves, [{ text: "agent\nmine\n", base: theirs.version }]);
+});
+
+it("compares with the version on disk and takes its changes one by one", async () => {
+	const { saves, setDisk, show } = await start({ disk: onDisk("one\ntwo\nthree\n") });
+	show();
+	const view = await editorView();
+	assert.equal(find<HTMLButtonElement>("compare")?.disabled, true, "nothing to compare");
+	type(view, "mine\n");
+	await waitFor(() => assert.equal(find<HTMLButtonElement>("compare")?.disabled, false));
+	press("compare");
+	await waitFor(() => assert.equal(find("compare")?.getAttribute("aria-pressed"), "true"));
+
+	const theirs = onDisk("agent\ntwo\nthree\n");
+	setDisk(theirs);
+	await waitFor(() => assert.ok(shown("conflict")));
+	const takes = () =>
+		[...view.dom.querySelectorAll<HTMLButtonElement>(".cm-chunkButtons button")].filter(({ hidden }) => !hidden);
+	await waitFor(() => assert.equal(takes().length, 2, "the agent's change, and the person's"));
+	const [first] = takes();
+	assert.ok(first);
+	fireEvent.mouseDown(first);
+	assert.equal(view.state.doc.toString(), "agent\ntwo\nthree\nmine\n");
+	press("overwrite");
+	await waitFor(() => assert.equal(status(), "saved"));
+	assert.deepEqual(saves, [{ text: "agent\ntwo\nthree\nmine\n", base: theirs.version }]);
+	assert.equal(find("compare")?.getAttribute("aria-pressed"), "false", "nothing left to compare");
+});
+
+it("ends a conflict once the text is what is on disk", async () => {
+	const { setDisk, show } = await start({ disk: onDisk("one\n") });
+	show();
+	const view = await editorView();
+	type(view, "mine\n");
+	setDisk(onDisk("one\nagent\n"));
+	await waitFor(() => assert.ok(shown("conflict")));
+	view.dispatch({ changes: { from: 4, to: 9, insert: "agent\n" } });
+	await waitFor(() => assert.ok(!shown("conflict")));
+	assert.equal(status(), "saved");
+});
+
+it("puts the selection, with its file and lines, into the session's message field", async () => {
+	const { show } = await start({ disk: onDisk("one\ntwo\nthree\n") });
+	show();
+	const view = await editorView();
+	assert.ok(!shown("add-to-message"), "no message field shows");
+	const written: string[] = [];
+	const gone = offerComposer(ids.session("pi"), (text) => written.push(text));
+	await waitFor(() => assert.ok(shown("add-to-message")));
+	press("add-to-message");
+	view.dispatch({ selection: { anchor: 4, head: 14 } });
+	press("add-to-message");
+	const path = `/work/${files}/app.ts`;
+	assert.deepEqual(written, [`\`${path}\` `, `\`${path}\` lines 2-3:\n\`\`\`ts\ntwo\nthree\n\`\`\`\n`]);
+	gone();
+	await waitFor(() => assert.ok(!shown("add-to-message")));
+	assert.equal(composerOf(pi), undefined);
+});
+
+it("fences quoted Markdown so its own fences can't end the quote", () => {
+	const text = "```ts\nx\n```\n";
+	assert.equal(reference("/a.md", { from: 1, to: 3, text }), "`/a.md` lines 1-3:\n````md\n```ts\nx\n```\n````\n");
+	assert.equal(reference("/a.md", { from: 2, to: 900, text: "x".repeat(30_000) }), "`/a.md` lines 2-900 ");
+});
+
+it("comes back to a file at the cursor it was left at", async () => {
+	const { page, show } = await start({ disk: onDisk("one\ntwo\nthree\n") });
+	show();
+	(await editorView()).dispatch({ selection: { anchor: 9 } });
+	page?.render(<p>elsewhere</p>);
+	await waitFor(() => assert.ok(!shown("pane")));
+	show();
+	assert.equal((await editorView()).state.selection.main.head, 9);
 });
 
 it("never says a deleted file is saved, and writes it again when asked", async () => {

@@ -7,6 +7,9 @@ import { MeModalRoute } from "@earendil-works/pi-roam/v1/web/chrome";
 import { fileViewer } from "@earendil-works/pi-roam/v1/web/files";
 import { openModalRoute } from "@earendil-works/pi-roam/v1/web/kit";
 import { preferenceSection } from "@earendil-works/pi-roam/v1/web/preferences";
+import { type ComposerButtonProps, composerPart } from "@earendil-works/pi-roam/v1/web/transcript";
+import { useEffect, useEffectEvent } from "react";
+import { offerComposer } from "./composers.ts";
 import { EDIT_VIEWER } from "./edit-viewer.tsx";
 import { EditorIcon } from "./icon.tsx";
 import { messages } from "./messages.ts";
@@ -23,6 +26,7 @@ export default defineFacet((_host, self) => {
 	self.contribute(Translations, messages.translations);
 	fileViewer(self, EDIT_VIEWER);
 	pageHold(self, EditorPageHold);
+	composerPart(self, { slot: "below", part: editorPlugin.id("composer-link"), component: ComposerLink });
 	command(self, OpenEditorSettingsCommand);
 	preferenceSection(self, {
 		name: "editor",
@@ -36,5 +40,15 @@ function EditorPageHold() {
 	const me = useMe();
 	const signedIn = me?.kind === "person";
 	useCommand(OpenEditorSettingsCommand, signedIn ? () => openModalRoute(MeModalRoute, ["editor"]) : undefined);
+	return null;
+}
+
+/** Draws nothing: lets the editor write into this message field (`composers.ts`). */
+function ComposerLink({ where: { session }, insert, focus }: ComposerButtonProps) {
+	const write = useEffectEvent((text: string) => {
+		insert(text);
+		focus();
+	});
+	useEffect(() => (session === undefined ? undefined : offerComposer(session, (text) => write(text))), [session]);
 	return null;
 }

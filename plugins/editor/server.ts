@@ -17,13 +17,25 @@ import { callerOfPrincipal, Things } from "@earendil-works/pi-roam/v1/server";
 import { MachineConnections, type MachineHost, reachMachine } from "@earendil-works/pi-roam/v1/server/environments";
 import { foldersNow, PlaceFoldersOf, placeAccess, reachablePath } from "@earendil-works/pi-roam/v1/server/files";
 import { Preferences } from "@earendil-works/pi-roam/v1/server/preferences";
-import { FontSizePreference, TabSizePreference, VimPreference, WhitespacePreference } from "./contract.ts";
+import {
+	FontSizePreference,
+	TabSizePreference,
+	VimPreference,
+	WhitespacePreference,
+	WrapPreference,
+} from "./contract.ts";
 import { failureOf, followDisk, missingPath, readDisk, saveDisk } from "./disk.ts";
 import { messages } from "./messages.ts";
 import { EditedFile, type EditorAccess, type OnDisk } from "./own.ts";
 
 export default defineFacet((host, self) => {
-	self.contribute(Preferences, [VimPreference, FontSizePreference, WhitespacePreference, TabSizePreference]);
+	self.contribute(Preferences, [
+		VimPreference,
+		FontSizePreference,
+		WhitespacePreference,
+		WrapPreference,
+		TabSizePreference,
+	]);
 
 	// One save or read of a file at a time in this server, whoever asks and from whichever workspace, by machine and path.
 	const turns = new Map<string, Promise<unknown>>();

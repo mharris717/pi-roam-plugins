@@ -71,6 +71,33 @@ const FRAME = EditorView.theme({
 	".cm-trailingSpace": {
 		backgroundColor: "color-mix(in srgb, var(--semantic-color-text-negative) 25%, transparent)",
 	},
+	// Comparing: the text on disk above the person's, in the page's own red and green.
+	".cm-changedLine, .cm-insertedLine": {
+		backgroundColor: "color-mix(in srgb, var(--semantic-color-icon-positive) 14%, transparent) !important",
+	},
+	".cm-deletedChunk": {
+		backgroundColor: "color-mix(in srgb, var(--semantic-color-text-negative) 12%, transparent) !important",
+	},
+	"&.cm-merge-b .cm-changedText": {
+		background: "color-mix(in srgb, var(--semantic-color-icon-positive) 32%, transparent)",
+	},
+	".cm-deletedChunk .cm-deletedText": {
+		background: "color-mix(in srgb, var(--semantic-color-text-negative) 28%, transparent)",
+	},
+	".cm-changeGutter": { width: "3px" },
+	"& .cm-chunkButtons button[hidden]": { display: "none" },
+	// Over the comparison's own white on colour.
+	"&.cm-merge-b .cm-chunkButtons button.cm-button": {
+		backgroundColor: "var(--semantic-color-background-canvas) !important",
+		color: "var(--semantic-color-text-primary) !important",
+		border: "1px solid var(--semantic-color-border-primary) !important",
+		fontFamily: "var(--semantic-typography-ui-secondary-font-family)",
+		cursor: "pointer",
+	},
+	".cm-collapsedLines": {
+		background: "var(--semantic-color-background-surface)",
+		color: "var(--semantic-color-text-secondary)",
+	},
 	".cm-panels": {
 		backgroundColor: "var(--semantic-color-background-surface)",
 		color: "var(--semantic-color-text-primary)",

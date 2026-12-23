@@ -5,6 +5,7 @@ import { Button, IconButton, Text } from "@earendil-works/elanor-react";
 import type { MessagesOf, Translator } from "@earendil-works/pi-roam/v1";
 import { FileShown } from "@earendil-works/pi-roam/v1/files";
 import {
+	ChatBubbleIcon,
 	ErrorLine,
 	type Held,
 	SettingsIcon,
@@ -12,6 +13,7 @@ import {
 	useHeld,
 	useMessages,
 	useMessageText,
+	ViewAgendaIcon,
 } from "@earendil-works/pi-roam/v1/web";
 import { MeModalRoute } from "@earendil-works/pi-roam/v1/web/chrome";
 import type { FileViewer, FileViewerProps } from "@earendil-works/pi-roam/v1/web/files";
@@ -28,7 +30,14 @@ import {
 	useSyncExternalStore,
 } from "react";
 import { type BufferState, EditBuffer, type EditorOptions, hasDraft } from "./buffer.ts";
-import { FontSizePreference, TabSizePreference, VimPreference, WhitespacePreference } from "./contract.ts";
+import { composerOf, onComposers, reference } from "./composers.ts";
+import {
+	FontSizePreference,
+	TabSizePreference,
+	VimPreference,
+	WhitespacePreference,
+	WrapPreference,
+} from "./contract.ts";
 import styles from "./editor.module.css";
 import { EDITED_EXTENSIONS } from "./languages.ts";
 import { messages } from "./messages.ts";
@@ -159,6 +168,7 @@ function EditorPane({
 			writable,
 			options,
 			line,
+			takeTheirs: t("takeTheirs"),
 			onSave: () => save(false),
 		});
 	});
@@ -183,7 +193,10 @@ function EditorPane({
 	useLayoutEffect(() => buffer?.setLabel(label), [buffer, label]);
 	useRefreshShown(place, path, disk);
 
-	const { dirty } = state;
+	const { dirty, comparing } = state;
+	const insert = useSyncExternalStore(onComposers, () => composerOf(place.workspace));
+	const addLabel = t(state.selected ? "addToMessage" : "addFileToMessage");
+	const compareLabel = t(comparing ? "compareStop" : "compare");
 	// While a save is out, its own text landing on disk is no conflict: its answer says what is one.
 	const conflict = saving.pending ? undefined : state.conflict;
 	const status = saving.pending
@@ -212,8 +225,32 @@ function EditorPane({
 				>
 					{t(STATUS[status])}
 				</Text>
+				{insert === undefined || buffer === undefined ? null : (
+					<IconButton
+						aria-label={addLabel}
+						data-editor-add-to-message=""
+						density="compact"
+						hierarchy="tertiary"
+						onClick={() => insert(reference(path, buffer.excerpt()))}
+						title={addLabel}
+					>
+						<ChatBubbleIcon />
+					</IconButton>
+				)}
 				{writable ? (
 					<>
+						<IconButton
+							aria-label={compareLabel}
+							aria-pressed={comparing}
+							data-editor-compare=""
+							density="compact"
+							disabled={!dirty && conflict === undefined}
+							hierarchy="tertiary"
+							onClick={() => buffer?.compare(!comparing)}
+							title={compareLabel}
+						>
+							<ViewAgendaIcon />
+						</IconButton>
 						<Button
 							data-editor-revert=""
 							density="compact"
@@ -323,11 +360,12 @@ function useEditorOptions(): EditorOptions {
 	const [vim] = usePreference(VimPreference);
 	const [fontSize] = usePreference(FontSizePreference);
 	const [whitespace] = usePreference(WhitespacePreference);
+	const [wrap] = usePreference(WrapPreference);
 	const [tabSize] = usePreference(TabSizePreference);
-	return useMemo(() => ({ vim, fontSize, whitespace, tabSize }), [vim, fontSize, whitespace, tabSize]);
+	return useMemo(() => ({ vim, fontSize, whitespace, wrap, tabSize }), [vim, fontSize, whitespace, wrap, tabSize]);
 }
 
-const CLOSED: BufferState = { dirty: false, conflict: undefined };
+const CLOSED: BufferState = { dirty: false, conflict: undefined, comparing: false, selected: false };
 const NEVER = () => () => {};
 
 function useBufferState(buffer: EditBuffer | undefined): BufferState {

@@ -13,7 +13,13 @@ import { makeWorkspace, OneThing, Things } from "@earendil-works/pi-roam/v1/serv
 import { Preferences } from "@earendil-works/pi-roam/v1/server/preferences";
 import { SessionWorkspace } from "@earendil-works/pi-roam/v1/sessions";
 import { ids, owner, person, type TestServer, testServer, within } from "@earendil-works/pi-roam/v1/testing";
-import { FontSizePreference, TabSizePreference, VimPreference, WhitespacePreference } from "../contract.ts";
+import {
+	FontSizePreference,
+	TabSizePreference,
+	VimPreference,
+	WhitespacePreference,
+	WrapPreference,
+} from "../contract.ts";
 import { versionOf } from "../disk.ts";
 import { changeBetween, formatFile, indentOf, parseFile } from "../format.ts";
 import { EditedFile, type OnDisk } from "../own.ts";
@@ -198,7 +204,7 @@ it("says why a file that isn't editable text can't be opened", async () => {
 
 it("declares the person's preferences, and reads a bad value as the default", async () => {
 	const declared = (await server.host.registry(Preferences, context)).value;
-	for (const { name } of [VimPreference, FontSizePreference, WhitespacePreference, TabSizePreference])
+	for (const { name } of [VimPreference, FontSizePreference, WhitespacePreference, WrapPreference, TabSizePreference])
 		assert.ok(declared.has(name), name);
 	assert.equal(readPreferenceValue(VimPreference, { version: 1, value: true }), true);
 	assert.equal(readPreferenceValue(TabSizePreference, { version: 1, value: "3" }), TabSizePreference.default);

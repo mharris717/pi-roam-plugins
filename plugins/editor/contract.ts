@@ -38,6 +38,13 @@ export const WhitespacePreference = editorPlugin.preference<boolean>("whitespace
 	default: false,
 });
 
+/** Wraps lines too long for the pane instead of scrolling sideways. */
+export const WrapPreference = editorPlugin.preference<boolean>("wrap", {
+	version: 1,
+	schema: bool(),
+	default: true,
+});
+
 /** The editor's tab size. */
 export const TabSizePreference = editorPlugin.preference<EditorTabSize>("tab-size", {
 	version: 1,

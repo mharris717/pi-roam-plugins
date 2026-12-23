@@ -11,6 +11,7 @@
 
 import { defaultKeymap, history, historyField, historyKeymap, indentWithTab } from "@codemirror/commands";
 import { bracketMatching, foldGutter, foldKeymap, indentOnInput, indentUnit } from "@codemirror/language";
+import { unifiedMergeView } from "@codemirror/merge";
 import { highlightSelectionMatches, search, searchKeymap } from "@codemirror/search";
 import { Annotation, Compartment, EditorState, type Extension, Prec, Transaction } from "@codemirror/state";
 import {
@@ -25,6 +26,7 @@ import {
 	lineNumbers,
 } from "@codemirror/view";
 import { Vim, vim } from "@replit/codemirror-vim";
+import type { Excerpt } from "./composers.ts";
 import type { EditorFontSize, EditorTabSize } from "./contract.ts";
 import { changeBetween, type FileFormat, formatFile, indentOf, parseFile } from "./format.ts";
 import { languageOf } from "./languages.ts";
@@ -36,11 +38,20 @@ export type EditorOptions = {
 	readonly vim: boolean;
 	readonly fontSize: EditorFontSize;
 	readonly whitespace: boolean;
+	readonly wrap: boolean;
 	readonly tabSize: EditorTabSize;
 };
 
-/** What the page shows of a buffer: whether it has unsaved text, and what is on disk instead of its base. */
-export type BufferState = { readonly dirty: boolean; readonly conflict: OnDisk | undefined };
+/**
+ * What the page shows of a buffer: whether it has unsaved text, what is on disk instead of its base, whether its
+ * changes from the text on disk are marked, and whether the person has text selected.
+ */
+export type BufferState = {
+	readonly dirty: boolean;
+	readonly conflict: OnDisk | undefined;
+	readonly comparing: boolean;
+	readonly selected: boolean;
+};
 
 /** A version of the file: its text as the editor holds it, how it is written, and its version on disk (none: no file). */
 type Base = { readonly doc: string; readonly format: FileFormat; readonly version: string | undefined };
@@ -55,6 +66,10 @@ const DRAFTS = new Map<string, Draft>();
 export function hasDraft(key: string): boolean {
 	return DRAFTS.has(key);
 }
+
+/** Where the person was in files shown before, by file: the cursor and the scroll. The last `PLACES_MAX` of them. */
+const PLACES = new Map<string, { readonly cursor: number; readonly top: number }>();
+const PLACES_MAX = 200;
 
 /** The buffers whose view is open. */
 const OPEN = new Set<EditBuffer>();
@@ -78,6 +93,8 @@ export type BufferSpec = {
 	readonly label: string;
 	readonly writable: boolean;
 	readonly options: EditorOptions;
+	/** The words on the button that takes a change of the version on disk, while comparing. */
+	readonly takeTheirs: string;
 	/** The line to open at (1-based), if one was asked for. */
 	readonly line: number | undefined;
 	/** The person asked to save, from a key or Vim's `:w`. */
@@ -92,13 +109,18 @@ export class EditBuffer {
 	readonly #access = new Compartment();
 	readonly #name = new Compartment();
 	readonly #options = new Compartment();
+	readonly #compare = new Compartment();
+	readonly #takeTheirs: string;
 	#base: Base;
 	/** What was last told to be on disk. */
 	#disk: OnDisk;
-	#state: BufferState = { dirty: false, conflict: undefined };
+	#state: BufferState = { dirty: false, conflict: undefined, comparing: false, selected: false };
+	/** The text compared with, while comparing. */
+	#original: string | undefined;
 
 	constructor(spec: BufferSpec) {
 		this.#key = spec.key;
+		this.#takeTheirs = spec.takeTheirs;
 		this.#disk = spec.disk;
 		const draft = DRAFTS.get(spec.key);
 		DRAFTS.delete(spec.key);
@@ -122,10 +144,12 @@ export class EditBuffer {
 			highlightSelectionMatches(),
 			search({ top: true }),
 			languageOf(spec.name),
+			this.#compare.of([]),
 			LOOK,
 			keymap.of([...defaultKeymap, ...searchKeymap, ...historyKeymap, ...foldKeymap, indentWithTab]),
 			EditorView.updateListener.of((update) => {
-				if (update.docChanged) this.#settle();
+				if (update.docChanged || update.selectionSet) this.#settle();
+				if (update.docChanged) this.#agree();
 			}),
 		];
 		const config = { extensions };
@@ -137,7 +161,10 @@ export class EditBuffer {
 		SAVES.set(this.view, spec.onSave);
 		OPEN.add(this);
 		window.addEventListener("beforeunload", leaving);
-		if (spec.line !== undefined && draft === undefined) this.reveal(spec.line);
+		if (draft === undefined) {
+			if (spec.line !== undefined) this.reveal(spec.line);
+			else this.#comeBack();
+		}
 		this.#settle();
 		this.disk(spec.disk);
 	}
@@ -202,6 +229,30 @@ export class EditBuffer {
 		else this.#show(undefined);
 	}
 
+	/** Marks the changes from the text on disk in the text, each with a button taking the disk's; or stops. */
+	compare(on: boolean): void {
+		const { dirty, conflict } = this.#state;
+		const original = on && (dirty || conflict !== undefined) ? this.#onDisk() : undefined;
+		if (original === this.#original) return;
+		this.#original = original;
+		// Taken out first: the comparison keeps the text it was made with while it stays.
+		this.view.dispatch({ effects: this.#compare.reconfigure([]) });
+		if (original !== undefined)
+			this.view.dispatch({ effects: this.#compare.reconfigure(comparison(original, this.#takeTheirs)) });
+		this.#tell({ ...this.#state, comparing: original !== undefined });
+	}
+
+	/** What the person selected, the last line left out when only its start is in it; `undefined` for nothing. */
+	excerpt(): Excerpt | undefined {
+		const { doc, selection } = this.view.state;
+		const { from, to, empty } = selection.main;
+		if (empty) return undefined;
+		const first = doc.lineAt(from);
+		const last = doc.lineAt(to);
+		const end = last.from === to && last.number > first.number ? last.number - 1 : last.number;
+		return { from: first.number, to: end, text: doc.sliceString(from, to) };
+	}
+
 	setWritable(writable: boolean): void {
 		this.view.dispatch({ effects: this.#access.reconfigure(EditorState.readOnly.of(!writable)) });
 	}
@@ -227,6 +278,12 @@ export class EditBuffer {
 	close(): void {
 		if (this.#dirty())
 			DRAFTS.set(this.#key, { state: this.view.state.toJSON({ history: historyField }), base: this.#base });
+		PLACES.delete(this.#key);
+		PLACES.set(this.#key, { cursor: this.view.state.selection.main.head, top: this.view.scrollDOM.scrollTop });
+		for (const oldest of PLACES.keys()) {
+			if (PLACES.size <= PLACES_MAX) break;
+			PLACES.delete(oldest);
+		}
 		OPEN.delete(this);
 		if (OPEN.size === 0 && DRAFTS.size === 0) window.removeEventListener("beforeunload", leaving);
 		this.view.destroy();
@@ -257,16 +314,43 @@ export class EditBuffer {
 	}
 
 	#show(conflict: OnDisk | undefined): void {
-		this.#state = { dirty: this.#dirty(), conflict };
+		this.#tell({ ...this.#state, dirty: this.#dirty(), conflict });
+		if (this.#state.comparing) this.compare(true);
+	}
+
+	/** After an edit or a move: whether the text is unsaved and some of it selected, told only when that changes. */
+	#settle(): void {
+		const dirty = this.#dirty();
+		const selected = !this.view.state.selection.main.empty;
+		if (dirty === this.#state.dirty && selected === this.#state.selected) return;
+		this.#tell({ ...this.#state, dirty, selected });
+	}
+
+	/** After an edit in a conflict: none is left once the person's text is what is on disk (each change taken over). */
+	#agree(): void {
+		const { conflict } = this.#state;
+		if (conflict?.kind === "text" && parseFile(conflict.text).doc === this.#doc()) this.disk(conflict);
+	}
+
+	#tell(state: BufferState): void {
+		this.#state = state;
 		for (const changed of this.#listeners) changed();
 	}
 
-	/** After an edit: whether the text is unsaved now, told only when that changes. */
-	#settle(): void {
-		const dirty = this.#dirty();
-		if (dirty === this.#state.dirty) return;
-		this.#state = { ...this.#state, dirty };
-		for (const changed of this.#listeners) changed();
+	/** The text on disk, as far as it is known: another version than the base while there is one. */
+	#onDisk(): string {
+		const { conflict } = this.#state;
+		return conflict?.kind === "text" ? parseFile(conflict.text).doc : this.#base.doc;
+	}
+
+	/** Puts the cursor and the scroll where the person left them in this file. */
+	#comeBack(): void {
+		const place = PLACES.get(this.#key);
+		if (place === undefined) return;
+		this.view.dispatch({ selection: { anchor: Math.min(place.cursor, this.view.state.doc.length) } });
+		requestAnimationFrame(() => {
+			this.view.scrollDOM.scrollTop = place.top;
+		});
 	}
 }
 
@@ -289,13 +373,32 @@ function baseOf(disk: OnDisk): Base {
 	return { ...parseFile(disk.text), version: disk.version };
 }
 
+/** Marks what differs from `original`, unchanged stretches folded; `take` names the button putting its text back. */
+function comparison(original: string, take: string): Extension {
+	return unifiedMergeView({
+		original,
+		collapseUnchanged: { margin: 3, minSize: 6 },
+		mergeControls: (kind, act) => {
+			const button = document.createElement("button");
+			// Keeping one's own text is doing nothing: there is no button for it.
+			if (kind === "accept") button.hidden = true;
+			button.type = "button";
+			button.className = "cm-button";
+			button.textContent = take;
+			button.onmousedown = act;
+			return button;
+		},
+	});
+}
+
 /** The extensions of the person's preferences, for a file holding `doc`. */
-function optionsOf({ vim: keys, fontSize, whitespace, tabSize }: EditorOptions, doc: string): Extension {
+function optionsOf({ vim: keys, fontSize, whitespace, wrap, tabSize }: EditorOptions, doc: string): Extension {
 	const columns = Number(tabSize);
 	return [
 		// First of every keymap: Vim takes the keys it knows.
 		keys ? Prec.highest(vim({ status: true })) : [],
 		textSize(fontSize),
+		wrap ? EditorView.lineWrapping : [],
 		whitespace ? [highlightWhitespace(), highlightTrailingWhitespace()] : [],
 		EditorState.tabSize.of(columns),
 		indentUnit.of(indentOf(doc, columns)),

@@ -4,6 +4,8 @@
 
 - **Edit** view in the File pane for code, configuration, Markdown and plain text files, built on CodeMirror 6 and coloured by Pi Roam's code theme in light and dark.
 - Saves that name the version they started from: a file an agent changed meanwhile is never overwritten without asking.
+- Comparison with the version on disk, and taking its changes over one by one.
+- Adding the selected lines, with their file and line numbers, to the session's message field.
 - Live updates of open files as they change on disk, on this device and on remote machines.
 - Read-only editing view for people without Use on the machine.
-- Personal settings for Vim keys, whitespace marks, text size and tab size.
+- Personal settings for Vim keys, line wrapping, whitespace marks, text size and tab size.

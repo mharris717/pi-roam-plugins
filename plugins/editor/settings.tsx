@@ -10,6 +10,7 @@ import {
 	TabSizePreference,
 	VimPreference,
 	WhitespacePreference,
+	WrapPreference,
 } from "./contract.ts";
 import { messages } from "./messages.ts";
 
@@ -17,10 +18,12 @@ export function EditorPreferenceSection() {
 	const { t } = useMessages(messages);
 	const [vim, setVim] = usePreference(VimPreference);
 	const [whitespace, setWhitespace] = usePreference(WhitespacePreference);
+	const [wrap, setWrap] = usePreference(WrapPreference);
 	const [fontSize, setFontSize] = usePreference(FontSizePreference);
 	const [tabSize, setTabSize] = usePreference(TabSizePreference);
 	const vimAction = useAction();
 	const whitespaceAction = useAction();
+	const wrapAction = useAction();
 	return (
 		<Stack
 			data-editor-settings=""
@@ -36,6 +39,14 @@ export function EditorPreferenceSection() {
 					disabled={vimAction.pending}
 					label={t("vimLabel")}
 					onChange={(next) => void vimAction.run((ctx) => setVim(next, ctx))}
+				/>
+				<CheckRow
+					checked={wrap}
+					data={{ "data-editor-wrap-checkbox": "" }}
+					description={t("wrapDescription")}
+					disabled={wrapAction.pending}
+					label={t("wrapLabel")}
+					onChange={(next) => void wrapAction.run((ctx) => setWrap(next, ctx))}
 				/>
 				<CheckRow
 					checked={whitespace}
@@ -65,7 +76,7 @@ export function EditorPreferenceSection() {
 					value={tabSize}
 				/>
 			</RowList>
-			<ErrorLine text={vimAction.error ?? whitespaceAction.error} />
+			<ErrorLine text={vimAction.error ?? wrapAction.error ?? whitespaceAction.error} />
 		</Stack>
 	);
 }
