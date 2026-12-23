@@ -10,6 +10,9 @@ import { PLAN_DESCRIPTION, PLAN_INSTRUCTIONS, planTools } from "./plan-tools.ts"
 import { planPlugin } from "./plugin.ts";
 import { planTool } from "./tool-names.ts";
 
+/** The tools that read the plan: with one of them, the agent is told it too. */
+const READS: readonly string[] = [planTool("read"), planTool("get")];
+
 export default defineFacet((host) => {
 	contribute(host, planPlugin.id("agent"), (self) => {
 		const runtime = self.registry(WorkerRuntime);
@@ -33,8 +36,8 @@ export default defineFacet((host) => {
 				name: planPlugin.id("context"),
 				sections: [
 					section("plan", ({ agent, shown }) => {
-						// Read switched off, hidden here, or a subagent (the tools are the main conversation's): no plan.
-						if (!agent.callable.some(({ name }) => name === planTool("read"))) return undefined;
+						// Both reads switched off, hidden here, or a subagent (the tools are the main conversation's): no plan.
+						if (!agent.callable.some(({ name }) => READS.includes(name))) return undefined;
 						// Not there yet (a cold worker, a link coming back): the text shown last, so nothing is sent twice.
 						if (held?.state.value.kind !== "live") return shownText(shown, "plan");
 						return planText(held.plan.value);

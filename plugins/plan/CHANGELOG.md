@@ -3,8 +3,8 @@
 ### Added
 
 - One live checklist per session, kept as Markdown of up to 64 KB with at most one step in progress, begun from a starter plan.
-- A **Plan** side pane with progress, step marks to press, a field to add steps **Reset**, who changed the plan last, and a Markdown editor that keeps your draft when the plan changes, you switch sessions or reload.
+- A **Plan** side pane with progress, step marks to press, a field to add steps, **Reset**, who changed the plan last, and a Markdown editor that keeps your draft when the plan changes, you switch sessions or reload.
 - **Submit plan** and **Continue**, which send the agent the plan and ask it to go on with the next step.
-- `read`, `patch`, `update`, `edit` and `write` tools for the session's agent, each with a switch under **Agent tools**.
+- `read` (or `get`), `patch`, `update`, `edit` and `write` (or `set`) tools for the session's agent, each with a switch under **Agent tools**.
 - The plan in the agent's context, sent again only when it changes and always after the conversation so far.
 - A contract for other plugins to read a session's plan.

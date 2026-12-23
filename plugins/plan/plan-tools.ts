@@ -28,10 +28,10 @@ export function planTools(session: () => SessionId): CodeModeTool[] {
 				context,
 			),
 		);
-	return [
+	const read = (tool: "read" | "get", description: string) =>
 		defineTool({
-			name: planTool("read"),
-			description: "Reads this session's plan as it is now: its Markdown, and its explanation and steps as data.",
+			name: planTool(tool),
+			description,
 			parameters: obj({}),
 			structuredOutputSchema: Plan,
 			replay: "safe",
@@ -40,7 +40,19 @@ export function planTools(session: () => SessionId): CodeModeTool[] {
 				answered(
 					await chord(async (ctx) => (await ctx.get(SessionPlan, { session: session() })).plan.value, context),
 				),
-		}),
+		});
+	const write = (tool: "write" | "set", description: string) =>
+		defineTool({
+			name: planTool(tool),
+			description,
+			parameters: obj(WRITE),
+			structuredOutputSchema: Plan,
+			scope: "main",
+			execute: async (args, _api, context) => change({ kind: "write", ...args }, context),
+		});
+	return [
+		read("read", "Reads this session's plan as it is now: its Markdown, and its explanation and steps as data."),
+		read("get", "The same as `read`."),
 		defineTool({
 			name: planTool("patch"),
 			description:
@@ -72,15 +84,11 @@ export function planTools(session: () => SessionId): CodeModeTool[] {
 			scope: "main",
 			execute: async (args, _api, context) => change({ kind: "edit", ...args }, context),
 		}),
-		defineTool({
-			name: planTool("write"),
-			description:
-				"Writes the whole plan as Markdown: steps are task list lines (`- [ ] pending`, `- [-] in progress`, " +
+		write(
+			"write",
+			"Writes the whole plan as Markdown: steps are task list lines (`- [ ] pending`, `- [-] in progress`, " +
 				"`- [x] completed`), any other text is kept as notes.",
-			parameters: obj(WRITE),
-			structuredOutputSchema: Plan,
-			scope: "main",
-			execute: async (args, _api, context) => change({ kind: "write", ...args }, context),
-		}),
+		),
+		write("set", "The same as `write`."),
 	];
 }

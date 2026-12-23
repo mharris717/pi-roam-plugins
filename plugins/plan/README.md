@@ -37,19 +37,19 @@ Every session begins with a five-step starter plan that asks the agent to replac
 
 ## The agent's tools
 
-The session's main agent gets five tools in the `rcarmo__plan__tools` namespace. Subagents do not get them.
+The session's main agent gets these tools in the `rcarmo__plan__tools` namespace. Subagents do not get them.
 
 | Tool | What it does |
 | --- | --- |
-| `read` | Reads the plan as Markdown and as a list of steps |
+| `read`, or `get` | Reads the plan as Markdown and as a list of steps |
 | `patch` | Adds, changes and removes single steps, named by number or text |
 | `update` | Replaces the explanation and all steps, keeping the heading |
 | `edit` | Edits the Markdown by exact text |
-| `write` | Writes the whole plan as Markdown |
+| `write`, or `set` | Writes the whole plan as Markdown |
 
 Each change is made whole or not at all. The agent can pass the `revision` it read, and the change is refused if the plan changed since.
 
-Switch each tool off under **Agent tools** in a place's Settings. With `read` off, the agent is not told the plan either.
+Switch each tool off under **Agent tools** in a place's Settings. Each name has its own switch, so to take away reading, switch off both `read` and `get`. The agent is then not told the plan either.
 
 ## How the agent follows your changes
 

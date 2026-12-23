@@ -27,7 +27,9 @@ const OpenPlanCommand: Command = {
 /** Each tool's words while it runs and after. */
 const CARDS: Record<PlanTool, ToolCard> = {
 	read: card("read", "cardReading", "cardRead"),
+	get: card("read", "cardReading", "cardRead"),
 	write: card("edit", "cardWriting", "cardWrote"),
+	set: card("edit", "cardWriting", "cardWrote"),
 	edit: card("edit", "cardChanging", "cardChanged"),
 	patch: card("edit", "cardChanging", "cardChanged"),
 	update: card("edit", "cardWriting", "cardWrote"),
@@ -54,7 +56,9 @@ export default defineFacet((_host, self) => {
 		hiddenLine: messages.message("toolsHidden"),
 		labels: {
 			read: { label: messages.message("toolRead") },
+			get: { label: messages.message("toolGet") },
 			write: { label: messages.message("toolWrite") },
+			set: { label: messages.message("toolSet") },
 			edit: { label: messages.message("toolEdit") },
 			patch: { label: messages.message("toolPatch") },
 			update: { label: messages.message("toolUpdate") },

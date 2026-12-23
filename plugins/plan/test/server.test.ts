@@ -241,6 +241,16 @@ describe("a session's plan", () => {
 		assert.deepEqual(await t.host.root((ctx) => readSessionPlan(sessionOf(h.workspace), ctx), context), plan);
 	});
 
+	it("is read and written by piclaw's other names for it too", async () => {
+		const answer = await script(`
+			const plan = tools.rcarmo.plan.tools;
+			await plan.set({ markdown: "- [-] a\\n- [-] b" });
+			return await plan.get({});`);
+		const plan = await planNow();
+		assert.deepEqual(words(plan), ["- a", "  b"]);
+		assert.deepEqual(JSON.parse(answer.slice(answer.indexOf("{"))), plan);
+	});
+
 	it("keeps changes made at once, and makes none of a list with one that can't be made", async () => {
 		await script(`
 			const plan = tools.rcarmo.plan.tools;
@@ -288,13 +298,16 @@ describe("a session's plan", () => {
 		await script(`await tools.rcarmo.plan.tools.write({ markdown: "- [ ] a" });`);
 		await as(me, async (ctx) => {
 			const here = await ctx.get(Workspace, { workspace: h.workspace });
-			await here.makeThing!({ kind: PlanToolsKind.name, name: "Plan", input: { disabled: ["read", "patch"] } }, ctx);
+			await here.makeThing!(
+				{ kind: PlanToolsKind.name, name: "Plan", input: { disabled: ["read", "get", "patch"] } },
+				ctx,
+			);
 		});
 		const answer = await script(
 			`return Object.keys(tools).filter((name) => name.startsWith("rcarmo__plan__tools__")).join();`,
 		);
 		assert.match(answer, /__write/);
-		assert.doesNotMatch(answer, /__read|__patch/);
+		assert.doesNotMatch(answer, /__read|__get|__patch/);
 		assert.equal(h.sections().get("plan"), undefined);
 	});
 

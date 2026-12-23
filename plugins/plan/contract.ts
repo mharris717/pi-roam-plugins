@@ -127,8 +127,8 @@ export const SessionPlan = planPlugin.remote("session", {
 	ticks: { edit: { gives: ["change"] } },
 });
 
-/** The agents' plan tools, a switch each. */
-export const PLAN_SWITCHES = ["read", "patch", "update", "edit", "write"] as const;
+/** The agents' plan tools, a switch each. `get` and `set` are piclaw's other names for `read` and `write`. */
+export const PLAN_SWITCHES = ["read", "get", "patch", "update", "edit", "write", "set"] as const;
 export type PlanTool = (typeof PLAN_SWITCHES)[number];
 
 /** The plan tools (`rcarmo.plan.tools`): seeded in Pi with every tool on; a place overrides or hides them. */
