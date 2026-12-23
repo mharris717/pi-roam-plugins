@@ -1,7 +1,7 @@
 // Writes a Word document from Markdown, the form `read` gives one in: headings, lists, tables, quotes, code, links and
 // pictures, as Word's own styles, so its outline and its style menu work.
 
-import MarkdownIt from "markdown-it";
+import MarkdownIt, { type Token } from "markdown-it";
 import { safeLink } from "./package-file.ts";
 import {
 	DECLARATION,
@@ -36,7 +36,6 @@ const MAIN = "http://schemas.openxmlformats.org/wordprocessingml/2006/main";
 const TYPE = "application/vnd.openxmlformats-officedocument.wordprocessingml";
 
 const PARSER = new MarkdownIt({ html: true });
-type Token = ReturnType<typeof PARSER.parse>[number];
 
 /** A piece of Markdown: what it is ("heading", "strong", "text"), its token, its text, and what it holds. */
 type Node = {
@@ -78,12 +77,17 @@ export function picturesIn(markdown: string): string[] {
 	const found = new Set<string>();
 	const visit = (nodes: readonly Node[]) => {
 		for (const { type, token, children } of nodes) {
-			if (type === "image") found.add(token.attrGet("src") ?? "");
+			if (type === "image") found.add(attributeOf(token, "src"));
 			else visit(children);
 		}
 	};
 	visit(parsed(markdown));
 	return [...found];
+}
+
+/** `token`'s attribute `name`, empty when it has none. */
+function attributeOf(token: Token, name: string): string {
+	return String(token.attrGet(name) ?? "");
 }
 
 /** The text of `nodes`, their looks left out. */
@@ -170,14 +174,14 @@ export function writeDocument(
 					case "hardbreak":
 						return "<w:r><w:br/></w:r>";
 					case "link": {
-						const address = safeLink(token.attrGet("href") ?? undefined);
+						const address = safeLink(attributeOf(token, "href"));
 						if (address === undefined) return inline(children, marks);
 						const id = related({ type: "hyperlink", target: address, external: true });
 						return `<w:hyperlink r:id="${id}" w:history="1">${inline(children, { ...marks, link: true })}</w:hyperlink>`;
 					}
 					case "image": {
 						const text = wordsOf(children);
-						return picture(token.attrGet("src") ?? "", text) ?? run(`[picture${text ? `: ${text}` : ""}]`, marks);
+						return picture(attributeOf(token, "src"), text) ?? run(`[picture${text ? `: ${text}` : ""}]`, marks);
 					}
 					case "html_inline":
 						// `<br>` is how a table's cell breaks a line; any other tag stands as it is written.
@@ -213,7 +217,7 @@ export function writeDocument(
 					case "bullet_list":
 					case "ordered_list":
 						return list(
-							type === "ordered_list" ? Number(token.attrGet("start") ?? 1) : undefined,
+							type === "ordered_list" ? Number(attributeOf(token, "start") || 1) : undefined,
 							children,
 							place,
 						);
@@ -253,7 +257,7 @@ export function writeDocument(
 		const line = ({ children: cells }: Node, head: boolean) =>
 			`<w:tr>${head ? "<w:trPr><w:tblHeader/></w:trPr>" : ""}${cells
 				.map(({ token, children }) => {
-					const side = /text-align:\s*(right|center)/.exec(token.attrGet("style") ?? "")?.[1];
+					const side = /text-align:\s*(right|center)/.exec(attributeOf(token, "style"))?.[1];
 					const fill = head ? '<w:shd w:val="clear" w:color="auto" w:fill="E7ECF3"/>' : "";
 					return (
 						`<w:tc><w:tcPr><w:tcW w:w="${width}" w:type="dxa"/>${fill}</w:tcPr>` +
