@@ -115,6 +115,48 @@ it("scans by rules, and says how a call must be fixed", async () => {
 	}
 });
 
+it("refuses a write that lost its place or would lose code, writing nothing", async () => {
+	await start();
+	try {
+		const call = (rest: string) =>
+			script(
+				`const r = await tools.rcarmo__astgrep__code__rewrite({ pattern: "console.log($A)", language: "ts", ${rest} }); return r.changes;`,
+			);
+		assert.match(await call('rewrite: "log($B, $A)"'), /uses \$B, which `pattern` doesn't capture/);
+		assert.match(await call('rewrite: "log($$$A)"'), /uses \$\$\$A/);
+		assert.match(await call('rewrite: "log($A)", dryRun: false, expect: 3'), /there are 2 changes now, not 3/);
+		assert.equal(await readFile(join(folder, "a.ts"), "utf8"), SOURCE);
+		assert.match(await call('rewrite: "log($A)", dryRun: false, expect: 2'), /2/);
+		assert.equal(await readFile(join(folder, "a.ts"), "utf8"), "log(1);\nkeep();\nlog(2);\n");
+	} finally {
+		await stop();
+	}
+});
+
+it("says why a search found nothing, and tries a pattern and a rule on a snippet", async () => {
+	await start();
+	try {
+		const hint = (args: string) =>
+			script(`return (await tools.rcarmo__astgrep__code__search({ ${args} })).hint ?? "no hint";`);
+		assert.match(await hint('pattern: "f()", language: "py"'), /No `py` file was read/);
+		assert.match(
+			await hint('pattern: "function $F($$$A) { $$$B }", language: "ts"'),
+			/such as a return type; `function \$F` alone matches any/,
+		);
+		assert.match(await hint('pattern: "gone()", language: "ts"'), /Call `inspect`/);
+		assert.match(await hint('pattern: "keep()", language: "ts"'), /no hint/);
+		const inspected = await script(
+			'const code = "log(1);"; const r = await tools.rcarmo__astgrep__code__inspect({ code, language: "ts", pattern: "log($A)" }); ' +
+				"const rules = 'id: no-log\\nlanguage: ts\\nrule: {pattern: log($A)}\\nfix: debug($A)'; " +
+				'const s = await tools.rcarmo__astgrep__code__inspect({ code, language: "ts", rules }); ' +
+				"return [r.tree.split('\\n')[2].trim(), r.matches[0].captures[0].text, s.matches[0].rule, s.matches[0].fix].join('|');",
+		);
+		assert.match(inspected, /call_expression 1:1-1:7\|1\|no-log\|debug\(1\)/);
+	} finally {
+		await stop();
+	}
+});
+
 it("refuses in a conversation that works on no machine", async () => {
 	await start(false);
 	try {

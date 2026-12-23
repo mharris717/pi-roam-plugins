@@ -4,7 +4,7 @@ import { defineFacet, Translations } from "@earendil-works/pi-roam/v1";
 import { CheckRow } from "@earendil-works/pi-roam/v1/web";
 import { switchesPage } from "@earendil-works/pi-roam/v1/web/harness";
 import { type CardCall, type Label, toolCard } from "@earendil-works/pi-roam/v1/web/transcript";
-import { CODE_SWITCHES, CodeToolsKind, REWRITE_TOOL, SCAN_TOOL, SEARCH_TOOL } from "./contract.ts";
+import { CODE_SWITCHES, CodeToolsKind, INSPECT_TOOL, REWRITE_TOOL, SCAN_TOOL, SEARCH_TOOL } from "./contract.ts";
 import { AstgrepIcon } from "./icon.tsx";
 import { messages } from "./messages.ts";
 
@@ -21,6 +21,7 @@ export default defineFacet((_host, self) => {
 			search: { label: messages.message("toolSearch") },
 			scan: { label: messages.message("toolScan") },
 			rewrite: { label: messages.message("toolRewrite"), line: messages.message("toolRewriteLine") },
+			inspect: { label: messages.message("toolInspect"), line: messages.message("toolInspectLine") },
 		},
 	});
 	toolCard(self, SEARCH_TOOL, {
@@ -43,6 +44,11 @@ export default defineFacet((_host, self) => {
 				? { kind: "edit", verb: messages.message("cardRewriting") }
 				: { kind: "search", verb: messages.message("cardPreviewing") },
 		summary: (count, place) => ({ message: messages.message("ranRewrites", count, place), count }),
+	});
+	toolCard(self, INSPECT_TOOL, {
+		describe: () => ({ kind: "search", verb: messages.message("cardInspected") }),
+		running: () => ({ kind: "search", verb: messages.message("cardInspecting") }),
+		summary: (count, place) => ({ message: messages.message("ranInspects", count, place), count }),
 	});
 });
 

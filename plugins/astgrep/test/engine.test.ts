@@ -1,12 +1,14 @@
 // The engine on a folder of its own, with the real ast-grep: what it finds, counts, cuts, refuses and writes.
 import assert from "node:assert/strict";
-import { chmod, mkdir, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
+import { execFile } from "node:child_process";
+import { chmod, mkdir, mkdtemp, readdir, readFile, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, beforeEach, it } from "node:test";
+import { promisify } from "node:util";
 import { BACKGROUND_CONTEXT as context } from "@earendil-works/pi-roam/v1";
 import { NodeExecutionEnv } from "@earendil-works/pi-roam/v1/worker";
-import { applyRewrite, type Command, find } from "../engine.ts";
+import { applyRewrite, type Command, find, inspect } from "../engine.ts";
 import { withAstGrep } from "./ast-grep.ts";
 
 withAstGrep();
@@ -122,27 +124,144 @@ it("warns of a pattern that doesn't parse", async () => {
 	assert.match((await find(env, run(["--pattern=log($A"]), 10, context)).warnings.join(), /ERROR node/);
 });
 
+it("says how many files it read, and shows the lines around a match", async () => {
+	await write("a.ts", "one();\nlog(1);\ntwo();\n");
+	await write("b.py", "log(1)\n");
+	const found = await find(env, run(["--pattern=log($A)", "--context=1"]), 10, context);
+	assert.equal(found.scannedFiles, 1);
+	assert.equal(found.matches[0]!.lines, "one();\nlog(1);\ntwo();");
+	const rust: Command = { verb: "run", options: ["--pattern=log($A)", "--lang=rust"], paths: ["."] };
+	assert.equal((await find(env, rust, 10, context)).scannedFiles, 0);
+});
+
+it("shows a snippet's tree and what a pattern or rules match in it, leaving no file behind", async () => {
+	const left = async () => (await readdir(tmpdir())).filter((name) => /^astgrep-(?!engine)/.test(name));
+	const before = await left();
+	const code = "log(1);\nconst a = 2;";
+	const byPattern = await inspect(
+		env,
+		{
+			code,
+			language: "typescript",
+			pattern: ["--lang=typescript", "--pattern=log($A)"],
+			command: { verb: "run", options: ["--lang=typescript", "--pattern=log($A)"] },
+		},
+		10,
+		context,
+	);
+	assert.match(byPattern.tree, /^program 1:1-2:13\n {2}expression_statement 1:1-1:8\n {4}call_expression 1:1-1:7\n/);
+	assert.match(byPattern.pattern!, /MetaVar \$A/);
+	assert.deepEqual([byPattern.treeCut, byPattern.found!.total], [false, 1]);
+	const command = { verb: "scan", options: [`--inline-rules=${rule("no-log", "{kind: call_expression}")}`] } as const;
+	assert.equal((await inspect(env, { code, language: "ts", command }, 10, context)).found!.total, 1);
+	assert.match((await inspect(env, { code: "def f(x", language: "py" }, 10, context)).tree, /ERROR/);
+	await assert.rejects(inspect(env, { code, language: "../klingon" }, 10, context), /klingon is not supported/);
+	assert.deepEqual(await left(), before);
+});
+
+it("cuts a long tree at a line", async () => {
+	const { tree, treeCut } = await inspect(env, { code: "log(1);\n".repeat(2_000), language: "ts" }, 10, context);
+	assert.equal(treeCut, true);
+	assert.ok(tree.length <= 12_000);
+	assert.match(tree, /\d+:\d+-\d+:\d+$/);
+});
+
+for (const [language, code, pattern] of [
+	["bash", "echo hi", "echo $A"],
+	["csharp", "class A { void M() { F(1); } }", "F($A)"],
+	["elixir", "IO.puts(1)", "IO.puts($A)"],
+	["golang", "package a\nfunc f() { g(1) }", "func f() { $$$B }"],
+	["haskell", "a = f 1", "a = $B"],
+	["kotlin", "fun f() { g(1) }", "g($A)"],
+	["python", "f(1)", "f($A)"],
+	["ruby", "f(1)", "f($A)"],
+	["rust", "fn f() { g(1); }", "g($A)"],
+] as const) {
+	it(`reads a snippet of ${language}`, async () => {
+		const options = [`--lang=${language}`, `--pattern=${pattern}`];
+		const { found } = await inspect(env, { code, language, command: { verb: "run", options } }, 10, context);
+		assert.deepEqual([found!.scannedFiles, found!.total], [1, 1]);
+	});
+}
+
 it("stops at a pattern that matches too much", async () => {
 	await write("a.ts", "a;\n".repeat(60_000));
 	await assert.rejects(find(env, run(["--pattern=a"]), 10, context), /more than 50000 matches/);
 });
 
-it(
-	"says how to install ast-grep where there is none, and never takes another `sg` for it",
-	{
-		skip: process.platform === "win32",
-	},
-	async () => {
-		const bin = join(folder, "bin");
-		await write("bin/sg", `#!/bin/sh\necho called >> "${folder}/calls"\necho "Usage: sg group"\n`);
-		await chmod(join(bin, "sg"), 0o755);
-		const path = process.env.PATH;
-		process.env.PATH = bin;
-		try {
-			await assert.rejects(find(env, run(["--pattern=a"]), 10, context), /npm install --global @ast-grep\/cli/);
-		} finally {
-			process.env.PATH = path;
-		}
-		assert.equal(await read("calls"), "called\n", "only asked for its version");
-	},
-);
+const posix = { skip: process.platform === "win32" };
+const realProgram = async () => (await promisify(execFile)("sh", ["-c", "command -v ast-grep"])).stdout.trim();
+
+/** Runs `body` with a script named `name` first on the PATH, or `alone` on it. */
+async function withProgram(name: string, lines: string, body: () => Promise<void>, alone = false): Promise<void> {
+	const bin = join(folder, "bin");
+	await write(`bin/${name}`, `#!/bin/sh\n${lines}\n`);
+	await chmod(join(bin, name), 0o755);
+	const path = process.env.PATH;
+	process.env.PATH = alone ? bin : `${bin}:${path}`;
+	try {
+		await body();
+	} finally {
+		process.env.PATH = path;
+	}
+}
+
+/** This machine with a clock 60 times as fast: a limit of a minute is a second. */
+function hurried(): NodeExecutionEnv {
+	const fast = new NodeExecutionEnv({ cwd: folder });
+	const exec = fast.exec.bind(fast);
+	fast.exec = (command, options, ctx) =>
+		exec(command, options?.timeout === undefined ? options : { ...options, timeout: options.timeout / 60 }, ctx);
+	return fast;
+}
+
+it("stops a run that takes too long, and says a write may have changed files", posix, async () => {
+	const slow = `[ "$1" = --version ] && echo "ast-grep 1.0.0" && exit\nexec sleep 20`;
+	await withProgram("ast-grep", slow, async () => {
+		const search = find(hurried(), run(["--pattern=a"]), 10, context);
+		await assert.rejects(search, /longer than 60 seconds; narrow `paths`/);
+		const rewrite = applyRewrite(hurried(), run(["--pattern=a", "--rewrite=b"]), context);
+		await assert.rejects(rewrite, /longer than 180 seconds.*some files may already be changed/);
+	});
+});
+
+it("doesn't make up how much was written when ast-grep doesn't say", posix, async () => {
+	await withProgram("ast-grep", "echo ast-grep 1.0.0", async () => {
+		assert.equal(await applyRewrite(env, run(["--pattern=a", "--rewrite=b"]), context), undefined);
+	});
+});
+
+it("asks a machine for its program once, and again when that is gone", posix, async () => {
+	const real = await realProgram();
+	const logged = `echo "$1" >> "${folder}/calls"\nexec "${real}" "$@"`;
+	const search = () => find(new NodeExecutionEnv({ cwd: folder }), run(["--pattern=log($A)"]), 10, context);
+	await write("a.ts", "log(1);\n");
+	await search();
+	await withProgram("ast-grep", logged, async () => {
+		for (let i = 0; i < 3; i++) await search();
+	});
+	assert.equal(await read("calls"), "run\nrun\nrun\n");
+	await rm(join(folder, "bin"), { recursive: true });
+	const deprecated = `echo 'WARNING: \`sg\` is deprecated. Use \`ast-grep\` instead.' >&2\nexec "${real}" "$@"`;
+	await withProgram(
+		"sg",
+		deprecated,
+		async () => {
+			const found = await search();
+			assert.deepEqual([found.total, found.warnings], [1, []], "the banner is no warning about the pattern");
+			assert.match((await inspect(env, { code: "log(1)", language: "ts" }, 10, context)).tree, /^program /);
+		},
+		true,
+	);
+	await search();
+});
+
+it("says how to install ast-grep where there is none, and never takes another `sg` for it", posix, async () => {
+	await withProgram(
+		"sg",
+		`echo called >> "${folder}/calls"\necho "Usage: sg group"`,
+		() => assert.rejects(find(env, run(["--pattern=a"]), 10, context), /npm install --global @ast-grep\/cli/),
+		true,
+	);
+	assert.equal(await read("calls"), "called\n", "only asked for its version");
+});

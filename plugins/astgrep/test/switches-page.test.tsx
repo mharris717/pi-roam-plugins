@@ -57,6 +57,7 @@ const rewriteSwitch = () => page.screen.findByRole("switch", { name: /Rewrite ma
 it("turns a tool off and on again, one switch per tool", async () => {
 	await page.screen.findByRole("switch", { name: /Search code by structure/ });
 	await page.screen.findByRole("switch", { name: /Check code against rules/ });
+	await page.screen.findByRole("switch", { name: /Try patterns on sample code/ });
 	assert.ok(document.querySelector("[data-astgrep-icon]") !== null, "draws the plugin's icon");
 	await page.user.click(await rewriteSwitch());
 	await waitFor(() => assert.deepEqual(switched, [{ tool: "rewrite", on: false }]));

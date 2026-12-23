@@ -1,12 +1,13 @@
 // Running ast-grep where a conversation works: the program found on the machine's PATH, run directly (no shell), and its
 // stream of JSON matches read line by line into a bounded answer. Everything is counted; only the answer is cut.
 
-import { type Context, invalid, withCancel } from "@earendil-works/pi-roam/v1";
+import { BACKGROUND_CONTEXT, type Context, invalid, withCancel } from "@earendil-works/pi-roam/v1";
 import type { ExecutionEnv } from "@earendil-works/pi-roam/v1/worker";
 
-/** How long a search, scan or preview may run, and how long writing a rewrite may. */
-const READ_TIMEOUT_MS = 60_000;
-const WRITE_TIMEOUT_MS = 180_000;
+/** How long asking for the version, a search, scan or preview, and writing a rewrite may take, in seconds as `exec` counts. */
+const VERSION_TIMEOUT = 10;
+const READ_TIMEOUT = 60;
+const WRITE_TIMEOUT = 180;
 
 /** The most matches read before a run is stopped and refused as too broad. */
 export const MAX_MATCHES = 50_000;
@@ -36,6 +37,8 @@ export type Match = {
 	readonly endLine: number;
 	readonly endColumn: number;
 	readonly text: string;
+	/** The match's whole lines, with the lines around it that `--context` asked for. */
+	readonly lines: string;
 	readonly captures: readonly Capture[];
 	readonly rule?: { readonly id: string; readonly severity: string; readonly message: string; readonly note: string };
 	/** The code a rewrite replaces and what it puts there; none for a rule without a fix. */
@@ -54,6 +57,8 @@ export type Found = {
 	readonly changes: number;
 	readonly changedFiles: readonly { readonly file: string; readonly count: number }[];
 	readonly changedFileCount: number;
+	/** The files read, matching or not; undefined when this ast-grep doesn't say. */
+	readonly scannedFiles: number | undefined;
 	/** Whether matches or files were left out of the answer. */
 	readonly truncated: boolean;
 	readonly warnings: readonly string[];
@@ -87,28 +92,30 @@ type RawMatch = RawNode & {
 /** The names ast-grep installs under; `sg` is also shadow-utils' group command, so each is asked what it is. */
 const PROGRAMS = ["ast-grep", "sg"] as const;
 
-/** The program found per environment, so a script's many calls ask once. */
-const found = new WeakMap<ExecutionEnv, string>();
+/** The program found per machine (every call has its own environment, whose id is the machine's), so it is asked once. */
+const programs = new Map<string, string>();
 
 /** ast-grep's program on `env`'s machine; refused with how to install it when there is none. */
 async function program(env: ExecutionEnv, context: Context): Promise<string> {
-	const known = found.get(env);
+	const known = programs.get(env.id);
 	if (known !== undefined) return known;
 	for (const name of PROGRAMS) {
 		let output = "";
 		const result = await env.exec(
 			[name, "--version"],
 			{
-				timeout: 10_000,
-				onOutput: (text) => {
-					if (output.length < 1_000) output += text;
+				timeout: VERSION_TIMEOUT,
+				// Only stdout: `sg` says on stderr first that it is deprecated.
+				onOutput: (text, _context, { stream }) => {
+					if (stream === "stdout" && output.length < 1_000) output += text;
 				},
 			},
 			context,
 		);
 		context.abortSignal?.throwIfAborted();
 		if (result.ok && result.value.exitCode === 0 && /^ast-grep \d/.test(output)) {
-			found.set(env, name);
+			// `sg` is asked every time: another program of that name may take its place.
+			if (name === "ast-grep") programs.set(env.id, name);
 			return name;
 		}
 	}
@@ -129,6 +136,7 @@ async function run(
 	timeout: number,
 	onStdout: (text: string) => boolean,
 	context: Context,
+	again = false,
 ): Promise<Output> {
 	const name = await program(env, context);
 	const running = withCancel(context);
@@ -154,10 +162,15 @@ async function run(
 	context.abortSignal?.throwIfAborted();
 	if (stopped) return { exitCode: 0, stderr, stopped };
 	if (result.ok) return { exitCode: result.value.exitCode, stderr, stopped };
+	// Uninstalled or replaced since it was found: look once more.
+	if (result.error.code === "spawn_error" && programs.get(env.id) === name && !again) {
+		programs.delete(env.id);
+		return run(env, args, timeout, onStdout, context, true);
+	}
 	throw invalid(
 		"args",
 		result.error.code === "timeout"
-			? `astgrep: ast-grep took longer than ${timeout / 1_000} seconds; narrow \`paths\` or \`globs\``
+			? `astgrep: ast-grep took longer than ${timeout} seconds; narrow \`paths\` or \`globs\``
 			: `astgrep: ${result.error.message}`,
 	);
 }
@@ -165,8 +178,8 @@ async function run(
 /** Runs `args` (a `run` or `scan` without its output options) and reads its matches, showing at most `limit`. */
 export async function find(env: ExecutionEnv, command: Command, limit: number, context: Context): Promise<Found> {
 	const reader = new MatchReader(limit);
-	const args = [command.verb, ...command.options, "--json=stream", "--", ...command.paths];
-	const output = await run(env, args, READ_TIMEOUT_MS, (text) => reader.push(text), context);
+	const args = [command.verb, ...command.options, "--json=stream", "--inspect=summary", "--", ...command.paths];
+	const output = await run(env, args, READ_TIMEOUT, (text) => reader.push(text), context);
 	if (output.stopped) {
 		throw invalid("args", `astgrep: more than ${MAX_MATCHES} matches; narrow the pattern, \`paths\` or \`globs\``);
 	}
@@ -174,27 +187,146 @@ export async function find(env: ExecutionEnv, command: Command, limit: number, c
 	const { errors, warnings } = judged(output, command.verb);
 	// ast-grep goes on past a path it can't read: with matches elsewhere that is a warning, alone it is the failure.
 	if (errors.length > 0 && reader.total === 0) throw invalid("args", `astgrep: ${errors.join("; ")}`);
-	return reader.answer([...errors, ...warnings]);
+	const scanned = /scannedFileCount=(\d+)/.exec(output.stderr)?.[1];
+	return reader.answer([...errors, ...warnings], scanned === undefined ? undefined : Number(scanned));
 }
 
-/** Writes `command`'s rewrite to its files; answers how many replacements ast-grep says it made. */
-export async function applyRewrite(env: ExecutionEnv, command: Command, context: Context): Promise<number> {
+/** The longest syntax tree answered. */
+const MAX_TREE_CHARS = 12_000;
+
+/** What a snippet's syntax tree is, and what a command finds in it. */
+export type Inspected = {
+	readonly tree: string;
+	readonly treeCut: boolean;
+	/** How ast-grep reads the pattern, given one. */
+	readonly pattern: string | undefined;
+	readonly found: Found | undefined;
+};
+
+/**
+ * Reads `code` as `language`: its syntax tree, how a pattern is read, and what `command` (its paths left out) matches in
+ * it. The code is a temporary file on the machine for as long as this runs, named for its language: ast-grep reads no
+ * file whose name belongs to another.
+ */
+export async function inspect(
+	env: ExecutionEnv,
+	{ code, language, pattern, command }: Snippet,
+	limit: number,
+	context: Context,
+): Promise<Inspected> {
+	const made = await env.createTempFile({ prefix: "astgrep-", suffix: `.${extension(language)}` }, context);
+	if (!made.ok) throw invalid("args", `astgrep: ${made.error.message}`);
+	const paths = [made.value];
+	try {
+		const written = await env.writeFile(made.value, code, context);
+		if (!written.ok) throw invalid("args", `astgrep: ${written.error.message}`);
+		const tree = await debugged(env, "ast", [`--lang=${language}`, `--pattern=${code}`], paths, context);
+		const read = pattern === undefined ? undefined : await debugged(env, "pattern", pattern, paths, context);
+		const found = command === undefined ? undefined : await find(env, { ...command, paths }, limit, context);
+		return { tree: tree.text, treeCut: tree.cut, pattern: read?.text, found };
+	} finally {
+		// Also after a stop, whose context would refuse to clean up.
+		await env.remove(made.value, { force: true }, BACKGROUND_CONTEXT);
+	}
+}
+
+/** Code to look at: its language, the options of a pattern to explain, and a command to try on it. */
+export type Snippet = {
+	readonly code: string;
+	readonly language: string;
+	readonly pattern?: readonly string[];
+	readonly command?: Omit<Command, "paths">;
+};
+
+/** ast-grep's own print of a query (`Debug AST:`, then a node per line), with 1-based places as in matches. */
+async function debugged(
+	env: ExecutionEnv,
+	format: "ast" | "pattern",
+	options: readonly string[],
+	paths: readonly string[],
+	context: Context,
+): Promise<{ readonly text: string; readonly cut: boolean }> {
+	const args = ["run", ...options, `--debug-query=${format}`, "--json=stream", "--", ...paths];
+	const { stderr } = await run(env, args, READ_TIMEOUT, () => true, context);
+	// The query is printed first, whatever comes of matching it: code with several statements is no pattern.
+	const printed = /^Debug \w+:\r?\n/m.exec(stderr);
+	if (printed === null) throw invalid("args", `astgrep: ${stderr.trim().slice(0, 2_000)}`);
+	const body = stderr.slice(printed.index + printed[0].length);
+	const end = body.search(/\r?\n\r?\n/);
+	const whole = end === -1 ? body : body.slice(0, end);
+	const cutAt = whole.length > MAX_TREE_CHARS ? whole.lastIndexOf("\n", MAX_TREE_CHARS) : whole.length;
+	const text = whole
+		.slice(0, cutAt)
+		.trimEnd()
+		.replace(
+			/\((\d+),(\d+)\)-\((\d+),(\d+)\)$/gm,
+			(_all, ...at: string[]) => `${one(at[0])}:${one(at[1])}-${one(at[2])}:${one(at[3])}`,
+		);
+	return { text, cut: cutAt < whole.length };
+}
+
+/** A 0-based number of ast-grep's, 1-based. */
+function one(number: string | undefined): number {
+	return Number(number) + 1;
+}
+
+/** File name endings of the languages whose name or alias is none. */
+const EXTENSIONS: Readonly<Record<string, string>> = {
+	bash: "sh",
+	csharp: "cs",
+	"c++": "cpp",
+	elixir: "ex",
+	golang: "go",
+	haskell: "hs",
+	javascript: "js",
+	kotlin: "kt",
+	markdown: "md",
+	python: "py",
+	ruby: "rb",
+	rust: "rs",
+	solidity: "sol",
+	typescript: "ts",
+};
+
+function extension(language: string): string {
+	const name = language.toLowerCase();
+	// Any other name is refused by ast-grep; it is only kept from being a path here.
+	return EXTENSIONS[name] ?? name.replace(/[^a-z0-9]/g, "");
+}
+
+/** What a write did: how many replacements ast-grep says it made, undefined when it doesn't say. */
+export async function applyRewrite(env: ExecutionEnv, command: Command, context: Context): Promise<number | undefined> {
 	let stdout = "";
 	const args = [command.verb, ...command.options, "--update-all", "--", ...command.paths];
-	const output = await run(
-		env,
-		args,
-		WRITE_TIMEOUT_MS,
-		(text) => {
-			// "Applied N changes" is its last line: only the end is kept.
-			stdout = (stdout + text).slice(-1_000);
-			return true;
-		},
-		context,
-	);
-	judged(output, command.verb);
+	let output: Output;
+	try {
+		output = await run(
+			env,
+			args,
+			WRITE_TIMEOUT,
+			(text) => {
+				// "Applied N changes" is its last line: only the end is kept.
+				stdout = (stdout + text).slice(-1_000);
+				return true;
+			},
+			context,
+		);
+		judged(output, command.verb);
+	} catch (error) {
+		// A person's stop stays a stop.
+		context.abortSignal?.throwIfAborted();
+		throw invalid(
+			"args",
+			`${messageOf(error)}. The rewrite did not finish: some files may already be changed, so look at them ` +
+				"(such as with `git diff`) before trying again",
+		);
+	}
 	const applied = /Applied (\d+) changes?/.exec(`${stdout}\n${output.stderr}`)?.[1];
-	return applied === undefined ? 0 : Number(applied);
+	return applied === undefined ? undefined : Number(applied);
+}
+
+function messageOf(error: unknown): string {
+	return error instanceof Error ? error.message : String(error);
 }
 
 /** An ast-grep command: its verb, its options (each value joined to its flag), and the paths it reads. */
@@ -220,7 +352,10 @@ function judged(
 	if (exitCode > 1 || (exitCode === 1 && !succeeded && errors.length === 0 && /^error/im.test(text))) {
 		throw invalid("args", `astgrep: ${text === "" ? `ast-grep exited with ${exitCode}` : text.slice(0, 2_000)}`);
 	}
-	const warnings = lines.filter((line) => /^warning: /i.test(line)).map((line) => line.replace(/^warning: /i, ""));
+	const warnings = lines
+		// Which of its two names it was called by is no matter of the pattern's.
+		.filter((line) => /^warning: /i.test(line) && !line.includes("`sg` is deprecated"))
+		.map((line) => line.replace(/^warning: /i, ""));
 	return { errors: errors.slice(0, MAX_WARNINGS), warnings: warnings.slice(0, MAX_WARNINGS) };
 }
 
@@ -312,7 +447,7 @@ class MatchReader {
 		this.#shown.push(match);
 	}
 
-	answer(warnings: readonly string[]): Found {
+	answer(warnings: readonly string[], scannedFiles: number | undefined): Found {
 		const changed = new Map<string, number>();
 		for (const [file, edits] of this.#edits) changed.set(file, written(edits));
 		const files = counted(this.#files);
@@ -329,6 +464,7 @@ class MatchReader {
 			changes: changedFiles.reduce((sum, { count }) => sum + count, 0),
 			changedFiles: changedFiles.slice(0, MAX_FILES),
 			changedFileCount: changedFiles.length,
+			scannedFiles,
 			truncated: this.#full || this.#unread > 0 || files.length > MAX_FILES,
 			warnings:
 				this.#unread === 0
@@ -368,6 +504,7 @@ function shown(raw: RawMatch): Match {
 		endLine: end.line + 1,
 		endColumn: end.column + 1,
 		text: cut(raw.text),
+		lines: cut(raw.lines),
 		captures: captures(raw),
 		...(raw.ruleId === undefined
 			? {}

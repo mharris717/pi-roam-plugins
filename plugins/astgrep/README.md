@@ -4,11 +4,12 @@ Lets agents search, check, and rewrite code by its syntax instead of its text, w
 
 ## Features
 
-- **Search by structure:** `search` finds every place a code pattern matches, whatever its formatting. `$NAME` stands for one piece of code and `$$$NAME` for any number, so `useState($INITIAL)` finds every call and answers what each one was given.
+- **Search by structure:** `search` finds every place a code pattern matches, whatever its formatting. `$NAME` stands for one piece of code and `$$$NAME` for any number, so `useState($INITIAL)` finds every call and answers what each one was given, with the lines around it on request. A search that finds nothing says what to try next.
 - **Checks against rules:** `scan` runs ast-grep lint rules given as YAML text, from a rule file, or from the project's own `sgconfig.yml`, and answers findings with their severity, message, and proposed fix.
-- **Rewrites that preview first:** `rewrite` shows each replacement before and after without touching a file. Only an explicit `dryRun: false` writes, and never when ast-grep warned about the pattern or the rules.
+- **Rewrites that preview first:** `rewrite` shows each replacement before and after without touching a file. Only an explicit `dryRun: false` writes, and never when ast-grep warned about the pattern or the rules, when the code no longer matches the preview's count, or when the new code uses a `$NAME` the pattern doesn't capture (ast-grep would silently drop it).
+- **Patterns tried on sample code:** `inspect` shows the syntax tree of a snippet, how a pattern is read, and what the pattern or a rule matches there, so agents can fix a pattern instead of guessing.
 - **Bounded answers:** Every match is counted, but an answer shows at most 100 matches unless asked for more (up to 500), with long code cut and `truncated` set. More than 50,000 matches is refused with a request to narrow the search.
-- **Switches at every level:** Each of the three tools can be turned off in **Settings -> Agent tools -> AST-Grep** for the whole Pi, a workspace, or a project.
+- **Switches at every level:** Each of the four tools can be turned off in **Settings -> Agent tools -> AST-Grep** for the whole Pi, a workspace, or a project.
 
 ## Requirements
 
@@ -29,12 +30,14 @@ Agents call these from code mode, in the namespace `rcarmo__astgrep__code` (so `
 | `search` | `pattern`, `language` | Matches with their place, code, and captures |
 | `scan` | `rules`, `ruleFile`, or a project `sgconfig.yml` | Findings, and a count per rule |
 | `rewrite` | `pattern`, `language`, and `rewrite`, or rules with a `fix` | Each edit before and after, and the number of changes |
+| `inspect` | `code`, `language`, and optionally `pattern` or `rules` | The syntax tree, and what matches in it |
 
-All three also take `paths`, `globs`, and `limit`.
+`search`, `scan`, and `rewrite` also take `paths`, `globs`, and `limit`. Pass a preview's `changes` as `expect` when applying a rewrite, and nothing is written if the number has changed since.
 
 - `ts` reads `.ts` files and `tsx` reads `.tsx` files, so a TypeScript project with React needs one call for each.
 - Hidden files and files that git ignores are skipped.
 - A match inside another match's replacement is left for the next run.
+- Matching knows syntax, not types: run the project's own checks after a rewrite.
 - Writes are not undone by the plugin. Work in a git repository to review or revert them.
 
 ## How it works
@@ -53,7 +56,7 @@ Code mode script`"]
   Switches["`**Settings**
 Switch per tool`"]
   Worker["`**AST-Grep tools**
-Search · Scan · Rewrite`"]
+Search · Scan · Rewrite · Inspect`"]
   Machine["`**Session's machine**
 ast-grep in the session's folder`"]
   Agent --> Worker
