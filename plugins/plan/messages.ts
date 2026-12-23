@@ -1,6 +1,9 @@
 // English strings for `rcarmo.plan`.
 
+import { formatTime } from "@earendil-works/pi-roam/v1";
 import { planPlugin } from "./plugin.ts";
+
+const WHEN: Intl.DateTimeFormatOptions = { dateStyle: "medium", timeStyle: "short" };
 
 export const messages = planPlugin.messages({
 	en: {
@@ -11,6 +14,11 @@ export const messages = planPlugin.messages({
 		progressLabel: "Steps done",
 		empty: "No steps yet.",
 		emptyHint: "Add one below, or ask the agent to plan its work.",
+		updatedByAgent: (at: number) => `Updated by the agent, ${formatTime(at, WHEN)}`,
+		updatedByPerson: (at: number) => `Edited, ${formatTime(at, WHEN)}`,
+		reset: "Reset",
+		resetTitle: "Reset this plan?",
+		resetText: "The starter plan replaces it for everyone in the session.",
 		statusPending: "Pending",
 		statusInProgress: "In progress",
 		statusCompleted: "Completed",

@@ -21,7 +21,7 @@ import { PlanStore, serveStore } from "./store.ts";
 
 const PlanSwitches = planPlugin.thingValue(PlanToolsKind, "switches", switchesValue(PLAN_SWITCHES));
 
-/** What a session that never wrote a plan has. */
+/** What a session whose plan nobody touched has. */
 const UNWRITTEN = planOf(NEW_PLAN);
 
 export default defineFacet((host, self) => {
@@ -33,12 +33,13 @@ export default defineFacet((host, self) => {
 	});
 	host.serve(
 		SessionPlan,
-		({ session }, _principal, _admitted, self) => {
+		({ session }, principal, _admitted, self) => {
 			const store = self.get(PlanStore, {});
 			const rows = self.liveQuery(store.plans.ofSession, { session }, { first: 1 });
 			return {
 				plan: self.derive([rows], ([found]) => found.rows[0] ?? UNWRITTEN),
-				change: (change, ctx) => store.change({ session, change }, ctx),
+				change: (change, ctx) =>
+					store.change({ session, change, by: principal.kind === "person" ? "person" : "agent" }, ctx),
 			};
 		},
 		{ admit: admitAtSession },

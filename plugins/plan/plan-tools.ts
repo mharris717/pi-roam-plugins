@@ -16,7 +16,7 @@ export const PLAN_DESCRIPTION =
 export const PLAN_INSTRUCTIONS =
 	"Mark a step in_progress when you start it and completed once it is done; one step is in progress at a time. People " +
 	"change the plan too, so patch steps rather than writing it all again. Every tool answers the plan: { revision, " +
-	"markdown, explanation, plan: [{ step, status }] }. A change with `revision` is refused if the plan moved on since.";
+	"markdown, explanation, plan: [{ step, status }], updated }. A change with `revision` is refused if the plan moved on since.";
 
 /** The plan tools of session `session`, for its main conversation. */
 export function planTools(session: () => SessionId): CodeModeTool[] {
@@ -55,8 +55,7 @@ export function planTools(session: () => SessionId): CodeModeTool[] {
 		defineTool({
 			name: planTool("update"),
 			description:
-				"Replaces the plan's steps with `plan`, and its explanation when given (an empty one removes it). Notes " +
-				"written between the steps go.",
+				"Replaces the whole plan with an `explanation`, if any, and the steps in `plan`. Only its heading stays.",
 			parameters: obj(UPDATE),
 			structuredOutputSchema: Plan,
 			scope: "main",
@@ -65,8 +64,9 @@ export function planTools(session: () => SessionId): CodeModeTool[] {
 		defineTool({
 			name: planTool("edit"),
 			description:
-				"Edits the plan's Markdown by `edits` in order, all or none: `replace`, `delete`, `insert_after` or " +
-				"`insert_before` a `target`, text that occurs in it exactly once; or `append` or `prepend` a `text`.",
+				"Edits the plan's Markdown by `edits`, all or none: `replace` an `oldText` with `newText`, `delete` an " +
+				"`oldText`, put `text` with `insert_after` or `insert_before` an `anchorText`, or `append` or `prepend` " +
+				"`text`. `oldText` and `anchorText` occur in it exactly once and don't overlap.",
 			parameters: obj(EDIT),
 			structuredOutputSchema: Plan,
 			scope: "main",
@@ -76,7 +76,7 @@ export function planTools(session: () => SessionId): CodeModeTool[] {
 			name: planTool("write"),
 			description:
 				"Writes the whole plan as Markdown: steps are task list lines (`- [ ] pending`, `- [-] in progress`, " +
-				"`- [x] completed`), any other text is kept as notes. Empty Markdown clears the plan.",
+				"`- [x] completed`), any other text is kept as notes.",
 			parameters: obj(WRITE),
 			structuredOutputSchema: Plan,
 			scope: "main",

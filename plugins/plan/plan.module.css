@@ -124,6 +124,10 @@ button.mark::after {
 	color: var(--pmw-blue, #3683aa);
 }
 
+.step[data-status="in_progress"] .text :is(p, li) {
+	font-weight: 600;
+}
+
 .step[data-status="completed"] .text :is(p, li) {
 	color: var(--semantic-color-text-secondary);
 }
@@ -173,6 +177,18 @@ button.mark::after {
 
 .conflict {
 	color: var(--semantic-color-text-primary);
+	font: var(--semantic-typography-ui-secondary);
+}
+
+.footer {
+	display: flex;
+	align-items: center;
+	gap: var(--semantic-dimension-space-gap-small);
+}
+
+.updated {
+	flex: 1 1 auto;
+	color: var(--semantic-color-text-secondary);
 	font: var(--semantic-typography-ui-secondary);
 }
 

@@ -2,7 +2,7 @@
 
 import { plugin } from "@earendil-works/pi-roam/v1/web";
 
-const planWeb = plugin("rcarmo.plan");
+export const planWeb = plugin("rcarmo.plan");
 
 /** The session-area Plan split/tab pane (`~side/rcarmo.plan.pane`). */
 export const PlanPane = planWeb.sidePart<undefined>("pane");

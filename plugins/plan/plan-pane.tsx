@@ -3,15 +3,25 @@
 
 import { Markdown } from "@earendil-works/elanor-markdown/react";
 import { Button, IconButton, Text } from "@earendil-works/elanor-react";
-import { type SessionId, uuidv7 } from "@earendil-works/pi-roam/v1";
+import { type Context, type SessionId, uuidv7 } from "@earendil-works/pi-roam/v1";
 import type { ConversationKey } from "@earendil-works/pi-roam/v1/harness";
 import { AgentConversation } from "@earendil-works/pi-roam/v1/sessions";
-import { EditIcon, ErrorLine, NotAvailable, useAction, useHeld, useMessages } from "@earendil-works/pi-roam/v1/web";
+import {
+	ConfirmPopover,
+	EditIcon,
+	ErrorLine,
+	NotAvailable,
+	useAction,
+	useHeld,
+	useMessages,
+	usePageSlot,
+} from "@earendil-works/pi-roam/v1/web";
 import { useSessionAgent } from "@earendil-works/pi-roam/v1/web/sessions";
 import type { SidePartProps } from "@earendil-works/pi-roam/v1/web/transcript";
-import { Fragment, type ReactNode, useMemo, useState } from "react";
+import { useMemo, useState } from "react";
 import { DEFAULT_PLAN, type Plan, type PlanChange, SessionPlan, STEP_STATUSES, type StepStatus } from "./contract.ts";
-import { headingOf, linesOf, type StepLine } from "./markdown.ts";
+import { type PlanDraft, PlanDrafts } from "./draft.ts";
+import { linesOf, type StepLine } from "./markdown.ts";
 import { messages } from "./messages.ts";
 import styles from "./plan.module.css";
 import { StatusGlyph } from "./status-glyph.tsx";
@@ -27,11 +37,12 @@ const STATUS_LABELS = {
 	completed: "statusCompleted",
 } as const satisfies Record<StepStatus, string>;
 
-/** Makes a change to the plan; answers whether it was made. */
-type Change = (change: PlanChange) => Promise<boolean>;
+/** Makes a change to the plan; answers the plan then, `undefined` when it was refused. */
+type Change = (change: PlanChange) => Promise<Plan | undefined>;
+type Reset = (ctx: Context) => Promise<void>;
 
 export function PlanSidePane({ session }: SidePartProps<undefined>) {
-	// Keyed by the session: no draft goes along to another session's pane.
+	// Keyed by the session: nothing half done goes along to another session's pane.
 	return <SessionPlanPane key={session} session={session} />;
 }
 
@@ -52,48 +63,77 @@ function SessionPlanPane({ session }: { readonly session: SessionId }) {
 			const change: Change | undefined =
 				edit === undefined
 					? undefined
-					: async (asked) => (await action.overlap((ctx) => edit.change(asked, ctx))).kind === "done";
-			return (
-				<PlanView
-					change={change}
-					error={action.error}
-					plan={hold.held.data.plan}
-					submit={change === undefined ? null : <SubmitPlan plan={hold.held.data.plan} session={session} />}
-				/>
-			);
+					: async (asked) => {
+							const made = await action.overlap((ctx) => edit.change(asked, ctx));
+							return made.kind === "done" ? made.value : undefined;
+						};
+			// Its own question says why it was refused.
+			const reset: Reset | undefined =
+				edit === undefined
+					? undefined
+					: async (ctx) => void (await edit.change({ kind: "write", markdown: DEFAULT_PLAN }, ctx));
+			const { plan } = hold.held.data;
+			return <PlanView change={change} error={action.error} plan={plan} reset={reset} session={session} />;
 		}
 	}
 }
 
-/** The plan `plan`: its checklist, or its Markdown while a person edits it. */
-export function PlanView({
+/** The plan `plan`: its checklist, or its Markdown while the person has a draft of it. */
+function PlanView({
+	session,
 	plan,
 	change,
+	reset,
 	error,
-	submit,
 }: {
+	readonly session: SessionId;
 	readonly plan: Plan;
 	readonly change: Change | undefined;
+	readonly reset: Reset | undefined;
 	readonly error: string | undefined;
-	readonly submit: ReactNode;
 }) {
 	const { t } = useMessages(messages);
-	const [editing, setEditing] = useState(false);
+	const [kept, setDraft] = usePageSlot(PlanDrafts, session);
+	const [saving, setSaving] = useState(false);
+	const draft = change === undefined ? null : kept;
+	// While this pane saves, the plan it saved may arrive before the answer.
+	const conflict = draft !== null && draft.revision !== plan.revision && !saving;
 	const done = plan.plan.filter(({ status }) => status === "completed").length;
 	const total = plan.plan.length;
 	const percent = total === 0 ? 0 : Math.round((100 * done) / total);
+	/** Saves the draft over revision `revision`; answers the plan's Markdown then, `undefined` when it wasn't saved. */
+	const save = async (revision: number) => {
+		if (draft === null || change === undefined) return undefined;
+		setSaving(true);
+		const saved = await change({ kind: "write", markdown: draft.markdown, revision });
+		// What is typed while the save is out stays, as a draft of the plan it made.
+		if (saved !== undefined) {
+			setDraft((now) =>
+				now === null || now.markdown === draft.markdown ? null : { ...now, revision: saved.revision },
+			);
+		}
+		setSaving(false);
+		return saved?.markdown;
+	};
 	return (
 		<div className={styles.pane} data-plan-pane={change === undefined ? "read" : "edit"}>
 			<header className={styles.header}>
 				<Text className={styles.progress} data-plan-progress={`${done}/${total}`}>
 					{total === 0 ? t("empty") : t("progress", done, total, percent)}
 				</Text>
-				{editing ? null : submit}
-				{change === undefined || editing ? null : (
+				{change === undefined || conflict || (draft ?? plan).markdown.trim() === "" ? null : (
+					<SubmitPlan
+						begun={begun(plan.plan)}
+						// A draft is saved first; one that can't be is never sent.
+						markdown={async () => (draft === null ? plan.markdown : save(draft.revision))}
+						session={session}
+					/>
+				)}
+				{change === undefined || draft !== null ? null : (
 					<IconButton
 						aria-label={t("editMarkdown")}
 						hierarchy="tertiary"
-						onClick={() => setEditing(true)}
+						onClick={() => setDraft({ markdown: plan.markdown, revision: plan.revision })}
 						title={t("editMarkdown")}
 					>
 						<EditIcon />
@@ -112,9 +152,7 @@ export function PlanView({
 					<div className={styles.fill} style={{ inlineSize: `${percent}%` }} />
 				</div>
 			)}
-			{editing && change !== undefined ? (
-				<MarkdownEditor change={change} error={error} onClose={() => setEditing(false)} plan={plan} />
-			) : (
+			{draft === null ? (
 				<>
 					<Checklist change={change} markdown={plan.markdown} />
 					<ErrorLine text={error} />
@@ -124,9 +162,45 @@ export function PlanView({
 							<AddStep change={change} />
 						</>
 					)}
+					<footer className={styles.footer}>
+						<Text className={styles.updated} data-plan-updated={plan.updated?.by}>
+							{plan.updated === null
+								? null
+								: t(plan.updated.by === "agent" ? "updatedByAgent" : "updatedByPerson", plan.updated.at)}
+						</Text>
+						{reset === undefined || plan.markdown === DEFAULT_PLAN ? null : <ResetPlan onReset={reset} />}
+					</footer>
 				</>
+			) : (
+				<MarkdownEditor
+					conflict={conflict}
+					draft={draft}
+					error={error}
+					onChange={(markdown) => setDraft({ ...draft, markdown })}
+					onClose={() => setDraft(null)}
+					onSave={() => void save(conflict ? plan.revision : draft.revision)}
+					saving={saving}
+				/>
 			)}
 		</div>
+	);
+}
+
+/** Puts the starter plan back, asked first: it replaces everyone's plan. */
+function ResetPlan({ onReset }: { readonly onReset: Reset }) {
+	const { t } = useMessages(messages);
+	return (
+		<ConfirmPopover
+			act={t("reset")}
+			onConfirm={onReset}
+			text={t("resetText")}
+			title={t("resetTitle")}
+			trigger={
+				<Button data-plan-reset="" hierarchy="tertiary">
+					{t("reset")}
+				</Button>
+			}
+		/>
 	);
 }
 
@@ -161,10 +235,7 @@ type Block =
 function blocksOf(markdown: string): Block[] {
 	const blocks: Block[] = [];
 	let index = 0;
-	const lines = linesOf(markdown);
-	// The pane's tab says the heading of a plan nobody named.
-	if (headingOf(lines) === DEFAULT_PLAN.trimEnd()) lines.splice(0, lines.findIndex(({ text }) => text !== "") + 1);
-	for (const line of lines) {
+	for (const line of linesOf(markdown)) {
 		const last = blocks.at(-1);
 		if (line.kind === "step") {
 			index += 1;
@@ -223,7 +294,7 @@ function AddStep({ change }: { readonly change: Change }) {
 		if (step === "") return;
 		// Emptied at once, so the next step can be typed; given back if this one was refused.
 		setText("");
-		if (!(await change({ kind: "patch", patches: [{ operation: "add", step }] }))) {
+		if ((await change({ kind: "patch", patches: [{ operation: "add", step }] })) === undefined) {
 			setText((now) => (now === "" ? step : now));
 		}
 	};
@@ -251,45 +322,47 @@ function AddStep({ change }: { readonly change: Change }) {
 }
 
 /**
- * The plan's Markdown to edit, from the revision it was opened at. A plan that changes meanwhile never touches the
- * draft: the person saves over it knowingly, or lets the draft go.
+ * The plan's Markdown to edit. A plan that changes meanwhile (`conflict`) never touches the draft: the person saves over
+ * it knowingly, or lets the draft go.
  */
 function MarkdownEditor({
-	plan,
-	change,
+	draft,
+	conflict,
+	saving,
 	error,
+	onChange,
+	onSave,
 	onClose,
 }: {
-	readonly plan: Plan;
-	readonly change: Change;
+	readonly draft: PlanDraft;
+	readonly conflict: boolean;
+	readonly saving: boolean;
 	readonly error: string | undefined;
+	readonly onChange: (markdown: string) => void;
+	readonly onSave: () => void;
 	readonly onClose: () => void;
 }) {
 	const { t } = useMessages(messages);
-	const [from] = useState(plan);
-	const [draft, setDraft] = useState(plan.markdown);
-	const [saving, setSaving] = useState(false);
-	const conflict = plan.revision !== from.revision && !saving;
-	const save = async (revision: number) => {
-		setSaving(true);
-		const saved = await change({ kind: "write", markdown: draft, revision });
-		setSaving(false);
-		if (saved) onClose();
-	};
 	return (
 		<form
 			className={styles.editor}
 			onSubmit={(event) => {
 				event.preventDefault();
-				void save(from.revision);
+				onSave();
 			}}
 		>
 			<textarea
 				aria-label={t("markdownLabel")}
 				className={`${styles.field} ${styles.source}`}
-				onChange={(event) => setDraft(event.target.value)}
+				onChange={(event) => onChange(event.target.value)}
+				onKeyDown={(event) => {
+					if (event.key !== "s" || !(event.metaKey || event.ctrlKey)) return;
+					// Not the browser's own Save page.
+					event.preventDefault();
+					if (!conflict && !saving) onSave();
+				}}
 				spellCheck={false}
-				value={draft}
+				value={draft.markdown}
 			/>
 			{conflict ? (
 				<Text className={styles.conflict} data-plan-conflict="" role="status">
@@ -299,66 +372,52 @@ function MarkdownEditor({
 				<ErrorLine text={error} />
 			)}
 			<div className={styles.buttons}>
-				{conflict ? (
-					<Fragment key="conflict">
-						<Button hierarchy="secondary" onClick={onClose} type="button">
-							{t("conflictDiscard")}
-						</Button>
-						<Button onClick={() => void save(plan.revision)} type="button">
-							{t("conflictOverwrite")}
-						</Button>
-					</Fragment>
-				) : (
-					<Fragment key="edit">
-						<Button hierarchy="secondary" onClick={onClose} type="button">
-							{t("cancel")}
-						</Button>
-						<Button pending={saving} type="submit">
-							{t("save")}
-						</Button>
-					</Fragment>
-				)}
+				<Button hierarchy="secondary" onClick={onClose} type="button">
+					{t(conflict ? "conflictDiscard" : "cancel")}
+				</Button>
+				<Button pending={saving} type="submit">
+					{t(conflict ? "conflictOverwrite" : "save")}
+				</Button>
 			</div>
 		</form>
 	);
 }
 
+type Submission = {
+	readonly session: SessionId;
+	/** The plan's Markdown to send; `undefined`: nothing is sent. */
+	readonly markdown: () => Promise<string | undefined>;
+	readonly begun: boolean;
+};
+
 /** Hands the plan to the session's main agent, as a message of the person pressing it. */
-function SubmitPlan({ session, plan }: { readonly session: SessionId; readonly plan: Plan }) {
-	const agent = useSessionAgent(session, MAIN);
+function SubmitPlan(submission: Submission) {
+	const agent = useSessionAgent(submission.session, MAIN);
 	const main = agent.kind === "ready" ? agent.held.data.main : null;
-	return main === null ? null : <SubmitTo conversation={main} plan={plan} session={session} />;
+	return main === null ? null : <SubmitTo conversation={main} {...submission} />;
 }
 
-function SubmitTo({
-	session,
-	conversation,
-	plan,
-}: {
-	readonly session: SessionId;
-	readonly conversation: ConversationKey;
-	readonly plan: Plan;
-}) {
+function SubmitTo({ session, conversation, markdown, begun }: Submission & { readonly conversation: ConversationKey }) {
 	const { t } = useMessages(messages);
 	const hold = useHeld(AgentConversation, { session, conversation }, NO_READ);
 	const send = hold.kind === "ready" ? hold.held.can.send : undefined;
 	const action = useAction(send);
-	const text = buildPlanSubmissionPrompt(plan);
-	if (send === undefined || text === undefined) return null;
+	if (send === undefined) return null;
+	const submit = async () => {
+		const plan = await markdown();
+		if (plan === undefined || plan === "") return;
+		await action.run((ctx) =>
+			send.submit(
+				{ parts: [buildPlanSubmissionPrompt(plan)], whenBusy: "followUp", to: "agent", requestId: uuidv7() },
+				ctx,
+			),
+		);
+	};
 	return (
 		<>
 			<ErrorLine text={action.error} />
-			<Button
-				data-plan-submit=""
-				hierarchy="secondary"
-				onClick={() =>
-					void action.run((ctx) =>
-						send.submit({ parts: [text], whenBusy: "followUp", to: "agent", requestId: uuidv7() }, ctx),
-					)
-				}
-				pending={action.pending}
-			>
-				{t(begun(plan.plan) ? "continuePlan" : "submitPlan")}
+			<Button data-plan-submit="" hierarchy="secondary" onClick={() => void submit()} pending={action.pending}>
+				{t(begun ? "continuePlan" : "submitPlan")}
 			</Button>
 		</>
 	);

@@ -1,22 +1,26 @@
 // What the pane's Submit plan and Continue say to the agent, as the person who pressed it.
 
-import type { Plan, PlanStep } from "./contract.ts";
-
-/** The step to work on next: the one in progress, else the first pending; `undefined`: nothing left to do. */
-export function nextStep(plan: readonly PlanStep[]): PlanStep | undefined {
-	return plan.find(({ status }) => status === "in_progress") ?? plan.find(({ status }) => status === "pending");
-}
+import type { PlanStep } from "./contract.ts";
 
 /** Whether work on `plan` has begun. */
 export const begun = (plan: readonly PlanStep[]): boolean => plan.some(({ status }) => status !== "pending");
 
-/** The message for `plan`; `undefined` while no step is left. */
-export function buildPlanSubmissionPrompt({ plan }: Pick<Plan, "plan">): string | undefined {
-	const next = nextStep(plan);
-	if (next === undefined) return undefined;
-	const start = begun(plan) ? "Continue with this session's plan" : "Work through this session's plan";
-	return (
-		`${start}, from this step on: ${next.step}\n\n` +
-		"Mark a step in progress when you start it and completed once it is done."
-	);
+/** The message that hands the agent the plan `markdown` (piclaw's, naming this plugin's tools). */
+export function buildPlanSubmissionPrompt(markdown: string): string {
+	// Longer than any run of backticks in the plan, so none of them ends it.
+	const fence = "`".repeat(Math.max(3, ...[...markdown.matchAll(/`+/g)].map(([run]) => run.length + 1)));
+	return [
+		"Use this session plan as the working plan.",
+		"",
+		"- Continue with the next relevant item.",
+		"- Update the plan as work changes or completes.",
+		"- Prefer the plan tools' `patch` for small changes and `update` for a full new list.",
+		"- Use `write` only for a full rewrite of the Markdown.",
+		"- Keep at most one item in progress (`[-]`).",
+		"- Report periodically on progress and next steps.",
+		"",
+		`${fence}markdown`,
+		markdown.trimEnd(),
+		fence,
+	].join("\n");
 }

@@ -7,6 +7,7 @@ import {
 	headingOf,
 	linesOf,
 	markdownOf,
+	noteOf,
 	oneLine,
 	type PlanLine,
 	readPlan,
@@ -16,17 +17,22 @@ import {
 import { messages } from "./messages.ts";
 
 /** A plan as stored. */
-export type StoredPlan = Pick<Plan, "revision" | "markdown">;
+export type StoredPlan = Pick<Plan, "revision" | "markdown" | "updated">;
 
-export const NEW_PLAN: StoredPlan = { revision: 0, markdown: DEFAULT_PLAN };
+export const NEW_PLAN: StoredPlan = { revision: 0, markdown: DEFAULT_PLAN, updated: null };
 
-export const planOf = ({ revision, markdown }: StoredPlan): Plan => ({ revision, markdown, ...readPlan(markdown) });
+export const planOf = ({ revision, markdown, updated }: StoredPlan): Plan => ({
+	revision,
+	markdown,
+	...readPlan(markdown),
+	updated,
+});
 
 const refused = (why: string, message?: Parameters<typeof invalid>[2]) =>
 	invalid("args", `plan: ${why} (nothing was changed)`, message);
 
-/** `from` with `change` made; `from` itself when that changes nothing. */
-export function changed(from: StoredPlan, change: PlanChange): StoredPlan {
+/** `from` with `change` made (`updated`: when and by whom); `from` itself when that changes nothing. */
+export function changed(from: StoredPlan, change: PlanChange, updated: StoredPlan["updated"]): StoredPlan {
 	if (change.revision !== undefined && change.revision !== from.revision) {
 		throw refused(`the plan is at revision ${from.revision}, not ${change.revision}: read it again`, {
 			message: messages.message("planChanged"),
@@ -35,11 +41,11 @@ export function changed(from: StoredPlan, change: PlanChange): StoredPlan {
 	const { lines, marked } = made(from, change);
 	const steps = stepsOf(lines);
 	oneInProgress(steps, marked, from);
-	const markdown = markdownOf(lines) || DEFAULT_PLAN;
+	const markdown = markdownOf(lines);
 	if (new TextEncoder().encode(markdown).length > PLAN_BYTES_MAX) {
 		throw refused(`a plan holds at most ${PLAN_BYTES_MAX / 1024} KiB`, { message: messages.message("planFull") });
 	}
-	return markdown === from.markdown ? from : { revision: from.revision + 1, markdown };
+	return markdown === from.markdown ? from : { revision: from.revision + 1, markdown, updated };
 }
 
 /** A change's lines, and the step it put in progress when it says which. */
@@ -50,21 +56,22 @@ function made(from: StoredPlan, change: PlanChange): Made {
 		case "patch":
 			return patched(linesOf(from.markdown), change.patches);
 		case "update": {
-			const heading = headingOf(linesOf(from.markdown)) ?? DEFAULT_PLAN.trimEnd();
-			const explanation = (change.explanation ?? readPlan(from.markdown).explanation).trim();
+			// The heading stays: `read` gives it in the Markdown alone, so leaving it out says nothing about it.
+			const heading = headingOf(linesOf(from.markdown));
+			const explanation = change.explanation?.trim() ?? "";
 			const steps = change.plan.map(
-				({ step, status }): StepLine => ({ kind: "step", indent: "", text: stepText(step), status }),
+				({ step, status }): StepLine => ({ kind: "step", indent: "", bullet: "-", text: stepText(step), status }),
 			);
-			const lines = linesOf(
-				[heading, ...(explanation === "" ? [] : ["", explanation]), "", markdownOf(steps)].join("\n"),
-			);
-			if (stepsOf(lines).length !== steps.length) {
-				throw refused("the explanation holds steps or an open code block: put steps in `plan`");
-			}
-			return { lines };
+			return {
+				lines: [
+					...(heading === undefined ? [] : linesOf(`${heading}\n`)),
+					...(explanation === "" ? [] : linesOf(`${noteOf(explanation)}\n`)),
+					...steps,
+				],
+			};
 		}
 		case "edit":
-			return { lines: linesOf(change.edits.reduce(edited, from.markdown)) };
+			return { lines: linesOf(edited(from.markdown, change.edits)) };
 		case "write":
 			return { lines: linesOf(change.markdown) };
 	}
@@ -137,6 +144,7 @@ function patched(lines: PlanLine[], patches: readonly PlanPatch[]): Made {
 				const step: StepLine = {
 					kind: "step",
 					indent: (next ?? previous)?.indent ?? "",
+					bullet: (next ?? previous)?.bullet ?? "-",
 					text: stepText(patch.step),
 					status: patch.status ?? "pending",
 				};
@@ -144,7 +152,8 @@ function patched(lines: PlanLine[], patches: readonly PlanPatch[]): Made {
 				else if (previous !== undefined) lines.splice(endOf(lines, previous), 0, step);
 				else {
 					while (lines.at(-1)?.text === "") lines.pop();
-					lines.push({ kind: "text", text: "" }, step);
+					if (lines.length > 0) lines.push({ kind: "text", text: "" });
+					lines.push(step);
 					// An open code block takes in every line after it.
 					if (stepsOf(linesOf(markdownOf(lines))).length === 0) throw refused("close the plan's code block first");
 				}
@@ -183,27 +192,36 @@ function endOf(lines: readonly PlanLine[], step: StepLine): number {
 
 const gone = (why: string) => refused(`${why}: read the plan again`, { message: messages.message("stepGone") });
 
-/** `markdown` with `edit` made. */
-function edited(markdown: string, edit: PlanEdit): string {
-	if (!("target" in edit)) {
-		return edit.operation === "append" ? `${markdown}${edit.text}\n` : `${edit.text}\n${markdown}`;
+/** `markdown` with `edits` made, each found in it as it was before any of them. */
+function edited(markdown: string, edits: readonly PlanEdit[]): string {
+	/** Where `text` is, there exactly once. */
+	const only = (text: string) => {
+		const start = markdown.indexOf(text);
+		const said = JSON.stringify(text.length > 80 ? `${text.slice(0, 80)}…` : text);
+		if (start < 0) throw refused(`${said} isn't in the plan's Markdown`);
+		if (markdown.indexOf(text, start + 1) >= 0) {
+			throw refused(`${said} is in the plan's Markdown more than once: give more of the text around it`);
+		}
+		return { start, end: start + text.length };
+	};
+	const ranges = edits.map((edit) => {
+		if ("oldText" in edit) return { ...only(edit.oldText), text: "newText" in edit ? edit.newText : "" };
+		if ("anchorText" in edit) {
+			const { start, end } = only(edit.anchorText);
+			const at = edit.operation === "insert_before" ? start : end;
+			return { start: at, end: at, text: edit.text };
+		}
+		const at = edit.operation === "append" ? markdown.length : 0;
+		return { start: at, end: at, text: `${edit.text}\n` };
+	});
+	// Stable, so edits at one place keep their order.
+	ranges.sort((a, b) => a.start - b.start);
+	let made = "";
+	let done = 0;
+	for (const { start, end, text } of ranges) {
+		if (start < done) throw refused("two edits overlap");
+		made += markdown.slice(done, start) + text;
+		done = end;
 	}
-	const start = markdown.indexOf(edit.target);
-	const said = JSON.stringify(edit.target.length > 80 ? `${edit.target.slice(0, 80)}…` : edit.target);
-	if (start < 0) throw refused(`${said} isn't in the plan's Markdown`);
-	if (markdown.indexOf(edit.target, start + 1) >= 0) {
-		throw refused(`${said} is in the plan's Markdown more than once: give more of the text around it`);
-	}
-	const before = markdown.slice(0, start);
-	const after = markdown.slice(start + edit.target.length);
-	switch (edit.operation) {
-		case "replace":
-			return before + edit.text + after;
-		case "delete":
-			return before + after;
-		case "insert_after":
-			return before + edit.target + edit.text + after;
-		case "insert_before":
-			return before + edit.text + edit.target + after;
-	}
+	return made + markdown.slice(done);
 }

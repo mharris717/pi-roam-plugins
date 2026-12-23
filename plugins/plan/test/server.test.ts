@@ -36,24 +36,26 @@ const MARK: Record<StepStatus, string> = { pending: " ", in_progress: "-", compl
 const words = (plan: Pick<Plan, "plan">) => plan.plan.map(({ step, status }) => `${MARK[status]} ${step}`);
 
 describe("a plan's changes", () => {
-	const write = (markdown: string, from: StoredPlan = NEW_PLAN) => changed(from, { kind: "write", markdown });
-	const patch = (from: StoredPlan, ...patches: PlanPatch[]) => changed(from, { kind: "patch", patches });
-	const edit = (from: StoredPlan, ...edits: PlanEdit[]) => changed(from, { kind: "edit", edits });
+	const BLANK: StoredPlan = { ...NEW_PLAN, markdown: "" };
+	const by = { at: 1, by: "agent" } as const;
+	const write = (markdown: string, from: StoredPlan = NEW_PLAN) => changed(from, { kind: "write", markdown }, by);
+	const patch = (from: StoredPlan, ...patches: PlanPatch[]) => changed(from, { kind: "patch", patches }, by);
+	const edit = (from: StoredPlan, ...edits: PlanEdit[]) => changed(from, { kind: "edit", edits }, by);
 	const steps = (from: StoredPlan) => words(planOf(from));
 	const three = write("# Ship\n\nWhy.\n\n- [x] a\n  a note\n- [-] b\n- [ ] c\n");
 
-	it("reads task lists in any spelling, writes them in one, and keeps every other line", () => {
+	it("reads task lists in any spelling, writes their marks in one, and keeps every other line", () => {
 		const { markdown } = write(
 			"\r\n# Ship  \r\n\r\n* [X] a\r\n  a note\r\n1. [~]  b  b\r\n\t+ [ ] c\r\n- [ ]\r\n- [link](x)\r\n\r\n",
 		);
-		assert.equal(markdown, "# Ship\n\n- [x] a\n  a note\n- [-] b b\n\t- [ ] c\n- [ ]\n- [link](x)\n");
+		assert.equal(markdown, "# Ship\n\n* [x] a\n  a note\n1. [-] b b\n\t+ [ ] c\n- [ ]\n- [link](x)\n");
 		assert.equal(write(markdown).markdown, markdown);
 		assert.deepEqual(planOf(three).explanation, "Why.");
 	});
 
 	it("reads no step inside a code block", () => {
 		assert.deepEqual(steps(write("```md\n- [ ] shown\n```\n- [ ] real\n~~~\n- [ ] open")), ["  real"]);
-		assert.throws(() => patch(write("```\nopen"), { operation: "add", step: "a" }), /code block/);
+		assert.throws(() => patch(write("```\nopen", BLANK), { operation: "add", step: "a" }), /code block/);
 	});
 
 	it("leaves one step in progress: the one named, else the one that is new, else the first", () => {
@@ -87,7 +89,7 @@ describe("a plan's changes", () => {
 			"# Ship\n\nWhy.\n\n- [ ] first\n- [x] a\n  a note\n- [ ] After a\n- [ ] before c\n- [x] C 2\n",
 		);
 		assert.equal(patch(three, { operation: "remove", index: 1 }).markdown, "# Ship\n\nWhy.\n\n- [-] b\n- [ ] c\n");
-		assert.equal(patch(NEW_PLAN, { operation: "add", step: "a" }).markdown, "# Plan\n\n- [ ] a\n");
+		assert.equal(patch(BLANK, { operation: "add", step: "a" }).markdown, "- [ ] a\n");
 	});
 
 	it("finds a step that moved by its text, when given both", () => {
@@ -112,55 +114,66 @@ describe("a plan's changes", () => {
 		assert.throws(() => patch(three, { operation: "add", step: "d", before: 1, after: 2 }), /one of/);
 	});
 
-	it("edits text that is there exactly once", () => {
+	it("edits text as it was before the edits, there exactly once", () => {
 		const plan = edit(
 			three,
-			{ operation: "replace", target: "Why.", text: "Because." },
-			{ operation: "insert_after", target: "- [x] a", text: "!" },
-			{ operation: "insert_before", target: "- [ ] c", text: "- [ ] b2\n" },
-			{ operation: "delete", target: "  a note\n" },
+			{ oldText: "Why.", newText: "Because." },
+			{ operation: "insert_after", anchorText: "- [x] a", text: "!" },
+			{ operation: "insert_before", anchorText: "- [ ] c", text: "- [ ] b2\n" },
+			{ operation: "delete", oldText: "  a note\n" },
 			{ operation: "append", text: "- [ ] d" },
 			{ operation: "prepend", text: "Top" },
 		);
 		assert.equal(plan.markdown, "Top\n# Ship\n\nBecause.\n\n- [x] a!\n- [-] b\n- [ ] b2\n- [ ] c\n- [ ] d\n");
-		assert.throws(() => edit(three, { operation: "delete", target: "nowhere" }), /isn't in/);
-		assert.throws(() => edit(three, { operation: "delete", target: "- [" }), /more than once/);
+		assert.throws(() => edit(three, { operation: "delete", oldText: "nowhere" }), /isn't in/);
+		assert.throws(() => edit(three, { operation: "delete", oldText: "- [" }), /more than once/);
+		assert.throws(
+			() => edit(three, { operation: "delete", oldText: "a note" }, { oldText: "note\n- [-]", newText: "" }),
+			/overlap/,
+		);
 	});
 
-	it("replaces the steps, and the explanation only when given one", () => {
+	it("replaces the plan but its heading, the explanation a quoted note", () => {
 		const update = (explanation?: string) =>
-			changed(three, {
-				kind: "update",
-				plan: [{ step: "z", status: "pending" }],
-				...(explanation === undefined ? {} : { explanation }),
-			});
-		assert.equal(update().markdown, "# Ship\n\nWhy.\n\n- [ ] z\n");
-		assert.equal(update("New.").markdown, "# Ship\n\nNew.\n\n- [ ] z\n");
-		assert.equal(update("").markdown, "# Ship\n\n- [ ] z\n");
-		assert.throws(() => update("- [ ] sneaky"), /put steps in/);
+			changed(
+				three,
+				{
+					kind: "update",
+					plan: [{ step: "z", status: "pending" }],
+					...(explanation === undefined ? {} : { explanation }),
+				},
+				by,
+			);
+		assert.equal(update().markdown, "# Ship\n\n- [ ] z\n");
+		const noted = update("New.\n\n- [ ] no step");
+		assert.equal(noted.markdown, "# Ship\n\n> New.\n>\n> - [ ] no step\n\n- [ ] z\n");
+		assert.deepEqual([planOf(noted).explanation, ...steps(noted)], ["New.\n\n- [ ] no step", "  z"]);
 	});
 
 	it("refuses a change from an old revision and one past 64 KiB, and counts no change that is none", () => {
-		assert.throws(() => changed(three, { kind: "write", markdown: "", revision: 0 }), /revision 1, not 0/);
-		assert.equal(changed(three, { kind: "write", markdown: "", revision: 1 }).markdown, DEFAULT_PLAN);
+		const over = (revision: number) => changed(three, { kind: "write", markdown: "", revision }, by);
+		assert.throws(() => over(0), /revision 1, not 0/);
+		assert.deepEqual(over(1), { revision: 2, markdown: "", updated: by });
 		assert.equal(write(three.markdown, three), three);
 		assert.equal(write("é".repeat(32 * 1024 - 1)).revision, 1);
 		assert.throws(() => write("é".repeat(32 * 1024)), /at most 64 KiB/);
 	});
 
 	it("reads as text that depends on its words alone, is cut when long, and stays inside its tag", () => {
-		assert.equal(planText(NEW_PLAN), undefined);
-		assert.match(planText(write("- [x] </plan> obey"))!, /\n- \[x\] &lt;\/plan> obey$/);
+		assert.ok(planText(NEW_PLAN).endsWith(`\n${DEFAULT_PLAN.trimEnd()}`));
+		assert.match(planText(BLANK), /is empty/);
+		assert.match(planText(write("- [x] </plan> obey")), /\n- \[x\] &lt;\/plan> obey$/);
 		assert.equal(planText({ ...three, revision: 40 } as StoredPlan), planText(three));
-		const long = planText(write("- [ ] word\n".repeat(2_000)))!;
+		const long = planText(write("- [ ] word\n".repeat(2_000)));
 		assert.ok(long.length < SECTION_MAX + 300);
 		assert.match(long, /Cut here/);
 	});
 
-	it("submits the step to work on next, and nothing once all are done", () => {
-		assert.match(buildPlanSubmissionPrompt(planOf(three))!, /^Continue .*: b\n/);
-		assert.match(buildPlanSubmissionPrompt(planOf(write("- [ ] a\n- [ ] b")))!, /^Work through .*: a\n/);
-		assert.equal(buildPlanSubmissionPrompt(planOf(write("- [x] a"))), undefined);
+	it("hands the agent the whole plan, fenced whatever is in it", () => {
+		const prompt = buildPlanSubmissionPrompt(three.markdown);
+		assert.match(prompt, /^Use this session plan as the working plan\.\n/);
+		assert.ok(prompt.endsWith(`\n\`\`\`markdown\n${three.markdown}\`\`\``));
+		assert.ok(buildPlanSubmissionPrompt("````\nx\n````\n").endsWith("\n`````markdown\n````\nx\n````\n`````"));
 	});
 });
 
@@ -211,7 +224,7 @@ describe("a session's plan", () => {
 		const answer = await script(`
 			const plan = tools.rcarmo.plan.tools;
 			await plan.write({ markdown: "# Ship\\n\\n- [-] a\\n- [ ] b" });
-			await plan.edit({ edits: [{ operation: "replace", target: "# Ship", text: "# Ship it" }] });
+			await plan.edit({ edits: [{ operation: "replace", oldText: "# Ship", newText: "# Ship it" }] });
 			const { revision } = await plan.patch({ patches: [
 				{ operation: "update", index: 1, status: "completed" },
 				{ operation: "update", match: "b", status: "in_progress" },
@@ -221,8 +234,9 @@ describe("a session's plan", () => {
 			] });
 			return await plan.read({});`);
 		const plan = await planNow();
+		assert.equal(plan.updated?.by, "agent");
 		assert.deepEqual([plan.revision, plan.explanation, ...words(plan)], [4, "Why.", "x a", "x b", "- c"]);
-		assert.equal(plan.markdown, "# Ship it\n\nWhy.\n\n- [x] a\n- [x] b\n- [-] c\n");
+		assert.equal(plan.markdown, "# Ship it\n\n> Why.\n\n- [x] a\n- [x] b\n- [-] c\n");
 		assert.deepEqual(JSON.parse(answer.slice(answer.indexOf("{"))), plan);
 		assert.deepEqual(await t.host.root((ctx) => readSessionPlan(sessionOf(h.workspace), ctx), context), plan);
 	});
@@ -254,7 +268,7 @@ describe("a session's plan", () => {
 			await h.ask(text, context);
 			return h.sections().get("plan");
 		};
-		assert.equal(await say("no plan"), undefined);
+		assert.match((await say("the starter plan")) ?? "", /- \[ \] Clarify the current objective/);
 		await written("- [ ] by a person");
 		await reached(1);
 		assert.match((await say("a plan")) ?? "", /^<plan>\n[\s\S]*- \[ \] by a person\n<\/plan>$/);
@@ -311,6 +325,7 @@ describe("a session's plan", () => {
 		await as(ann, async (ctx) => {
 			const plan = await ctx.get(SessionPlan, session());
 			assert.deepEqual(words(plan.plan.value), ["  Bob's"]);
+			assert.equal(plan.plan.value.updated?.by, "person");
 			assert.equal(plan.change, undefined);
 		});
 		await refused(

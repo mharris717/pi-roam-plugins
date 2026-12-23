@@ -3,12 +3,12 @@
 
 import type { PlanStep, StepStatus } from "./contract.ts";
 
-export type StepLine = { kind: "step"; indent: string; text: string; status: StepStatus };
+export type StepLine = { kind: "step"; indent: string; bullet: string; text: string; status: StepStatus };
 export type PlanLine = StepLine | { readonly kind: "text"; readonly text: string };
 
 export const MARKS: Record<StepStatus, string> = { pending: "[ ]", in_progress: "[-]", completed: "[x]" };
 
-const STEP = /^(\s*)(?:[-*+]|\d+[.)])\s+\[([ xX~-])\]\s+(\S.*)$/;
+const STEP = /^(\s*)([-*+]|\d+[.)])\s+\[([ xX~-])\]\s+(\S.*)$/;
 const FENCE = /^\s{0,3}(`{3,}|~{3,})/;
 
 function statusOf(mark: string): StepStatus {
@@ -36,14 +36,16 @@ export function linesOf(markdown: string): PlanLine[] {
 		}
 		const step = STEP.exec(text);
 		if (step === null) return { kind: "text", text };
-		return { kind: "step", indent: step[1]!, status: statusOf(step[2]!), text: oneLine(step[3]!) };
+		return { kind: "step", indent: step[1]!, bullet: step[2]!, status: statusOf(step[3]!), text: oneLine(step[4]!) };
 	});
 }
 
-/** `lines` as Markdown: each step as `- [ ] text`, no blank lines around, one line break at the end. */
+/** `lines` as Markdown: each step as `- [ ] text` (its own bullet), no blank lines around, one line break at the end. */
 export function markdownOf(lines: readonly PlanLine[]): string {
 	const text = lines
-		.map((line) => (line.kind === "step" ? `${line.indent}- ${MARKS[line.status]} ${line.text}` : line.text))
+		.map((line) =>
+			line.kind === "step" ? `${line.indent}${line.bullet} ${MARKS[line.status]} ${line.text}` : line.text,
+		)
 		.join("\n")
 		.replace(/^\n+|\n+$/g, "");
 	return text === "" ? "" : `${text}\n`;
@@ -59,17 +61,28 @@ export function headingOf(lines: readonly PlanLine[]): string | undefined {
 	return first?.kind === "text" && HEADING.test(first.text) ? first.text : undefined;
 }
 
-/** What `markdown` says as data: the words before its first step, without the heading, and its steps. */
+const NOTE = /^\s*>\s?/;
+
+/** `explanation` as the note a plan starts with. */
+export const noteOf = (explanation: string): string =>
+	explanation
+		.split(/\r\n?|\n/)
+		.map((line) => `> ${line.trim()}`.trimEnd())
+		.join("\n");
+
+/**
+ * What `markdown` says as data: its steps, and the explanation before the first: the quoted note there, else the other
+ * words but the heading.
+ */
 export function readPlan(markdown: string): { explanation: string; plan: PlanStep[] } {
 	const lines = linesOf(markdown);
 	const first = lines.findIndex((line) => line.kind === "step");
-	const before = (first < 0 ? lines : lines.slice(0, first))
-		.map(({ text }) => text)
-		.join("\n")
-		.trim();
+	const before = (first < 0 ? lines : lines.slice(0, first)).map(({ text }) => text);
+	const quoted = before.filter((text) => NOTE.test(text)).map((text) => text.replace(NOTE, ""));
 	const heading = headingOf(lines);
+	const words = quoted.length > 0 ? quoted : before.filter((text) => text !== heading);
 	return {
-		explanation: heading === undefined ? before : before.slice(heading.length).trim(),
+		explanation: words.join("\n").trim(),
 		plan: stepsOf(lines).map(({ text, status }) => ({ step: text, status })),
 	};
 }

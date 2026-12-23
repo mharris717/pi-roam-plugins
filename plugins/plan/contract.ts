@@ -5,6 +5,7 @@ import {
 	int,
 	lit,
 	method,
+	nullable,
 	obj,
 	oneOf,
 	opt,
@@ -22,8 +23,13 @@ export { messages } from "./messages.ts";
 /** The most a plan's Markdown weighs, in UTF-8 bytes. */
 export const PLAN_BYTES_MAX = 64 * 1024;
 
-/** What a session's plan is until something is written, and again once it is cleared. */
-export const DEFAULT_PLAN = "# Plan\n";
+/** What a session's plan is until something is written, and again once it is reset (piclaw's starter plan). */
+export const DEFAULT_PLAN = `- [ ] Update this plan thoroughly with ongoing work
+- [ ] Clarify the current objective
+- [ ] Do the next concrete step
+- [ ] Verify the result
+- [ ] Report progress and next step
+`;
 
 /** A step's three states, in the order a press on its mark goes through them. */
 export const STEP_STATUSES = ["pending", "in_progress", "completed"] as const;
@@ -33,11 +39,23 @@ export type StepStatus = (typeof STEP_STATUSES)[number];
 export const PlanStep = obj({ step: str(), status: StepStatus });
 export type PlanStep = Static<typeof PlanStep>;
 
+/** Who changed a plan: an agent (or a plugin's server code), or a person. */
+export const PlanAuthor = oneOf("agent", "person");
+
+/** When a plan last changed (ms since the epoch), and by whom. */
+export const PlanUpdate = obj({ at: int(), by: PlanAuthor });
+
 /**
- * A session's plan: its Markdown, and what that says as data (the words before the first step, without the heading,
- * and the steps in order). `revision` rises with every change (0: never written).
+ * A session's plan: its Markdown, and what that says as data (the note before the first step, and the steps in order).
+ * `revision` rises with every change; 0 is the starter plan nobody touched yet.
  */
-export const Plan = obj({ revision: int({ min: 0 }), markdown: str(), explanation: str(), plan: arr(PlanStep) });
+export const Plan = obj({
+	revision: int({ min: 0 }),
+	markdown: str(),
+	explanation: str(),
+	plan: arr(PlanStep),
+	updated: nullable(PlanUpdate),
+});
 export type Plan = Static<typeof Plan>;
 
 const Text = str({ max: PLAN_BYTES_MAX });
@@ -68,10 +86,11 @@ export const PlanPatch = union([
 ]);
 export type PlanPatch = Static<typeof PlanPatch>;
 
-/** One change to the plan's Markdown. `target` is text that occurs in it exactly once. */
+/** One change to the plan's Markdown. `oldText` and `anchorText` are text that occurs in it exactly once. */
 export const PlanEdit = union([
-	obj({ operation: oneOf("replace", "insert_after", "insert_before"), target: str({ min: 1 }), text: Text }),
-	obj({ operation: lit("delete"), target: str({ min: 1 }) }),
+	obj({ operation: opt(lit("replace")), oldText: str({ min: 1 }), newText: Text }),
+	obj({ operation: lit("delete"), oldText: str({ min: 1 }) }),
+	obj({ operation: oneOf("insert_after", "insert_before"), anchorText: str({ min: 1 }), text: Text }),
 	obj({ operation: oneOf("append", "prepend"), text: Text }),
 ]);
 export type PlanEdit = Static<typeof PlanEdit>;

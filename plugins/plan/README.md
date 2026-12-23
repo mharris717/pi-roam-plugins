@@ -10,9 +10,10 @@ Open **Plan** from the **+** menu of a session's tabs, or run **Open plan** from
 - **Mark a step:** press its mark to go from *Pending* (a ring) to *In progress* (a half-filled circle) to *Completed* (a check), and back.
 - **Add a step:** type it into **Add a step** and press `Enter`.
 - **Change anything else:** press the pencil to edit the plan's Markdown.
-- **Hand it to the agent:** press **Submit plan**, or **Continue** once work has begun. This sends the agent a message, as you, naming the step to work on next. If the agent is busy, it gets the message when it finishes.
+- **Hand it to the agent:** press **Submit plan**, or **Continue** once work has begun. This sends the agent the plan as a message from you, and asks it to go on with the next step. If you are editing, your edit is saved first. If the agent is busy, it gets the message when it finishes.
+- **Start over:** press **Reset** to put the starter plan back.
 
-Changes appear at once for everyone in the session. If the plan changes while you edit its Markdown, your draft stays as it is. You then choose whether to save it over the new plan or discard it.
+Changes appear at once for everyone in the session, and the last line says whether the agent or a person made the latest one. Save an edit with its button or `Cmd+S` / `Ctrl+S`. Until then it stays a draft on this device, also when you switch sessions or reload. If the plan changes meanwhile, your draft stays as it is, and you choose whether to save it over the new plan or discard it.
 
 Anyone who can read the session sees the plan. Changing it needs permission to message the agent (Participant or higher).
 
@@ -23,16 +24,16 @@ A plan is Markdown of up to 64 KB. Its steps are task list lines, and every othe
 ```md
 # Move billing to the new queue
 
-Keep the old cron entry until the last step.
+> Keep the old cron entry until the last step.
 
 - [x] Read the current job
 - [-] Add the queue consumer
 - [ ] Switch the flag on
 ```
 
-`[ ]` is pending, `[-]` in progress and `[x]` completed. One step is in progress at a time: starting another puts the earlier one back to pending.
+A quoted note before the first step is the plan's explanation. `[ ]` is pending, `[-]` in progress and `[x]` completed. One step is in progress at a time: starting another puts the earlier one back to pending.
 
-The plan is kept with its session through restarts and conversation resets, and deleted with the session. To clear it, save it with no text.
+Every session begins with a five-step starter plan that asks the agent to replace it with the real work. The plan is kept with its session through restarts and conversation resets, and deleted with the session.
 
 ## The agent's tools
 
@@ -42,7 +43,7 @@ The session's main agent gets five tools in the `rcarmo__plan__tools` namespace.
 | --- | --- |
 | `read` | Reads the plan as Markdown and as a list of steps |
 | `patch` | Adds, changes and removes single steps, named by number or text |
-| `update` | Replaces all steps, and the explanation above them if given |
+| `update` | Replaces the explanation and all steps, keeping the heading |
 | `edit` | Edits the Markdown by exact text |
 | `write` | Writes the whole plan as Markdown |
 
@@ -52,7 +53,7 @@ Switch each tool off under **Agent tools** in a place's Settings. With `read` of
 
 ## How the agent follows your changes
 
-The plan is part of what the agent is told. When it changes, by your hand or the agent's, the new text is added after the conversation so far on the agent's next request. Earlier messages are never rewritten, so the provider's prompt cache for them stays valid. An unchanged plan is not sent again, and an empty one is not sent at all. Of a plan longer than 8,000 characters, the agent is told the start and reads the rest with `read`.
+The plan is part of what the agent is told. When it changes, by your hand or the agent's, the new text is added after the conversation so far on the agent's next request. Earlier messages are never rewritten, so the provider's prompt cache for them stays valid. An unchanged plan is not sent again. Of a plan longer than 8,000 characters, the agent is told the start and reads the rest with `read`.
 
 ```mermaid
 ---

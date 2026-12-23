@@ -13,6 +13,8 @@ import { PlanSidePane } from "../plan-pane.tsx";
 const pi = ids.workspace("pi");
 const session = ids.session("s1");
 
+const PANE = <PlanSidePane conversation={"1" as ConversationKey} route={undefined as never} session={session} />;
+
 let page: PageStandIns;
 let stored: StoredPlan;
 let plan: ReturnType<typeof standInValue<Plan>>;
@@ -20,14 +22,14 @@ let sent: PlanChange[];
 let refusing: boolean;
 
 /** The plan changed, by the pane, the agent or somebody else. */
-function change(made: PlanChange) {
-	stored = changed(stored, made);
+function change(made: PlanChange, by: "agent" | "person" = "agent") {
+	stored = changed(stored, made, { at: Date.now(), by });
 	plan.set(planOf(stored));
 }
 const write = (markdown: string) => change({ kind: "write", markdown });
 
 async function open({ markdown = "# Ship\n\nWhy.\n\n- [ ] a\n- [ ] b\n- [ ] c\n", edit = true } = {}) {
-	stored = changed(NEW_PLAN, { kind: "write", markdown });
+	stored = changed(NEW_PLAN, { kind: "write", markdown }, { at: Date.now(), by: "agent" });
 	plan = standInValue<Plan>(planOf(stored));
 	page = await pageStandIns(
 		{
@@ -42,7 +44,7 @@ async function open({ markdown = "# Ship\n\nWhy.\n\n- [ ] a\n- [ ] b\n- [ ] c\n"
 								change: async (asked) => {
 									sent.push(asked);
 									if (refusing) throw invalid("args", "refused");
-									change(asked);
+									change(asked, "person");
 									return planOf(stored);
 								},
 							}),
@@ -57,7 +59,7 @@ async function open({ markdown = "# Ship\n\nWhy.\n\n- [ ] a\n- [ ] b\n- [ ] c\n"
 		},
 		context,
 	);
-	page.render(<PlanSidePane conversation={"1" as ConversationKey} route={undefined as never} session={session} />);
+	page.render(PANE);
 	await waitFor(() => assert.ok(document.querySelector("[data-plan-pane]") !== null));
 }
 
@@ -95,10 +97,6 @@ it("shows the plan's text as Markdown around its steps", async () => {
 	assert.equal(page.screen.getByText("now").tagName, "CODE");
 	assert.deepEqual(texts(), ["run x", "b"]);
 	page.screen.getByText("Then");
-	write("- [ ] a\n\n# Plan");
-	await page.screen.findByRole("heading", { name: "Plan" });
-	write("# Plan\n\n- [ ] a");
-	await waitFor(() => assert.equal(page.screen.queryAllByRole("heading").length, 0));
 });
 
 it("adds a step, and gives the words back when it was refused", async () => {
@@ -138,6 +136,32 @@ it("keeps a draft while the plan changes, and writes it over the plan only when 
 	write("- [ ] latest");
 	await page.user.click(await page.screen.findByRole("button", { name: "Discard my draft" }));
 	assert.deepEqual(texts(), ["latest"]);
+});
+
+it("keeps a draft while the pane is away, and saves it with Ctrl+S", async () => {
+	await open({ markdown: "- [ ] a" });
+	await page.user.click(button("Edit Markdown"));
+	await page.user.type(editor(), "- [[ ] mine");
+	page.render(<span>elsewhere</span>);
+	await page.screen.findByText("elsewhere");
+	page.render(PANE);
+	await waitFor(() => assert.equal(editor().value, "- [ ] a\n- [ ] mine"));
+	await page.user.type(editor(), "{Control>}s{/Control}");
+	await waitFor(() => assert.deepEqual(texts(), ["a", "mine"]));
+	assert.equal(sent.length, 1);
+});
+
+it("says who changed the plan last, and puts the starter plan back once confirmed", async () => {
+	await open();
+	await page.screen.findByText(/^Updated by the agent, /);
+	await page.user.click(button("a: Pending. Mark as In progress"));
+	await page.screen.findByText(/^Edited, /);
+	await page.user.click(button("Reset"));
+	await page.screen.findByText("Reset this plan?");
+	assert.equal(sent.length, 1);
+	await page.user.click(document.querySelector<HTMLElement>("[data-things-confirm-go]")!);
+	await waitFor(() => assert.equal(texts()[0], "Update this plan thoroughly with ongoing work"));
+	assert.equal(page.screen.queryAllByRole("button", { name: "Reset" }).length, 0);
 });
 
 it("shows a reader the plan with nothing to press", async () => {

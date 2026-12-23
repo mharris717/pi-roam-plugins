@@ -41,8 +41,6 @@ export default defineFacet((_host, self) => {
 			title: messages.message("title"),
 			icon: PlanIcon,
 			component: PlanSidePane,
-			// A draft of the Markdown outlives a look at another tab.
-			keepMounted: true,
 			commands: PlanCommands,
 		}),
 	]);

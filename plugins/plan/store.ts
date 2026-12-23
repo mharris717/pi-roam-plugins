@@ -4,6 +4,7 @@ import {
 	eq,
 	type FacetHost,
 	int,
+	json,
 	method,
 	obj,
 	type PiRoamPrincipal,
@@ -13,13 +14,13 @@ import {
 	str,
 } from "@earendil-works/pi-roam/v1";
 import { changed, NEW_PLAN, planOf } from "./changes.ts";
-import { Plan, PlanChange } from "./contract.ts";
+import { Plan, PlanAuthor, PlanChange, PlanUpdate } from "./contract.ts";
 import { planPlugin } from "./plugin.ts";
 
 /** Each session's plan, once something was written. */
 const Plans = planPlugin.table("plans", {
 	version: 1,
-	columns: { session: SessionId, revision: int(), markdown: str() },
+	columns: { session: SessionId, revision: int(), markdown: str(), updated: json(PlanUpdate, { version: 1 }) },
 	key: ["session"],
 });
 
@@ -29,9 +30,7 @@ export const PlanStore = planPlugin.local("store", {
 	members: {
 		/** Session `session`'s plan, live (no row: never written). */
 		plans: queries(Plan, { ofSession: obj({ session: SessionId }) }),
-		/** Session `session`'s plan now. */
-		read: method(obj({ session: SessionId }), Plan),
-		change: method(obj({ session: SessionId, change: PlanChange }), Plan),
+		change: method(obj({ session: SessionId, change: PlanChange, by: PlanAuthor }), Plan),
 		/** Forgets a session removed for good. Safe to repeat. */
 		forget: method(obj({ session: SessionId })),
 	},
@@ -50,13 +49,13 @@ export function serveStore(host: FacetHost<PiRoamPrincipal>): void {
 						query(Plans).where((row) => eq(row.session, session)),
 				},
 			),
-			read: ({ session }, ctx) => self.tx(async (tx) => planOf((await tx.get(plans, { session })) ?? NEW_PLAN), ctx),
 			// Made on the plan as stored at the commit, so changes made at once all hold.
-			change: ({ session, change }, ctx) =>
+			change: ({ session, change, by }, ctx) =>
 				self.tx(async (tx) => {
 					const from = (await tx.get(plans, { session })) ?? NEW_PLAN;
-					const to = changed(from, change);
-					if (to !== from) tx.put(plans, { session, revision: to.revision, markdown: to.markdown });
+					const updated = { at: Date.now(), by };
+					const to = changed(from, change, updated);
+					if (to !== from) tx.put(plans, { session, revision: to.revision, markdown: to.markdown, updated });
 					return planOf(to);
 				}, ctx),
 			forget: ({ session }, ctx) =>
