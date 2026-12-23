@@ -6,14 +6,16 @@ import {
 	type Ctx,
 	BACKGROUND_CONTEXT as context,
 	type PiRoamPrincipal,
+	type PluginName,
 	ThingsList,
 	until,
 	type WithTicks,
 	Workspace,
 	withTicks,
 } from "@earendil-works/pi-roam/v1";
+import { makeThing, Things } from "@earendil-works/pi-roam/v1/server";
 import { callAnswer, person } from "@earendil-works/pi-roam/v1/testing";
-import { TaskKind } from "../contract.ts";
+import { type TaskId, TaskKind } from "../contract.ts";
 import { type Place, place } from "./place.ts";
 
 type Move = WithTicks<typeof Workspace, ["move"]>;
@@ -87,4 +89,34 @@ it("lets no scheduled run make tasks: only a session its people set to work", as
 		return (await until(list, () => true, ctx)).rows.map(({ name }) => name);
 	});
 	assert.ok(!names.includes("Another"), names.join());
+});
+
+it("runs a task another plugin's server code made, which sends as that plugin's server", async () => {
+	p = await place(["Tidied."]);
+	const session = await p.session("Memory");
+	const task = await p.asServer(async (ctx) => {
+		const made = await makeThing(
+			await ctx.get(Things, {}),
+			TaskKind,
+			{
+				workspace: session,
+				name: "Nightly tidy",
+				input: {
+					session,
+					prompt: "Tidy your notes.",
+					schedule: { kind: "cron", expression: "0 3 * * *" },
+					timezone: "UTC",
+				},
+				by: { kind: "plugin", plugin: "acme.dream" as PluginName, name: "nightly" },
+			},
+			ctx,
+		);
+		return made.thing as TaskId;
+	});
+	await p.as(p.owner, async (ctx) => {
+		const run = withTicks(await ctx.get(TaskKind.contract, { workspace: session, thing: task }), "run")!;
+		await run.runNow({}, ctx);
+		await until(run.runs, ([newest]) => newest?.status === "done", ctx);
+	});
+	assert.equal((await p.prompts(session)).length, 1);
 });

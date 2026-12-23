@@ -67,6 +67,29 @@ Whoever makes or edits a task answers for it and must be allowed to send to its 
 | `rcarmo__scheduler__task__runs` | Answers a task's newest runs |
 | `rcarmo__scheduler__task__remove` | Removes a task and its log |
 
+## For other plugins
+
+A plugin that wants regular work makes a scheduled task from its server code rather than keep a timer of its own. The task sends its prompt as that plugin's server, and people see, pause and edit it like any other. With a `key`, making it again answers the one there.
+
+```ts
+import { makeThing, Things } from "@earendil-works/pi-roam/v1/server";
+import { TaskKind } from "@rcarmo/pi-roam-plugin-scheduler/contract";
+
+await makeThing(await ctx.get(Things, {}), TaskKind, {
+  workspace: session,
+  name: "Nightly tidy",
+  input: {
+    session,
+    prompt: "Tidy your notes.",
+    schedule: { kind: "cron", expression: "0 3 * * *" },
+    timezone: "Europe/Lisbon",
+  },
+  by: { kind: "plugin", plugin: "acme.tidy", name: "nightly" },
+}, ctx);
+```
+
+A task only sends prompts: work with no session, such as a backup run by server code, needs a session's agent to start it with a tool.
+
 ## Installation
 
 ```sh
