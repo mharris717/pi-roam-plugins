@@ -12,7 +12,7 @@ Open a file from **Files** or from a link in a conversation.
 
 Pi Roam already shows PDFs itself, so this plugin leaves their viewing alone.
 
-The viewers aim for reading, not for a print preview: page breaks, headers and footers, animations and most drawn shapes' outlines are left out, and fonts your device lacks are replaced.
+The viewers are for reading, not a print preview. Word's page layout, headers and footers are left out, slides don't animate, and a shape that isn't a rectangle, an oval or a line is drawn as a rectangle.
 
 ## Let agents read them
 
@@ -50,7 +50,7 @@ flowchart LR
 ## Limits
 
 - Files up to 64 MB. Larger ones can still be downloaded.
-- Password-protected files and the old binary formats (`.doc`, `.xls`, `.ppt`) are refused with the reason. Save them again as `.docx`, `.xlsx` or `.pptx`.
+- Password-protected files and the old binary formats (`.doc`, `.xls`, `.ppt`) can't be opened. Save them again as `.docx`, `.xlsx` or `.pptx`.
 - Scanned PDF pages hold no text. The tool names those pages; it does no OCR.
 - Formulas are not recalculated: values are those last saved in the file.
 

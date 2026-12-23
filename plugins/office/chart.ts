@@ -2,6 +2,7 @@
 
 import type { Cell, Table } from "./model.ts";
 import type { PackageFile } from "./package-file.ts";
+import { formatted } from "./xlsx.ts";
 import { childOf, childrenOf, descendantsOf, type Element, numberOf, textOf } from "./xml.ts";
 
 /** How many categories of a chart are read. */
@@ -37,9 +38,13 @@ export function chartTable(file: PackageFile, part: string): Table | undefined {
 function pointsOf(data: Element | undefined): Map<number, string> {
 	const points = new Map<number, string>();
 	const cache = ["strCache", "numCache", "strLit", "numLit"].flatMap((name) => descendantsOf(data, name))[0];
+	const pattern = textOf(childOf(cache, "formatCode")) || "General";
 	for (const point of childrenOf(cache, "pt")) {
 		const at = numberOf(point, "idx");
-		if (at !== undefined && at >= 0 && at < POINTS_MAX) points.set(at, textOf(childOf(point, "v")));
+		if (at === undefined || at < 0 || at >= POINTS_MAX) continue;
+		const text = textOf(childOf(point, "v"));
+		const number = cache?.name.startsWith("num") && text.trim() !== "" ? Number(text) : Number.NaN;
+		points.set(at, Number.isFinite(number) ? formatted(pattern, number, false) : text);
 	}
 	return points;
 }

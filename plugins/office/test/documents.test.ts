@@ -182,7 +182,7 @@ describe("decks", () => {
 		const chart =
 			'<p:graphicFrame><p:xfrm/><a:graphic><a:graphicData><c:chart xmlns:c="c" r:id="chart"/></a:graphicData></a:graphic></p:graphicFrame>';
 		const cache = (name: string, ...values: string[]) =>
-			`<c:${name}><c:pt idx="0"><c:v>${values[0]}</c:v></c:pt><c:pt idx="1"><c:v>${values[1]}</c:v></c:pt></c:${name}>`;
+			`<c:${name}><c:formatCode>0.0%</c:formatCode><c:pt idx="0"><c:v>${values[0]}</c:v></c:pt><c:pt idx="1"><c:v>${values[1]}</c:v></c:pt></c:${name}>`;
 		const bytes = deck(
 			[
 				{ shapes: title + shape('<p:ph type="body" idx="1"/>', text("point")), notes: "Say hello" },
@@ -191,13 +191,13 @@ describe("decks", () => {
 			{
 				"ppt/charts/chart.xml":
 					'<c:chartSpace xmlns:c="c"><c:chart><c:plotArea><c:barChart><c:ser><c:tx><c:v>Sales</c:v></c:tx>' +
-					`<c:cat>${cache("strCache", "Jan", "Feb")}</c:cat><c:val>${cache("numCache", "3", "4")}</c:val></c:ser></c:barChart></c:plotArea></c:chart></c:chartSpace>`,
+					`<c:cat>${cache("strCache", "Jan", "Feb")}</c:cat><c:val>${cache("numCache", "0.3", "0.045")}</c:val></c:ser></c:barChart></c:plotArea></c:chart></c:chartSpace>`,
 			},
 		);
 		assert.equal(
 			await markdown(bytes),
 			"## Slide 1: Plan\n\n- point\n\nNotes:\n\n> Say hello\n\n## Slide 2 (hidden)\n\n| wide |  |\n| --- | --- |\n\n" +
-				"**Chart**\n\n|  | Sales |\n| --- | --- |\n| Jan | 3 |\n| Feb | 4 |",
+				"**Chart**\n\n|  | Sales |\n| --- | --- |\n| Jan | 30.0% |\n| Feb | 4.5% |",
 		);
 		assert.match(await markdown(bytes, { from: 2, to: 9 }), /^## Slide 2 \(hidden\)/);
 		await assert.rejects(readText(bytes, { from: 3 }), /has 2 slides, not 3/);

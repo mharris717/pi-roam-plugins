@@ -119,6 +119,8 @@ type Look = {
 	readonly color: (container: Element | undefined) => string | undefined;
 	readonly defaults: Element | undefined;
 	readonly number: number;
+	/** The widths of the theme's lines, thin to thick, in EMU. */
+	readonly lineWidths: readonly (number | undefined)[];
 };
 
 function readSlide(file: PackageFile, part: string, number: number, defaults: Element | undefined): Slide {
@@ -138,6 +140,9 @@ function readSlide(file: PackageFile, part: string, number: number, defaults: El
 		color: colorsOf(childOf(theme, "themeElements", "clrScheme"), override ?? childOf(master.root, "clrMap")),
 		defaults,
 		number,
+		lineWidths: childrenOf(childOf(theme, "themeElements", "fmtScheme", "lnStyleLst"), "ln").map((line) =>
+			numberOf(line, "w"),
+		),
 	};
 	const tree = (sheet: Sheet) => childOf(sheet.root, "cSld", "spTree");
 	const shows = ({ root }: Sheet) => attribute(root, "showMasterSp") !== "0";
@@ -528,7 +533,9 @@ function referred(reference: Element | undefined, look: Look): string | undefine
 function outlineOf(line: Element | undefined, reference: Element | undefined, look: Look): Outline | undefined {
 	if (childOf(line, "noFill") !== undefined) return undefined;
 	const color = look.color(childOf(line, "solidFill")) ?? referred(reference, look);
-	return color === undefined ? undefined : { color, width: (numberOf(line, "w") ?? 9_525) / EMU_PER_POINT };
+	if (color === undefined) return undefined;
+	const width = numberOf(line, "w") ?? look.lineWidths[(numberOf(reference, "idx") ?? 1) - 1] ?? 9_525;
+	return { color, width: width / EMU_PER_POINT };
 }
 
 function fillOf(
@@ -540,6 +547,9 @@ function fillOf(
 	if (plain !== undefined) return { kind: "color", color: plain };
 	const picture = pictureOf(relations, relationId(childOf(properties, "blipFill", "blip"), "embed"));
 	if (picture !== undefined) return { kind: "picture", picture };
+	// A pattern's ground, which its text is made to be read on; without its lines.
+	const pattern = childOf(properties, "pattFill");
+	if (pattern !== undefined) return { kind: "color", color: color(childOf(pattern, "bgClr")) ?? "#ffffff" };
 	const gradient = childOf(properties, "gradFill");
 	const stops = childrenOf(childOf(gradient, "gsLst"), "gs").flatMap((stop) => {
 		const at = color(stop);

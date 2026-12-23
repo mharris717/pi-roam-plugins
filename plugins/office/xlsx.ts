@@ -244,7 +244,7 @@ function shownValue(
 }
 
 /** `number` in number format `pattern`; plain where the pattern can't be read. */
-function formatted(pattern: string, number: number, epoch1904: boolean): string {
+export function formatted(pattern: string, number: number, epoch1904: boolean): string {
 	try {
 		return format(pattern, number, { locale: "en-US", epoch1904 });
 	} catch {

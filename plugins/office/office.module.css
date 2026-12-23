@@ -313,6 +313,11 @@
 	overflow: visible;
 }
 
+/* A chart's data stays in the chart's place, scrolling there when it is longer. */
+.slide .tableFrame:has(caption) {
+	overflow: auto;
+}
+
 .slide .table {
 	inline-size: 100%;
 	block-size: 100%;
