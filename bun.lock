@@ -47,6 +47,16 @@
         "@earendil-works/pi-roam": "^1.10.0",
       },
     },
+    "plugins/telegram": {
+      "name": "@rcarmo/pi-roam-plugin-telegram",
+      "version": "0.1.0",
+      "devDependencies": {
+        "@earendil-works/pi-roam": "^1.11.0",
+      },
+      "peerDependencies": {
+        "@earendil-works/pi-roam": "^1.10.0",
+      },
+    },
     "plugins/telemetry": {
       "name": "@rcarmo/pi-roam-plugin-telemetry",
       "version": "0.1.0",
@@ -294,6 +304,8 @@
     "@rcarmo/pi-roam-plugin-sample": ["@rcarmo/pi-roam-plugin-sample@workspace:plugins/sample"],
 
     "@rcarmo/pi-roam-plugin-subscriptions": ["@rcarmo/pi-roam-plugin-subscriptions@workspace:plugins/subscriptions"],
+
+    "@rcarmo/pi-roam-plugin-telegram": ["@rcarmo/pi-roam-plugin-telegram@workspace:plugins/telegram"],
 
     "@rcarmo/pi-roam-plugin-telemetry": ["@rcarmo/pi-roam-plugin-telemetry@workspace:plugins/telemetry"],
 
