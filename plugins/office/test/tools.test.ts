@@ -33,8 +33,20 @@ async function repository(t: TestContext): Promise<string> {
 	t.after(() => rm(root, { recursive: true, force: true }));
 	const modules = fileURLToPath(new URL("../../../node_modules/", import.meta.url));
 	await cp(ROOT, root, { recursive: true, filter: (path) => !/[\\/](?:test|node_modules)$/.test(path) });
-	// xmlchars is saxes' own.
-	for (const name of ["fflate", "numfmt", "pdfjs-serverless", "saxes", "xmlchars"])
+	// Those after the first five are their own dependencies.
+	for (const name of [
+		"fflate",
+		"markdown-it",
+		"numfmt",
+		"pdfjs-serverless",
+		"saxes",
+		"entities",
+		"linkify-it",
+		"mdurl",
+		"punycode.js",
+		"uc.micro",
+		"xmlchars",
+	])
 		await cp(join(modules, name), join(root, "node_modules", name), { recursive: true });
 	return root;
 }

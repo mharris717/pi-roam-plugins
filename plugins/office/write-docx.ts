@@ -1,7 +1,7 @@
 // Writes a Word document from Markdown, the form `read` gives one in: headings, lists, tables, quotes, code, links and
 // pictures, as Word's own styles, so its outline and its style menu work.
 
-import { lexer, type Token, type Tokens } from "marked";
+import MarkdownIt from "markdown-it";
 import { safeLink } from "./package-file.ts";
 import {
 	DECLARATION,
@@ -35,26 +35,60 @@ const LEVELS = 9;
 const MAIN = "http://schemas.openxmlformats.org/wordprocessingml/2006/main";
 const TYPE = "application/vnd.openxmlformats-officedocument.wordprocessingml";
 
+const PARSER = new MarkdownIt({ html: true });
+type Token = ReturnType<typeof PARSER.parse>[number];
+
+/** A piece of Markdown: what it is ("heading", "strong", "text"), its token, its text, and what it holds. */
+type Node = {
+	readonly type: string;
+	readonly token: Token;
+	readonly content: string;
+	readonly children: readonly Node[];
+};
+
+// Which addresses become links is decided here, by `safeLink`; the parser would leave the others' brackets as text.
+PARSER.validateLink = () => true;
+
+/** `markdown` as a tree: the parser gives a flat run of tokens that open and close. */
+function parsed(markdown: string): readonly Node[] {
+	const nested = (tokens: readonly Token[]): Node[] => {
+		const top: Node[] = [];
+		const open: Node[][] = [top];
+		for (const token of tokens) {
+			if (token.nesting < 0) {
+				open.pop();
+				continue;
+			}
+			const children = token.children === null ? [] : nested(token.children);
+			// The words of a block stand in it as they are, without a node of their own.
+			if (token.type === "inline") {
+				open.at(-1)?.push(...children);
+				continue;
+			}
+			open.at(-1)?.push({ type: token.type.replace(/_open$/, ""), token, content: token.content, children });
+			if (token.nesting > 0) open.push(children);
+		}
+		return top;
+	};
+	return nested(PARSER.parse(markdown, {}));
+}
+
 /** The addresses of the pictures `markdown` names, each once. */
 export function picturesIn(markdown: string): string[] {
 	const found = new Set<string>();
-	const visit = (tokens: readonly Token[]) => {
-		for (const token of tokens) {
-			if (token.type === "image") found.add((token as Tokens.Image).href);
-			for (const inner of innerOf(token)) visit(inner);
+	const visit = (nodes: readonly Node[]) => {
+		for (const { type, token, children } of nodes) {
+			if (type === "image") found.add(token.attrGet("src") ?? "");
+			else visit(children);
 		}
 	};
-	visit(lexer(markdown));
+	visit(parsed(markdown));
 	return [...found];
 }
 
-function innerOf(token: Token): Token[][] {
-	if (token.type === "list") return (token as Tokens.List).items.map((item) => item.tokens);
-	if (token.type === "table") {
-		const { header, rows } = token as Tokens.Table;
-		return [header, ...rows].flatMap((row) => row.map((cell) => cell.tokens));
-	}
-	return "tokens" in token && token.tokens !== undefined ? [token.tokens] : [];
+/** The text of `nodes`, their looks left out. */
+function wordsOf(nodes: readonly Node[]): string {
+	return nodes.map(({ content, children }) => (children.length > 0 ? wordsOf(children) : content)).join("");
 }
 
 /** How a stretch of text looks. */
@@ -70,7 +104,6 @@ type Marks = {
 type Place = {
 	readonly list?: { readonly id: number; readonly level: number };
 	readonly quote?: true;
-	readonly cell?: true;
 };
 
 /** The Word document of `markdown`; `pictures` by the address the text names them by. */
@@ -98,7 +131,7 @@ export function writeDocument(
 		return id;
 	};
 
-	const picture = ({ href, text }: Tokens.Image): string | undefined => {
+	const picture = (href: string, text: string): string | undefined => {
 		const found = pictures.get(href);
 		if (found === undefined) return undefined;
 		let id = placed.get(href);
@@ -110,7 +143,7 @@ export function writeDocument(
 		}
 		const scale = Math.min(1, textWidth / 15 / found.width);
 		const size = `cx="${Math.round(found.width * scale * PIXEL)}" cy="${Math.round(found.height * scale * PIXEL)}"`;
-		const said = `id="${++drawings}" name="Picture ${drawings}" descr="${escaped(plain(text))}"`;
+		const said = `id="${++drawings}" name="Picture ${drawings}" descr="${escaped(text)}"`;
 		return (
 			`<w:r><w:drawing><wp:inline distT="0" distB="0" distL="0" distR="0"><wp:extent ${size}/><wp:docPr ${said}/>` +
 			'<a:graphic><a:graphicData uri="http://schemas.openxmlformats.org/drawingml/2006/picture"><pic:pic>' +
@@ -120,124 +153,123 @@ export function writeDocument(
 		);
 	};
 
-	const inline = (tokens: readonly Token[], marks: Marks = {}): string =>
-		tokens
-			.map((token): string => {
-				switch (token.type) {
+	const inline = (nodes: readonly Node[], marks: Marks = {}): string =>
+		nodes
+			.map(({ type, token, content, children }): string => {
+				switch (type) {
 					case "strong":
-						return inline((token as Tokens.Strong).tokens, { ...marks, bold: true });
+						return inline(children, { ...marks, bold: true });
 					case "em":
-						return inline((token as Tokens.Em).tokens, { ...marks, italic: true });
-					case "del":
-						return inline((token as Tokens.Del).tokens, { ...marks, strike: true });
-					case "codespan":
-						return run((token as Tokens.Codespan).text, { ...marks, code: true });
-					case "br":
+						return inline(children, { ...marks, italic: true });
+					case "s":
+						return inline(children, { ...marks, strike: true });
+					case "code_inline":
+						return run(content, { ...marks, code: true });
+					case "softbreak":
+						return run(" ", marks);
+					case "hardbreak":
 						return "<w:r><w:br/></w:r>";
 					case "link": {
-						const { href, tokens: inner } = token as Tokens.Link;
-						const address = safeLink(href);
-						if (address === undefined) return inline(inner, marks);
+						const address = safeLink(token.attrGet("href") ?? undefined);
+						if (address === undefined) return inline(children, marks);
 						const id = related({ type: "hyperlink", target: address, external: true });
-						return `<w:hyperlink r:id="${id}" w:history="1">${inline(inner, { ...marks, link: true })}</w:hyperlink>`;
+						return `<w:hyperlink r:id="${id}" w:history="1">${inline(children, { ...marks, link: true })}</w:hyperlink>`;
 					}
 					case "image": {
-						const image = token as Tokens.Image;
-						return picture(image) ?? run(`[picture${image.text ? `: ${plain(image.text)}` : ""}]`, marks);
+						const text = wordsOf(children);
+						return picture(token.attrGet("src") ?? "", text) ?? run(`[picture${text ? `: ${text}` : ""}]`, marks);
 					}
-					case "html":
+					case "html_inline":
 						// `<br>` is how a table's cell breaks a line; any other tag stands as it is written.
-						return /^<br\s*\/?>$/i.test(token.raw.trim()) ? "<w:r><w:br/></w:r>" : run(token.raw, marks);
-					default: {
-						const { tokens: inner, text } = token as Tokens.Text;
-						return inner === undefined ? run(plain(text ?? token.raw), marks) : inline(inner, marks);
-					}
+						return /^<br\s*\/?>$/i.test(content) ? "<w:r><w:br/></w:r>" : run(content, marks);
+					default:
+						return run(content, marks);
 				}
 			})
 			.join("");
 
-	const blocks = (tokens: readonly Token[], place: Place): string =>
-		tokens
-			.map((token): string => {
-				switch (token.type) {
-					case "space":
-					case "def":
-						return "";
-					case "heading": {
-						const { depth, tokens: inner } = token as Tokens.Heading;
-						return paragraph(`<w:pStyle w:val="Heading${depth}"/>`, inline(inner));
-					}
+	const blocks = (nodes: readonly Node[], place: Place): string =>
+		nodes
+			.map(({ type, token, content, children }): string => {
+				switch (type) {
+					case "heading":
+						return paragraph(`<w:pStyle w:val="Heading${token.tag.slice(1)}"/>`, inline(children));
 					case "paragraph":
-					case "text": {
-						const { tokens: inner, text } = token as Tokens.Paragraph;
-						return paragraph(styleAt(place), inner === undefined ? run(plain(text), {}) : inline(inner));
-					}
-					case "code":
-						return (token as Tokens.Code).text
+						return paragraph(styleAt(place), inline(children));
+					case "fence":
+					case "code_block":
+						return content
+							.replace(/\n$/, "")
 							.split("\n")
-							.map((line) => paragraph('<w:pStyle w:val="Code"/>', run(line, {})))
+							.map((line: string) => paragraph('<w:pStyle w:val="Code"/>', run(line, {})))
 							.join("");
 					case "blockquote":
-						return blocks((token as Tokens.Blockquote).tokens, { ...place, quote: true });
+						return blocks(children, { ...place, quote: true });
 					case "hr":
 						return paragraph(
 							'<w:pBdr><w:bottom w:val="single" w:sz="6" w:space="1" w:color="A6A6A6"/></w:pBdr>',
 							"",
 						);
-					case "list":
-						return list(token as Tokens.List, place);
+					case "bullet_list":
+					case "ordered_list":
+						return list(
+							type === "ordered_list" ? Number(token.attrGet("start") ?? 1) : undefined,
+							children,
+							place,
+						);
 					case "table":
-						return table(token as Tokens.Table);
-					case "html":
-						return /^<!--[\s\S]*-->\s*$/.test(token.raw.trim())
-							? ""
-							: paragraph(styleAt(place), run(token.raw.trim(), {}));
+						return table(children);
 					default:
-						return paragraph(styleAt(place), run(token.raw.trim(), {}));
+						// A comment says nothing to a reader; other HTML stands as it is written.
+						return /^<!--[\s\S]*-->\s*$/.test(content.trim())
+							? ""
+							: paragraph(styleAt(place), run(content.trim(), {}));
 				}
 			})
 			.join("");
 
-	const list = ({ ordered, start, items }: Tokens.List, place: Place): string => {
+	/** The list of `items`, counted from `start` when it is ordered. */
+	const list = (start: number | undefined, items: readonly Node[], place: Place): string => {
 		const level = Math.min(LEVELS - 1, place.list === undefined ? 0 : place.list.level + 1);
-		const id = ordered ? BULLETS + starts.push(typeof start === "number" ? start : 1) : BULLETS;
+		const id = start === undefined ? BULLETS : BULLETS + starts.push(start);
 		return items
-			.map(({ tokens, task, checked }) => {
-				const inner = tokens.filter((token) => token.type !== "checkbox");
-				const [first, ...rest] = inner;
-				const said = first?.type === "text" || first?.type === "paragraph";
-				const words = said ? ((first as Tokens.Paragraph).tokens ?? []) : [];
-				const box = task ? run(checked ? "☒ " : "☐ ", {}) : "";
+			.map(({ children }) => {
+				const [first, ...rest] = children;
+				const said = first?.type === "paragraph";
+				const words = said ? taskIn(first.children) : { box: "", words: [] };
 				const marked = `<w:pStyle w:val="ListParagraph"/><w:numPr><w:ilvl w:val="${level}"/><w:numId w:val="${id}"/></w:numPr>`;
 				return (
-					paragraph(marked, box + inline(words)) + blocks(said ? rest : inner, { ...place, list: { id, level } })
+					paragraph(marked, (words.box === "" ? "" : run(words.box, {})) + inline(words.words)) +
+					blocks(said ? rest : children, { ...place, list: { id, level } })
 				);
 			})
 			.join("");
 	};
 
-	const table = ({ header, align, rows }: Tokens.Table): string => {
-		const width = Math.floor(textWidth / Math.max(1, header.length));
-		const line = (cells: readonly Tokens.TableCell[], head: boolean) =>
+	const table = (parts: readonly Node[]): string => {
+		const rows = parts.flatMap(({ children }) => children);
+		const columns = rows[0]?.children.length ?? 1;
+		const width = Math.floor(textWidth / Math.max(1, columns));
+		const line = ({ children: cells }: Node, head: boolean) =>
 			`<w:tr>${head ? "<w:trPr><w:tblHeader/></w:trPr>" : ""}${cells
-				.map(({ tokens }, at) => {
-					const side = align[at] === "right" ? "right" : align[at] === "center" ? "center" : undefined;
+				.map(({ token, children }) => {
+					const side = /text-align:\s*(right|center)/.exec(token.attrGet("style") ?? "")?.[1];
 					const fill = head ? '<w:shd w:val="clear" w:color="auto" w:fill="E7ECF3"/>' : "";
 					return (
 						`<w:tc><w:tcPr><w:tcW w:w="${width}" w:type="dxa"/>${fill}</w:tcPr>` +
-						`${paragraph(`<w:spacing w:after="0"/>${side ? `<w:jc w:val="${side}"/>` : ""}`, inline(tokens, head ? { bold: true } : {}))}</w:tc>`
+						`${paragraph(`<w:spacing w:after="0"/>${side ? `<w:jc w:val="${side}"/>` : ""}`, inline(children, head ? { bold: true } : {}))}</w:tc>`
 					);
 				})
 				.join("")}</w:tr>`;
 		return (
 			'<w:tbl><w:tblPr><w:tblStyle w:val="TableGrid"/><w:tblW w:w="5000" w:type="pct"/></w:tblPr>' +
-			`<w:tblGrid>${`<w:gridCol w:w="${width}"/>`.repeat(header.length)}</w:tblGrid>` +
+			`<w:tblGrid>${`<w:gridCol w:w="${width}"/>`.repeat(columns)}</w:tblGrid>` +
 			// Word joins two tables without a paragraph between them.
-			`${line(header, true)}${rows.map((row) => line(row, false)).join("")}</w:tbl>${paragraph('<w:spacing w:after="0"/>', "")}`
+			`${rows.map((row, at) => line(row, at === 0)).join("")}</w:tbl>${paragraph('<w:spacing w:after="0"/>', "")}`
 		);
 	};
 
-	const body = blocks(lexer(markdown), {});
+	const body = blocks(parsed(markdown), {});
 	const document =
 		`${DECLARATION}<w:document xmlns:w="${MAIN}" xmlns:r="${RELATIONSHIPS}" xmlns:wp="http://schemas.openxmlformats.org/drawingml/2006/wordprocessingDrawing" ` +
 		'xmlns:a="http://schemas.openxmlformats.org/drawingml/2006/main" xmlns:pic="http://schemas.openxmlformats.org/drawingml/2006/picture">' +
@@ -272,33 +304,16 @@ function run(text: string, { bold, italic, strike, code, link }: Marks): string 
 		(bold ? "<w:b/>" : "") +
 		(italic ? "<w:i/>" : "") +
 		(strike ? "<w:strike/>" : "");
-	// A line break in Markdown's source is a space; code keeps its own.
-	const words = code ? text : text.replace(/\n/g, " ");
-	return `<w:r>${marks === "" ? "" : `<w:rPr>${marks}</w:rPr>`}<w:t xml:space="preserve">${escaped(words)}</w:t></w:r>`;
+	return `<w:r>${marks === "" ? "" : `<w:rPr>${marks}</w:rPr>`}<w:t xml:space="preserve">${escaped(text)}</w:t></w:r>`;
 }
 
-/** `text` with the character references Markdown allows in it. */
-function plain(text: string): string {
-	return text.replace(/&(?:#(\d{1,7})|#x([\da-f]{1,6})|(\w{2,8}));/gi, (match, number, hex, name) => {
-		if (name !== undefined) return ENTITIES[name] ?? match;
-		const code = number === undefined ? Number.parseInt(hex, 16) : Number(number);
-		return code > 0 && code <= 0x10ffff ? String.fromCodePoint(code) : match;
-	});
+/** The words of a list's item, after the box a task starts with (`[x] `). */
+function taskIn(words: readonly Node[]): { readonly box: string; readonly words: readonly Node[] } {
+	const [first, ...rest] = words;
+	const [, mark, text = ""] = (first?.type === "text" && /^\[([ xX])\]\s+(.*)$/s.exec(first.content)) || [];
+	if (first === undefined || mark === undefined) return { box: "", words };
+	return { box: mark === " " ? "☐ " : "☒ ", words: [{ ...first, content: text }, ...rest] };
 }
-
-const ENTITIES: Readonly<Record<string, string>> = {
-	amp: "&",
-	lt: "<",
-	gt: ">",
-	quot: '"',
-	apos: "'",
-	nbsp: "\u00a0",
-	ndash: "–",
-	mdash: "—",
-	hellip: "…",
-	copy: "©",
-	euro: "€",
-};
 
 /** The numbering of the bullets, and of an ordered list from each of `starts`. */
 function numbering(starts: readonly number[]): string {
