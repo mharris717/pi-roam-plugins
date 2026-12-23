@@ -9,7 +9,9 @@ Bridges a Telegram bot to Pi Roam sessions, so the people you allow can talk to 
 - **Chats and topics linked to sessions:** Each private chat, group, or forum topic goes to one session. Link a forum group **In a new topic** and the bot makes a topic named after the session.
 - **Closed to strangers:** Only the Telegram user and group ids you allow are heard. Everyone else gets no answer and shows up under **Refused lately**, where you can allow them.
 - **Answers with their files:** The agent's finished answers come back formatted for Telegram, with the images and files they link to and the images its tools made. Only files in the session's own folders and uploads are sent.
-- **Photos and files to the agent:** A photo or file sent to the bot is saved with the session's uploads, and its caption becomes the message.
+- **Watch it write, and stop it:** A private chat shows the answer as it is written, with Telegram's own **Stop** button. A group shows that the bot is typing.
+- **Questions reach your phone:** When the agent asks people something, the question and its choices come to the chat, and you can answer there.
+- **Photos and files to the agent:** A photo, file, or whole album sent to the bot is saved with the session's uploads, and its caption becomes the message. Reply to a message and the agent sees what you replied to.
 - **Token kept in the vault:** The bot's token is stored as a Pi secret. It is never shown again, logged, or given to an agent.
 - **Restarts lose nothing:** Messages sent while Pi Roam was down are picked up when it is back, for as long as Telegram keeps them (24 hours).
 
@@ -26,7 +28,7 @@ In a group, Telegram only shows a bot the messages that mention or answer it, or
 
 Allowing a group's id lets in everyone who can write in that group. Allow people's own ids instead to keep the others out.
 
-In a chat, `/id` says the ids of the chat and topic, and `/stop` stops what the agent is doing.
+In a chat, `/id` says the ids of the chat and topic, and `/stop` stops what the agent is doing. Both are in the bot's command menu.
 
 ## Who can do what
 
@@ -35,6 +37,8 @@ Seeing a bot's settings takes the Editor role where the bot lives, and changing 
 ## How it works
 
 The Pi Roam server asks Telegram for new messages by long polling, so it needs no public address. An allowed message enters the linked session marked as coming from the plugin, under its writer's name. When the agent's run is over, its answer goes to every chat linked to that session, including answers to messages written in Pi Roam.
+
+A question the agent asks is sent to the chat once its run is over. Your reply reaches the agent as a message, and the question stays open in Pi Roam's Inbox until someone answers or closes it there. A question put to certain people, or a request for access, only says that it waits in Pi Roam.
 
 ```mermaid
 ---

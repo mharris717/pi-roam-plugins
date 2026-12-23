@@ -157,7 +157,14 @@ export default defineFacet((host) => {
 			await store.forgetSession({ session }, ctx);
 		});
 		self.onLive(async (ctx) => {
-			const bridge: Bridge = { host: runtime.value.host, store, things, keep: () => machines.value };
+			const bridge: Bridge = {
+				host: runtime.value.host,
+				store,
+				things,
+				keep: () => machines.value,
+				drafts: new Map(),
+				stopped: new Set(),
+			};
 			const runs = new Runs(ctx);
 			/** Runs `use` with bot `bot`'s token; a token that can't be read is said on the bot. */
 			const withToken =

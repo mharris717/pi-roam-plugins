@@ -9,6 +9,7 @@ import type { Location } from "@earendil-works/pi-roam/v1/harness";
 import { SessionControl } from "@earendil-works/pi-roam/v1/sessions";
 import {
 	type BotApi,
+	type DraftStopped,
 	MAX_DOWNLOAD,
 	type Place,
 	type TelegramChat,
@@ -19,7 +20,7 @@ import {
 } from "./bot-api.ts";
 import { type BotProblem, MAX_LABEL, type TelegramBotId } from "./contract.ts";
 import { received, safeName } from "./files.ts";
-import type { Bridge } from "./own.ts";
+import { type Bridge, linkName } from "./own.ts";
 import { replies } from "./replies.ts";
 import { accessOf, locationOf, said } from "./session.ts";
 import type { BotRow, LinkRow } from "./store.ts";
@@ -28,6 +29,13 @@ import type { BotRow, LinkRow } from "./store.ts";
 const RETRY_MS = 1_000;
 const RETRY_MAX_MS = 60_000;
 const RESTING_MS = 60_000;
+
+/** An album's parts come one by one: how long to wait for more of them, and how often. */
+const ALBUM_MS = 700;
+const ALBUM_LOOKS = 5;
+
+/** How much of a message answered to goes along with the answer. */
+const MAX_QUOTE = 1_000;
 
 /** How long a session may take to come up and take an input. */
 const SESSION_MS = 120_000;
@@ -51,7 +59,7 @@ export async function listen(bridge: Bridge, bot: TelegramBotId, api: BotApi, ct
 		}
 		let updates: readonly TelegramUpdate[];
 		try {
-			updates = await api.getUpdates(row.offset, wait, signal);
+			updates = await wholeAlbums(api, row.offset, await api.getUpdates(row.offset, wait, ctx.abortSignal), ctx);
 		} catch (error) {
 			signal?.throwIfAborted();
 			failures++;
@@ -63,13 +71,31 @@ export async function listen(bridge: Bridge, bot: TelegramBotId, api: BotApi, ct
 			await sleep(Math.max(asked, Math.min(RETRY_MS * 2 ** (failures - 1), RETRY_MAX_MS)), ctx);
 			continue;
 		}
+		if (!wait) await offerCommands(api, ctx);
 		failures = 0;
 		wait = true;
 		await tell(null);
-		for (const update of updates) {
-			if (update.message !== undefined) {
+		for (const [at, update] of updates.entries()) {
+			const { message, stopped_message_generation: stop } = update;
+			const album = message?.media_group_id;
+			// An album is one message, handled with its last part: until then a restart brings all of it again.
+			if (album !== undefined && updates.slice(at + 1).some((later) => later.message?.media_group_id === album))
+				continue;
+			if (message !== undefined || stop !== undefined) {
 				try {
-					await handled(bridge, bot, api, update.update_id, update.message, ctx);
+					if (stop !== undefined) await draftStopped(bridge, bot, api, update.update_id, stop, ctx);
+					else {
+						const parts =
+							album === undefined ? [update] : updates.filter((one) => one.message?.media_group_id === album);
+						await handled(
+							bridge,
+							bot,
+							api,
+							parts[0]!.update_id,
+							parts.map((part) => part.message!),
+							ctx,
+						);
+					}
 				} catch (error) {
 					signal?.throwIfAborted();
 					// One message that can't be handled never holds up the ones after it.
@@ -79,6 +105,57 @@ export async function listen(bridge: Bridge, bot: TelegramBotId, api: BotApi, ct
 			await store.setOffset({ bot, offset: update.update_id + 1 }, ctx);
 		}
 	}
+}
+
+/** `updates` (those from `offset` on) with the rest of an album they end in, which may still be on its way. */
+async function wholeAlbums(
+	api: BotApi,
+	offset: number,
+	updates: readonly TelegramUpdate[],
+	ctx: Context,
+): Promise<readonly TelegramUpdate[]> {
+	let all = updates;
+	for (let looks = 0; looks < ALBUM_LOOKS && all.at(-1)?.message?.media_group_id !== undefined; looks++) {
+		await sleep(ALBUM_MS, ctx);
+		// Nothing is confirmed yet: the same updates come again, with any new ones.
+		const again = await api.getUpdates(offset, false, ctx.abortSignal);
+		if (again.length <= all.length) break;
+		all = again;
+	}
+	return all;
+}
+
+/** Fills the bot's command menu; a bot without one works as well. */
+async function offerCommands(api: BotApi, ctx: Context): Promise<void> {
+	const commands = [
+		{ command: "stop", description: replies.commandStop },
+		{ command: "id", description: replies.commandId },
+	];
+	try {
+		await api.setCommands(commands, ctx.abortSignal);
+	} catch (error) {
+		ctx.abortSignal?.throwIfAborted();
+		reportError("telegram: the command menu wasn't set", error, ctx);
+	}
+}
+
+/** Stops the run whose draft someone pressed Stop on: only in a private chat, whose id is its person's. */
+async function draftStopped(
+	bridge: Bridge,
+	bot: TelegramBotId,
+	api: BotApi,
+	update: number,
+	{ chat, message_thread_id: topic = 0, draft_id: draft }: DraftStopped,
+	ctx: Context,
+): Promise<void> {
+	const { store } = bridge;
+	const row = await store.bot({ bot }, ctx);
+	if (row === null || chat.type !== "private" || !row.allowed.some(({ id }) => id === chat.id)) return;
+	const place: Place = { chat: chat.id, topic };
+	const link = await store.linkAt({ bot, ...place }, ctx);
+	if (link === null || bridge.drafts.get(linkName({ bot, ...place })) !== draft) return;
+	const say = (text: string) => answered(api, place, text, ctx);
+	await toSession({ bridge, api, link, place, say }, { row, update, messages: [], command: "stop", name: "" }, ctx);
 }
 
 /** Whether `row`'s bot rests: its workspace is archived. */
@@ -103,18 +180,19 @@ function problemOf(error: unknown): BotProblem {
 	}
 }
 
-/** Handles one message (see the file's head). */
+/** Handles one message, or the parts of one album (see the file's head). */
 async function handled(
 	bridge: Bridge,
 	bot: TelegramBotId,
 	api: BotApi,
 	update: number,
-	message: TelegramMessage,
+	parts: readonly TelegramMessage[],
 	ctx: Context,
 ): Promise<void> {
 	const { store } = bridge;
 	const row = await store.bot({ bot }, ctx);
-	if (row === null) return;
+	const [message] = parts;
+	if (row === null || message === undefined) return;
 	const { chat } = message;
 	if (message.migrate_to_chat_id !== undefined) {
 		// Telegram's own words, about a group the bot is in: only an id that is known here changes.
@@ -145,7 +223,11 @@ async function handled(
 		return;
 	}
 	if (command === "start" || command === "id") return say(replies.startLinked(place.chat, place.topic));
-	await toSession({ bridge, api, link, place, say }, { row, update, message, command, name: sender.name }, ctx);
+	await toSession(
+		{ bridge, api, link, place, say },
+		{ row, update, messages: parts, command, name: sender.name },
+		ctx,
+	);
 }
 
 type Linked = {
@@ -159,7 +241,8 @@ type Linked = {
 type Said = {
 	readonly row: BotRow;
 	readonly update: number;
-	readonly message: TelegramMessage;
+	/** The message, or the parts of an album. */
+	readonly messages: readonly TelegramMessage[];
 	readonly command: string | undefined;
 	readonly name: string;
 };
@@ -167,14 +250,18 @@ type Said = {
 /** Brings a linked chat's message, or its `/stop`, to its session. */
 async function toSession(
 	{ bridge, api, link, place, say }: Linked,
-	{ row, update, message, command, name }: Said,
+	{ row, update, messages, command, name }: Said,
 	ctx: Context,
 ): Promise<void> {
 	const { host, store, things } = bridge;
 	const { bot, session, by } = link;
-	const text = (message.text ?? message.caption ?? "").replace(mentionOf(row.username), "").trim();
-	const files = filesOf(message);
-	if (text === "" && files.length === 0) {
+	const text = messages
+		.map((message) => (message.text ?? message.caption ?? "").replace(mentionOf(row.username), "").trim())
+		.filter((part) => part !== "")
+		.join("\n\n");
+	const files = messages.flatMap(filesOf);
+	const [message] = messages;
+	if (message !== undefined && text === "" && files.length === 0) {
 		// A sticker or a place is something said; a joined member or a pinned message isn't.
 		if (message.sticker ?? message.location ?? message.contact ?? message.poll) await say(replies.unsupported);
 		return;
@@ -193,7 +280,12 @@ async function toSession(
 			if (command === "stop") {
 				if (!access.ticks.includes("stop")) return "no-access";
 				const control = await root.get(SessionControl, { session });
-				return (await control.stop({}, root)).stopped ? "stopped" : "nothing";
+				// Marked first: the run's end may be seen before this call's answer.
+				const name = linkName({ bot, ...place });
+				bridge.stopped.add(name);
+				const { stopped } = await control.stop({}, root);
+				if (!stopped) bridge.stopped.delete(name);
+				return stopped ? "stopped" : "nothing";
 			}
 			if (!access.ticks.includes("send")) return "no-access";
 			// The agent may take a while: Telegram shows "typing…" for a few seconds.
@@ -209,6 +301,8 @@ async function toSession(
 			}
 			const whole = [text, ...paths.map((path) => `Attached file: ${path}`)].filter((part) => part !== "");
 			if (whole.length === 0) return "placed";
+			const quote = message === undefined ? undefined : quoteOf(message, row);
+			if (quote !== undefined) whole.unshift(quote);
 			await said(
 				session,
 				{ text: whole.join("\n\n"), name: `${name} (Telegram)`, id: `${row.botId}:${update}` },
@@ -258,6 +352,20 @@ async function fetched(
 		reportError(`telegram: ${link.bot}: a file for session ${link.session}`, error, ctx);
 		return { kind: "not", note: replies.fileFailed(name) };
 	}
+}
+
+/**
+ * The message `message` answers, quoted, or the part of it its writer picked: only the bot's own words or an allowed
+ * sender's. What someone else in a group wrote never reaches the agent.
+ */
+function quoteOf({ chat, quote, reply_to_message: to }: TelegramMessage, row: BotRow): string | undefined {
+	if (to === undefined) return undefined;
+	const listed = (id: number | undefined) => row.allowed.some((one) => one.id === id);
+	const heard = to.from?.id === row.botId || listed(senderOf(to)?.id) || (chat.type !== "private" && listed(chat.id));
+	const text = (quote?.text ?? to.text ?? to.caption ?? "").trim();
+	if (!heard || text === "") return undefined;
+	const cut = text.length > MAX_QUOTE ? `${text.slice(0, MAX_QUOTE)}…` : text;
+	return cut.replace(/^/gm, "> ");
 }
 
 /** The files of `message`: a photo in its largest size, or the one file it carries. */

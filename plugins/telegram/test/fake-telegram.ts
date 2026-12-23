@@ -27,6 +27,8 @@ export type FakeTelegram = {
 	readonly calls: Call[];
 	/** The messages and files the bot sent, in order. */
 	readonly sent: () => Call[];
+	/** Presses Stop on draft `draft`; its update's id. */
+	readonly pressStop: (chat: TelegramMessage["chat"], draft: number) => number;
 	/** Writes `message` to the bot; its update's id. */
 	readonly write: (message: Partial<TelegramMessage> & Pick<TelegramMessage, "chat">) => number;
 	/** The offset the last poll asked from: every update before it is confirmed. */
@@ -46,7 +48,7 @@ export async function fakeTelegram(): Promise<FakeTelegram> {
 	let token = TOKEN;
 	let nextUpdate = 1000;
 	let offset = 0;
-	let updates: { update_id: number; message: unknown }[] = [];
+	let updates: { update_id: number; message?: unknown; stopped_message_generation?: unknown }[] = [];
 	let polling: { readonly end: (refused?: Refusal) => void } | undefined;
 	const calls: Call[] = [];
 	const files = new Map<string, Buffer>();
@@ -115,6 +117,17 @@ export async function fakeTelegram(): Promise<FakeTelegram> {
 				if (problem !== undefined) return refused(response, { code: 400, description: `Bad Request: ${problem}` });
 				return answer(response, { message_id: calls.length });
 			}
+			case "sendMessageDraft": {
+				const { chat_id: chat, draft_id: draft, text = "", parse_mode: mode } = call.body;
+				const problem =
+					Number(chat) < 0 || !draft
+						? "a draft needs a private chat and an id"
+						: String(text) === ""
+							? undefined
+							: problemOf(String(text), mode === "HTML");
+				if (problem !== undefined) return refused(response, { code: 400, description: `Bad Request: ${problem}` });
+				return answer(response, true);
+			}
 			default:
 				return answer(response, true);
 		}
@@ -125,10 +138,16 @@ export async function fakeTelegram(): Promise<FakeTelegram> {
 		url: `http://127.0.0.1:${(server.address() as AddressInfo).port}`,
 		token,
 		calls,
-		sent: () => calls.filter(({ method }) => method.startsWith("send") && method !== "sendChatAction"),
+		sent: () => calls.filter(({ method }) => ["sendMessage", "sendPhoto", "sendDocument"].includes(method)),
 		write: (message) => {
 			const id = nextUpdate++;
 			updates.push({ update_id: id, message: { message_id: id, date: 0, ...message } });
+			polling?.end();
+			return id;
+		},
+		pressStop: (chat, draft) => {
+			const id = nextUpdate++;
+			updates.push({ update_id: id, stopped_message_generation: { chat, draft_id: draft } });
 			polling?.end();
 			return id;
 		},

@@ -8,6 +8,7 @@ import {
 	type Context,
 	type Ctx,
 	type PiRoamPrincipal,
+	type Reference,
 	reportError,
 	sleep,
 	withTicks,
@@ -20,12 +21,13 @@ import {
 	type EntriesQuery,
 	type ImageReference,
 } from "@earendil-works/pi-roam/v1/sessions";
-import { type BotApi, type Outgoing, type Place, TelegramError } from "./bot-api.ts";
+import { type BotApi, MAX_TEXT, type Outgoing, type Place, TelegramError } from "./bot-api.ts";
 import type { LinkProblem } from "./contract.ts";
 import { isPhoto, linkedFile } from "./files.ts";
 import { chunksOf, filesIn, htmlOf } from "./format.ts";
-import type { Bridge } from "./own.ts";
+import { type Bridge, linkName } from "./own.ts";
 import { telegramPlugin } from "./plugin.ts";
+import { type Progress, showProgress } from "./progress.ts";
 import { replies } from "./replies.ts";
 import { accessOf, locationOf, newestEntry } from "./session.ts";
 import type { LinkKey, LinkRow } from "./store.ts";
@@ -38,6 +40,10 @@ const MAX_FILES = 10;
 const RETRY_MS = 5_000;
 const RETRY_MAX_MS = 5 * 60_000;
 
+/** A conversation's feed as its readers hold it. */
+type Reading = NonNullable<ReturnType<typeof readingOf>>;
+const readingOf = (feed: Reference<typeof AgentConversation>) => withTicks(feed, "read");
+
 type EntryId = NonNullable<EntriesQuery["minEntry"]>;
 
 /** An entry of a transcript as the feed sends it (Durable's `EntryRecord`, its images as references). */
@@ -47,11 +53,17 @@ type Entry = {
 	readonly data?: unknown;
 	readonly model?: readonly Message[];
 };
-type Part = { readonly type: string; readonly text?: string } | ImageReference;
+type Call = { readonly type: "toolCall"; readonly id: string; readonly name: string; readonly arguments?: unknown };
+type Part = { readonly type: string; readonly text?: string } | Call | ImageReference;
 type Message = {
 	readonly role: string;
 	readonly stopReason?: string;
 	readonly toolName?: string;
+	readonly toolCallId?: string;
+	/** What a script's result keeps of the calls it made. */
+	readonly details?: {
+		readonly calls?: readonly { readonly id: number; readonly name: string; readonly args?: string }[];
+	};
 	readonly content: string | readonly Part[];
 };
 
@@ -105,6 +117,7 @@ async function following(
 	const conversations = await agent.conversations.watch(ctx);
 	const main = await agent.main.watch(ctx);
 	const changes = signalled(ctx);
+	let progress: Progress | undefined;
 	try {
 		for (const watch of [conversations, main]) {
 			watch.start(async (call) => (call.kind === "failed" ? changes.fail(call.error) : changes.tell()));
@@ -115,6 +128,15 @@ async function following(
 			if (link?.session !== session) return "gone";
 			const mine = agent.main.value;
 			const info = agent.conversations.value.rows.find(({ conversation }) => conversation === mine);
+			if (info?.run.kind === "busy") {
+				// The run going on is another than the one this chat stopped, if it did.
+				if (progress === undefined) bridge.stopped.delete(linkName(key));
+				progress ??= showProgress({ bridge, key, session, api, conversation: info.conversation }, ctx);
+			} else {
+				// Over before the answer goes: a draft after it would stand there as if the agent still wrote.
+				await progress?.stop();
+				progress = undefined;
+			}
 			if (info !== undefined && info.run.kind !== "busy" && !upToDate(link, info)) {
 				const access = await accessOf(things, session, link.by, ctx);
 				if (access.kind !== "in") return access.kind;
@@ -128,6 +150,7 @@ async function following(
 			await changes.next();
 		}
 	} finally {
+		await progress?.stop();
 		await conversations.stop();
 		await main.stop();
 		agent.release();
@@ -189,6 +212,12 @@ async function deliver(
 					asked ||= author.kind === "plugin" && author.plugin === telegramPlugin.name;
 					continue;
 				}
+				if (entry.kind === REQUEST && heard) {
+					const text = await questionOf(read, entry, ctx);
+					await attempt(() => api.sendMessage(place, text, false, ctx.abortSignal));
+					await moved(entry.id, link.at);
+					continue;
+				}
 				images.push(...madeImages(entry));
 				const answer = finalAnswer(entry);
 				if (answer === undefined) continue;
@@ -206,11 +235,69 @@ async function deliver(
 		}
 		if (asked && heard && (info.run.kind === "failed" || info.run.kind === "stopped")) {
 			const text = info.run.kind === "failed" ? replies.runFailed : replies.runStopped;
-			await attempt(() => api.sendMessage(place, text, false, ctx.abortSignal));
+			// Whoever stopped it from this chat was answered there already.
+			if (info.run.kind === "failed" || !bridge.stopped.delete(linkName(key)))
+				await attempt(() => api.sendMessage(place, text, false, ctx.abortSignal));
 		}
 		await moved(cursor, lastActivityAt);
 	} finally {
 		feed.release();
+	}
+}
+
+/** A request to people that the agent made (a question, an approval), as the transcript keeps it. */
+const REQUEST = "pi.things.request";
+
+/** The harness's tool that asks people in the session a question. */
+const ASK = /(^|__)ask$/;
+
+/** How far before a request its call is looked for, in entries. */
+const CALL_WITHIN = 50;
+
+/**
+ * What the chat is told of a request: a question's own words, which a message here answers as well; of any other, or of
+ * one put to certain people, only that it waits in Pi Roam.
+ */
+async function questionOf(
+	read: Pick<Reading, "entries">,
+	{ id, data }: Entry,
+	ctx: Ctx<PiRoamPrincipal>,
+): Promise<string> {
+	const call = (data as { readonly toolCall?: unknown } | undefined)?.toolCall;
+	const { items } = await read.entries({ maxEntry: id as EntryId, order: "descending", limit: CALL_WITHIN }, ctx);
+	const messages = (items as readonly Entry[]).flatMap(({ model }) => model ?? []);
+	const asked = typeof call === "string" ? callOf(messages, call) : undefined;
+	const input = asked?.input as { question?: unknown; choices?: unknown; to?: unknown } | null | undefined;
+	if (asked === undefined || !ASK.test(asked.name) || typeof input?.question !== "string" || input.to !== undefined)
+		return replies.asksInRoam;
+	const choices = Array.isArray(input.choices) ? input.choices.filter((one) => typeof one === "string") : [];
+	return replies.asks(input.question, choices).slice(0, MAX_TEXT);
+}
+
+/** Call `id` among `messages`: the model's own, or one a script made (`<script's call>/c<number>`), kept in its result. */
+function callOf(
+	messages: readonly Message[],
+	id: string,
+): { readonly name: string; readonly input: unknown } | undefined {
+	const [, script, number] = /^(.+)\/c(\d+)$/.exec(id) ?? [];
+	for (const { content, toolCallId, details } of messages) {
+		if (script !== undefined && toolCallId === script) {
+			const nested = details?.calls?.find((call) => call.id === Number(number));
+			return nested === undefined ? undefined : { name: nested.name, input: parsed(nested.args) };
+		}
+		if (typeof content === "string") continue;
+		const own = content.find((part): part is Call => part.type === "toolCall" && "id" in part && part.id === id);
+		if (own !== undefined) return { name: own.name, input: own.arguments };
+	}
+	return undefined;
+}
+
+/** A script's call's arguments; none when they were cut to be kept. */
+function parsed(json: string | undefined): unknown {
+	try {
+		return JSON.parse(json ?? "");
+	} catch {
+		return undefined;
 	}
 }
 

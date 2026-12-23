@@ -62,12 +62,27 @@ export type TelegramMessage = {
 	readonly location?: unknown;
 	readonly contact?: unknown;
 	readonly poll?: unknown;
-	readonly reply_to_message?: { readonly forum_topic_created?: { readonly name: string } };
+	readonly reply_to_message?: TelegramMessage;
 	readonly forum_topic_created?: { readonly name: string };
+	/** The part of the message answered to that its writer picked. */
+	readonly quote?: { readonly text: string };
+	/** The album a photo or file came in: each of its parts is a message of its own. */
+	readonly media_group_id?: string;
 	readonly migrate_to_chat_id?: number;
 };
 
-export type TelegramUpdate = { readonly update_id: number; readonly message?: TelegramMessage };
+/** Someone pressed Stop on the draft of an answer. */
+export type DraftStopped = {
+	readonly chat: TelegramChat;
+	readonly message_thread_id?: number;
+	readonly draft_id: number;
+};
+
+export type TelegramUpdate = {
+	readonly update_id: number;
+	readonly message?: TelegramMessage;
+	readonly stopped_message_generation?: DraftStopped;
+};
 
 /** Where a message goes: a chat, and a topic in it (0: none). */
 export type Place = { readonly chat: number; readonly topic: number };
@@ -138,7 +153,7 @@ export class BotApi {
 	getUpdates(offset: number, wait: boolean, signal?: AbortSignal): Promise<readonly TelegramUpdate[]> {
 		return this.#call(
 			"getUpdates",
-			{ offset, timeout: wait ? POLL_SECONDS : 0, allowed_updates: ["message"] },
+			{ offset, timeout: wait ? POLL_SECONDS : 0, allowed_updates: ["message", "stopped_message_generation"] },
 			signal,
 			REQUEST_MS + POLL_SECONDS * 1000,
 		);
@@ -175,6 +190,26 @@ export class BotApi {
 
 	async sendTyping(to: Place, signal?: AbortSignal): Promise<void> {
 		await this.#call("sendChatAction", { ...placed(to), action: "typing" }, signal);
+	}
+
+	/**
+	 * Shows `text` in a private chat as the draft of an answer still being written, with a Stop button; without words it
+	 * says that the bot is thinking. It goes by itself after 30 seconds, or once the bot sends a message.
+	 */
+	async sendDraft(to: Place, draft: number, text: string, html: boolean, signal?: AbortSignal): Promise<void> {
+		await this.#call(
+			"sendMessageDraft",
+			{ ...placed(to), draft_id: draft, text, ...(html ? { parse_mode: "HTML" } : {}), can_stop: true },
+			signal,
+		);
+	}
+
+	/** Sets what the bot's command menu offers. */
+	async setCommands(
+		commands: readonly { readonly command: string; readonly description: string }[],
+		signal?: AbortSignal,
+	): Promise<void> {
+		await this.#call("setMyCommands", { commands }, signal);
 	}
 
 	/** Makes a forum topic in group `chat`; its id. */
