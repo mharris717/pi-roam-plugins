@@ -232,7 +232,7 @@ export class DreamService {
 			return folder;
 		} catch (error) {
 			if (ctx.abortSignal?.aborted === true) throw error;
-			const why = detailOf(error);
+			const why = folderDetail(error);
 			this.#set(at.notes, {
 				coverage: {
 					...this.coverage(at.notes),
@@ -472,7 +472,7 @@ export class DreamService {
 			folder = await this.#folder(at, ctx);
 		} catch (error) {
 			ctx.abortSignal?.throwIfAborted();
-			throw new DreamEnd("noFolder", this.coverage(at.notes).error ?? detailOf(error));
+			throw new DreamEnd("noFolder", this.coverage(at.notes).error ?? folderDetail(error));
 		}
 		const shown = new Map<string, NoteText>();
 		const listed: { path: string; title: string }[] = [];
@@ -642,14 +642,14 @@ export class DreamService {
 		const at = await reachMachine(await ctx.get(Things, {}), this.#deps.machines(), workspace, machine, ctx);
 		if (at === undefined) throw folderUnreadable("the machine can't be reached here");
 		const real = await at.env.canonicalPath(folder, ctx);
-		if (!real.ok) throw folderUnreadable(detailOf(real.error));
+		if (!real.ok) throw folderUnreadable(folderDetail(real.error));
 		if (at.hidden.some((hidden) => real.value === hidden || real.value.startsWith(`${hidden}/`))) {
 			throw folderUnreadable("it holds Pi's own data");
 		}
 		try {
 			await NotesFolder.open(at.env, folder, ctx);
 		} catch (error) {
-			throw folderUnreadable(detailOf(error));
+			throw folderUnreadable(folderDetail(error));
 		}
 	}
 
@@ -767,6 +767,14 @@ function folderUnreadable(why: string): PluginError {
 	return new PluginError(dreamPlugin.id("no-folder"), `dream: the notes folder can't be read: ${why}`, {
 		message: messages.message("folderUnreadable", why),
 	});
+}
+
+/** Why a folder can't be read, in words where the system has a code. */
+function folderDetail(error: unknown): string {
+	const why = detailOf(error);
+	if (/\bENOENT\b/.test(why)) return "it doesn't exist";
+	if (/\b(EACCES|EPERM)\b/.test(why)) return "Pi Roam may not open it";
+	return why;
 }
 
 function detailOf(error: unknown): string {
