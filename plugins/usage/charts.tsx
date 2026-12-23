@@ -122,6 +122,7 @@ function spread(slots: number): number[] {
 
 export function CostChart({ buckets, unit }: { readonly buckets: readonly Bucket[]; readonly unit: "day" | "month" }) {
 	const { t } = useMessages(messages);
+	if (buckets.length === 0) return null;
 	const max = axisMax(Math.max(0, ...buckets.map((bucket) => bucket.cost)));
 	return (
 		<Plot

@@ -22,13 +22,25 @@ import {
 	testHarness,
 	testPlugin,
 	testServer,
+	thingsStore,
 } from "@earendil-works/pi-roam/v1/testing";
+import type { EntryRecord } from "@earendil-works/pi-roam/v1/worker";
 import { addDays, dayOf, dayOfId, daysBetween, daysInMonth, monthsBetween } from "../calendar.ts";
-import { cacheHitRate, emptyTotals, type Report, type Totals, UsageReports } from "../contract.ts";
-import { type Counter, SessionUsageFeed } from "../own.ts";
+import {
+	cacheHitRate,
+	emptyTotals,
+	LedgerKind,
+	type Rebill,
+	type Report,
+	SessionUsage,
+	type Totals,
+	UsageReports,
+} from "../contract.ts";
+import { AgentLedger, type Counter, type LedgerAnswer, SessionUsageFeed } from "../own.ts";
 import { providerTypeNamed } from "../provider-names.ts";
+import { CacheFollower } from "../rebills.ts";
 import { type Directory, rangeStart, UsageService } from "../service.ts";
-import type { ProviderName, SessionPlace } from "../store.ts";
+import { type ProviderName, type SessionPlace, UsageStore } from "../store.ts";
 
 const ROOT = fileURLToPath(new URL("../", import.meta.url));
 const cleanups: (() => Promise<unknown> | unknown)[] = [];
@@ -64,15 +76,19 @@ const GLOBAL = { workspace: "global", kind: "pi.things.pi", name: "Global" };
 const WEB = { workspace: "web", kind: "pi.things.workspace", name: "Website" };
 const API = { workspace: "api", kind: "pi.things.workspace", name: "API" };
 
-async function startService(day: string) {
+async function startService(day: string, namesFor = 0) {
 	const providers = new Map<string, ProviderName>([
 		["p1", { kind: "pi.providers.anthropic", name: "Anthropic" }],
 		["p2", { kind: "pi.providers.openai", name: "Work OpenAI" }],
 	]);
 	const sessions = new Map<string, SessionPlace>();
+	const asked: string[] = [];
 	const directory: Directory = {
 		providers: async (ids) => new Map(ids.map((id) => [id, providers.get(id)])),
-		sessions: async (ids) => new Map(ids.map((id) => [id, sessions.get(id)])),
+		sessions: async (ids) => {
+			asked.push(...ids);
+			return new Map(ids.map((id) => [id, sessions.get(id)]));
+		},
 	};
 	const clock = { now: at(day) };
 	const dataDir = await tempDir();
@@ -82,6 +98,7 @@ async function startService(day: string) {
 			dataDir,
 			directory,
 			now: () => clock.now,
+			namesFor,
 			onChange: () => {
 				changes += 1;
 			},
@@ -100,6 +117,7 @@ async function startService(day: string) {
 		dataDir,
 		providers,
 		sessions,
+		asked,
 		changes: () => changes,
 	};
 }
@@ -115,6 +133,7 @@ it("counts calendar days and months across leap years, year ends and daylight sa
 	assert.equal(daysInMonth("2026-12-01"), 31);
 	assert.equal(dayOfId(sessionMadeOn("2026-12-05", 1)), "2026-12-05");
 	assert.equal(dayOf(at("2026-12-05", 0)), "2026-12-05");
+	assert.equal(rangeStart("today", "2026-12-23"), "2026-12-23");
 	assert.equal(rangeStart("7d", "2026-12-23"), "2026-12-17");
 	assert.equal(rangeStart("30d", "2026-12-23"), "2026-11-24");
 	assert.equal(rangeStart("month", "2026-12-23"), "2026-12-01");
@@ -293,6 +312,186 @@ it("projects the month from the days tracked so far and keeps the budget across 
 	assert.deepEqual([next.month, next.spent, next.days], ["2027-01", 0, [0]]);
 });
 
+it("books an opening report on the days its answers were given, newest first, and never past what was gained", async () => {
+	const t = await startService("2026-12-23");
+	const session = sessionMadeOn("2026-12-01", 1);
+	const spent = (day: string, cost: number) => ({ day, usage: totals({ input: cost * 10, cost }) });
+	const opus = counter("p1", "opus", { input: 100, cost: 10 });
+	// 3 USD of the 10 have no answer behind them, such as a compaction's.
+	t.service.record(session, true, [{ ...opus, days: [spent("2026-12-03", 2), spent("2026-12-20", 5)] }]);
+	const first = await t.service.report("30d");
+	assert.deepEqual([costOn(first, "2026-12-03"), costOn(first, "2026-12-20")], [2, 5]);
+	assert.equal(first.trackingSince, "2026-12-03");
+	const all = await t.service.report("all");
+	assert.deepEqual([all.totals.cost, all.undated.cost], [10, 3]);
+
+	// Off for two days, with answers on both and one more on the day last recorded.
+	t.clock.now = at("2026-12-25");
+	const later = counter("p1", "opus", { input: 180, cost: 18 });
+	const days = [spent("2026-12-03", 2), spent("2026-12-20", 5), spent("2026-12-23", 1), spent("2026-12-25", 7)];
+	t.service.record(session, true, [{ ...later, days }]);
+	t.service.record(session, true, [{ ...later, days }]);
+	const second = await t.service.report("30d");
+	assert.deepEqual(
+		["2026-12-03", "2026-12-20", "2026-12-23", "2026-12-25"].map((day) => costOn(second, day)),
+		[2, 5, 1, 7],
+	);
+	const everything = await t.service.report("all");
+	assert.deepEqual([everything.totals.cost, everything.undated.cost], [18, 3]);
+	assert.equal((await t.service.report("today")).totals.cost, 7);
+});
+
+it("asks for a session's names again only once they are old or it recorded something", async () => {
+	const t = await startService("2026-12-23", 60_000);
+	const session = sessionMadeOn("2026-12-23", 1);
+	t.service.record(session, false, [counter("p1", "sonnet", { cost: 1 })]);
+	await t.service.report("7d");
+	await t.service.report("7d");
+	assert.deepEqual(t.asked, [session]);
+	t.service.record(session, false, [counter("p1", "sonnet", { cost: 2 })]);
+	await t.service.report("7d");
+	assert.equal(t.asked.length, 2);
+	t.clock.now += 60_000;
+	await t.service.report("7d");
+	assert.equal(t.asked.length, 3);
+});
+
+const MINUTE = 60_000;
+
+interface RequestPart {
+	readonly minute: number;
+	readonly input?: number;
+	readonly read?: number;
+	readonly write?: number;
+	readonly hour?: boolean;
+	readonly model?: string;
+	/** Dollars paid for the prompt, reads aside. */
+	readonly paid?: number;
+}
+
+/** A committed answer, as far as `CacheFollower` reads one. */
+function answerEntry({
+	minute,
+	input = 0,
+	read = 0,
+	write = 0,
+	hour = false,
+	model = "sonnet",
+	paid = 1,
+}: RequestPart) {
+	const usage = {
+		input,
+		output: 10,
+		cacheRead: read,
+		cacheWrite: write,
+		...(hour ? { cacheWrite1h: write } : {}),
+		totalTokens: input + read + write + 10,
+		cost: { input: 0, output: 0, cacheRead: 0, cacheWrite: paid, total: paid },
+	};
+	const message = { ...fauxAssistantMessage("ok"), provider: "anthropic", model, usage, timestamp: minute * MINUTE };
+	return { model: [message] } as unknown as EntryRecord;
+}
+
+const entryOf = (part: object) => part as unknown as EntryRecord;
+const CACHED = answerEntry({ minute: 0, write: 50_000 });
+
+/** What the last of `entries` paid again. */
+function missOf(...entries: readonly EntryRecord[]) {
+	const follower = new CacheFollower();
+	return entries.map((entry) => follower.follow(entry)).at(-1);
+}
+
+it("finds a prompt paid for twice and says why", () => {
+	const lost = { write: 60_000, paid: 0.6 };
+	const miss = missOf(CACHED, answerEntry({ minute: 1, ...lost }));
+	assert.deepEqual([miss?.tokens, miss?.cost, miss?.cause, miss?.gap], [50_000, 0.5, "unknown", MINUTE]);
+	assert.equal(missOf(CACHED, answerEntry({ minute: 1, model: "opus", ...lost }))?.cause, "model");
+	assert.equal(missOf(CACHED, answerEntry({ minute: 6, ...lost }))?.cause, "idle");
+	const system = entryOf({ model: [{ role: "system", content: "New rules", timestamp: 0 }] });
+	assert.equal(missOf(CACHED, system, answerEntry({ minute: 1, ...lost }))?.cause, "prompt");
+	const hourly = answerEntry({ minute: 0, write: 50_000, hour: true });
+	assert.equal(missOf(hourly, answerEntry({ minute: 59, ...lost }))?.cause, "unknown");
+	assert.equal(missOf(hourly, answerEntry({ minute: 61, ...lost }))?.cause, "idle");
+	// Half of the cached prompt came back.
+	assert.equal(missOf(CACHED, answerEntry({ minute: 1, read: 25_000, write: 30_000 }))?.tokens, 25_000);
+});
+
+it("leaves hits, small misses, first requests, replaced prompts and free models alone", () => {
+	const hit = answerEntry({ minute: 1, read: 50_000, write: 5_000 });
+	const whole = answerEntry({ minute: 2, write: 60_000 });
+	assert.equal(missOf(whole), undefined, "a conversation's first request has nothing cached");
+	assert.equal(missOf(CACHED, hit), undefined);
+	assert.equal(
+		missOf(CACHED, answerEntry({ minute: 1, read: 47_000, write: 8_000 })),
+		undefined,
+		"under 4,000 tokens",
+	);
+	assert.equal(missOf(CACHED, answerEntry({ minute: 1, read: 42_000, write: 9_000 })), undefined, "under a fifth");
+	assert.equal(missOf(CACHED, entryOf({ head: 7 }), whole), undefined, "a compaction starts a new prompt");
+	assert.equal(missOf(CACHED, entryOf({ edits: [{}] }), whole), undefined, "so does an edit");
+	const free = answerEntry({ minute: 2, input: 60_000, paid: 0 });
+	assert.equal(missOf(CACHED, free), undefined, "a free model without a cache");
+	assert.equal(missOf(answerEntry({ minute: 0, input: 60_000 }), whole), undefined, "nothing was cached before");
+});
+
+function rebill(id: string, day: string, part: Partial<Rebill> = {}): Rebill {
+	const fixed = { id, at: at(day), provider: "anthropic", model: "sonnet", tokens: 10_000, cost: 0.1, gap: MINUTE };
+	return { ...fixed, cause: "idle", ...part };
+}
+
+it("sums cache misses by cause and session, each once, and shows an agent only the sessions it can see", async () => {
+	const t = await startService("2026-12-23");
+	const [one, two] = [1, 2].map((tail) => sessionMadeOn("2026-12-23", tail)) as [string, string];
+	t.service.record(one, false, [counter("p1", "sonnet", { input: 10, cacheRead: 30, cost: 1 })]);
+	t.service.record(two, false, [counter("p2", "gpt", { input: 10, cost: 5 })]);
+	const misses = [
+		rebill("1:1", "2026-12-10"),
+		rebill("1:2", "2026-12-23"),
+		rebill("1:3", "2026-12-23", { cause: "model" }),
+	];
+	t.service.record(one, false, [], misses);
+	t.service.record(one, true, [], misses);
+	t.service.record(two, false, [], [rebill("1:1", "2026-12-23", { cause: "model", cost: 2 })]);
+
+	const month = await t.service.report("month");
+	assert.deepEqual([month.rebilled.times, month.rebilled.tokens], [4, 40_000]);
+	assert.deepEqual(
+		month.causes.map(({ cause, rebilled }) => [cause, rebilled.times]),
+		[
+			["model", 2],
+			["idle", 2],
+		],
+	);
+	assert.equal((await t.service.report("today")).rebilled.times, 3);
+
+	const pane = await t.service.sessionReport(one, "month");
+	assert.equal(pane.totals.cost, 1);
+	assert.deepEqual(pane.rebills.map(({ id }) => id).toSorted(), ["1:1", "1:2", "1:3"]);
+	assert.equal(pane.rebills.at(-1)?.id, "1:1", "the oldest comes last");
+
+	const ledger = await t.service.ledger("all", async (session) => session === one);
+	assert.equal(ledger.totals.cost, 1);
+	assert.equal(ledger.cacheHitRate, 0.75);
+	assert.equal(ledger.rebilled.times, 3);
+	assert.deepEqual(
+		ledger.providers.map(({ provider }) => provider),
+		["Anthropic"],
+	);
+	assert.deepEqual(
+		ledger.sessions.map(({ session }) => session),
+		[one],
+	);
+});
+
+it("refuses a database a newer version of the plugin wrote", async () => {
+	const t = await startService("2026-12-23");
+	const path = join(t.dataDir, "usage", "usage.sqlite");
+	const store = new UsageStore(path);
+	store.db.exec("PRAGMA user_version = 99");
+	store.close();
+	assert.throws(() => new UsageStore(path), /newer version of this plugin \(schema 99\)/);
+});
+
 it("records real session turns with their workspace, tools and restarts, for the owner alone", async () => {
 	const isolated = await tempDir();
 	const pluginDir = join(isolated, "usage");
@@ -343,10 +542,14 @@ it("records real session turns with their workspace, tools and restarts, for the
 	]);
 	await harness.ask("Second question", context);
 	const second = await settled(first.totals.total);
-	assert.deepEqual(second.workspaces.map(({ name, depth }) => [name, depth]).slice(1), [
-		["Outer", 1],
-		["Inner", 2],
-	]);
+	assert.deepEqual(
+		second.workspaces.map(({ name, kind, depth }) => [name, kind === "pi.things.pi", depth]),
+		[
+			["Root", true, 0],
+			["Outer", false, 1],
+			["Inner", false, 2],
+		],
+	);
 	assert.equal(second.workspaces[0]?.totals.total, second.totals.total);
 	assert.equal(second.sessions.length, 1);
 
@@ -369,10 +572,99 @@ it("records real session turns with their workspace, tools and restarts, for the
 	await assert.rejects(refused.report({ range: "all" }, context), /forbidden|owner|denied/i);
 	const feed = client.hold(SessionUsageFeed, {}, context);
 	cleanups.push(() => feed.release());
-	await assert.rejects(feed.record({ opening: false, counters: [] }, context), /workers only|forbidden|denied/i);
+	await assert.rejects(
+		feed.record({ opening: false, counters: [], rebills: [] }, context),
+		/workers only|forbidden|denied/i,
+	);
+
+	const pane = client.hold(SessionUsage, { session: harness.session }, context);
+	cleanups.push(() => pane.release());
+	assert.deepEqual((await pane.report({ range: "all" }, context)).totals, third.totals);
+	const guestPane = guest.hold(SessionUsage, { session: harness.session }, context);
+	cleanups.push(() => guestPane.release());
+	await assert.rejects(guestPane.report({ range: "all" }, context), /no access|forbidden|denied/i);
+	const agentLedger = client.hold(AgentLedger, {}, context);
+	cleanups.push(() => agentLedger.release());
+	await assert.rejects(
+		agentLedger.read({ range: "all", scope: "visible" }, context),
+		/workers only|forbidden|denied/i,
+	);
 
 	const session: SessionId = harness.session;
 	assert.equal(third.sessions[0]?.session, session);
 	assert.deepEqual(harness.errors, []);
 	assert.deepEqual(server.errors, []);
+});
+
+it("answers an agent's script from the ledger, for its own session and the ones it can see", async () => {
+	const isolated = await tempDir();
+	const pluginDir = join(isolated, "usage");
+	await cp(ROOT, pluginDir, { recursive: true });
+	const server = await testServer({ plugins: [pluginDir, TEST_MODEL_PROVIDER, TEST_PLACES] }, context);
+	cleanups.push(() => server.close(context));
+	const start = async () => {
+		const harness = await testHarness(server, { plugins: [pluginDir] }, context);
+		cleanups.push(() => harness.close(context));
+		return harness;
+	};
+	const other = await start();
+	other.respond([fauxAssistantMessage("Answer elsewhere")]);
+	await other.ask("Question elsewhere", context);
+	const harness = await start();
+	harness.respond([fauxAssistantMessage("First answer")]);
+	await harness.ask("First question", context);
+
+	const client = await server.client(await owner(server, context), context);
+	const reports = client.hold(UsageReports, {}, context);
+	cleanups.push(() => reports.release());
+	for (let tries = 0; (await reports.report({ range: "all" }, context)).sessions.length < 2; tries += 1) {
+		assert.ok(tries < 200, "both sessions are recorded");
+		await new Promise((resolve) => setTimeout(resolve, 50));
+	}
+
+	const read = async (input: string) => {
+		const code = `return await tools.rcarmo__usage__ledger__read(${input});`;
+		harness.respond([
+			fauxAssistantMessage(fauxToolCall("codemode", { code }), { stopReason: "toolUse" }),
+			fauxAssistantMessage("Read."),
+		]);
+		await harness.ask("How much?", context);
+		const text = harness.results().at(-1)!.text;
+		assert.ok(text.includes("{"), text);
+		return JSON.parse(text.slice(text.indexOf("{"))) as LedgerAnswer;
+	};
+	assert.match(harness.sections().get("codemode") ?? "", /rcarmo__usage__ledger/);
+	const own = await read("{}");
+	assert.deepEqual([own.range, own.sessions.map(({ session }) => session)], ["all", [harness.session]]);
+	assert.ok(own.totals.output > 0);
+	const visible = await read('{ range: "today", scope: "visible" }');
+	// Sibling sessions are not each other's to see: this one's agent isn't told the other exists.
+	assert.deepEqual(
+		visible.sessions.map(({ session }) => session),
+		[harness.session],
+	);
+	assert.notEqual(other.session, harness.session);
+
+	// A place's own switches override Global's: with the tool off there, its agents can't read.
+	const things = await thingsStore(server.host, context);
+	const by = { kind: "person", person: (await owner(server, context)).person } as const;
+	const args = {
+		kind: LedgerKind.name,
+		workspace: harness.workspace,
+		name: "Usage ledger",
+		input: { disabled: ["read" as const] },
+		by,
+	};
+	const thing = await things.make(args, context);
+	await harness.held(thing, () => true, context);
+	harness.respond([
+		fauxAssistantMessage(fauxToolCall("codemode", { code: "return typeof tools.rcarmo__usage__ledger__read" }), {
+			stopReason: "toolUse",
+		}),
+		fauxAssistantMessage("Off."),
+	]);
+	await harness.ask("And now?", context);
+	assert.match(harness.results().at(-1)!.text, /undefined|not|unknown/i);
+	assert.doesNotMatch(harness.results().at(-1)!.text, /function/);
+	assert.deepEqual([...other.errors, ...harness.errors, ...server.errors], []);
 });

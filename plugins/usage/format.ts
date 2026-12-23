@@ -12,6 +12,12 @@ const whole = new Intl.NumberFormat(undefined, { maximumFractionDigits: 0 });
 const percent = new Intl.NumberFormat(undefined, { style: "percent", maximumFractionDigits: 1 });
 const dayFormat = new Intl.DateTimeFormat(undefined, { month: "short", day: "numeric", timeZone: "UTC" });
 const fullDayFormat = new Intl.DateTimeFormat(undefined, { dateStyle: "medium", timeZone: "UTC" });
+const momentFormat = new Intl.DateTimeFormat(undefined, {
+	month: "short",
+	day: "numeric",
+	hour: "numeric",
+	minute: "2-digit",
+});
 const monthFormat = new Intl.DateTimeFormat(undefined, { month: "short", year: "numeric", timeZone: "UTC" });
 
 /** USD: cents, or up to a hundredth of a cent below a dollar. */
@@ -32,6 +38,25 @@ export function formatPercent(share: number | undefined): string {
 export function formatStart(start: string, long = false): string {
 	if (start.length === 7) return monthFormat.format(Date.parse(`${start}-01T00:00:00Z`));
 	return (long ? fullDayFormat : dayFormat).format(Date.parse(`${start}T00:00:00Z`));
+}
+
+/** A point in time, in the reader's own time zone. */
+export function formatMoment(ms: number): string {
+	return momentFormat.format(ms);
+}
+
+/** A length of time in its largest whole unit. */
+export function formatGap(ms: number): string {
+	const minutes = Math.floor(ms / 60_000);
+	const [value, unit] =
+		minutes < 1
+			? [Math.floor(ms / 1_000), "second"]
+			: minutes < 60
+				? [minutes, "minute"]
+				: minutes < 24 * 60
+					? [Math.floor(minutes / 60), "hour"]
+					: [Math.floor(minutes / (24 * 60)), "day"];
+	return new Intl.NumberFormat(undefined, { style: "unit", unit, unitDisplay: "long" }).format(value);
 }
 
 /** A round axis maximum (1, 2, 2.5 or 5 times a power of ten) at or above `value`. */

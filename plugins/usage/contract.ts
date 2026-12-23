@@ -10,10 +10,12 @@ import {
 	obj,
 	oneOf,
 	Server,
+	SessionId,
 	type Static,
 	str,
 	union,
 } from "@earendil-works/pi-roam/v1";
+import { toolSwitches } from "@earendil-works/pi-roam/v1/harness";
 import { usagePlugin } from "./plugin.ts";
 
 export { messages } from "./messages.ts";
@@ -40,9 +42,33 @@ export type Totals = Static<typeof TotalsSchema>;
 
 export const TOTAL_FIELDS = ["input", "output", "cacheRead", "cacheWrite", "reasoning", "total", "cost"] as const;
 
-export const RANGES = ["7d", "30d", "month", "all"] as const;
+export const RANGES = ["today", "7d", "30d", "month", "all"] as const;
 export const RangeSchema = oneOf(...RANGES);
 export type Range = (typeof RANGES)[number];
+
+/** Why a request found less of its prompt cached than the one before it left there. */
+export const REBILL_CAUSES = ["model", "idle", "prompt", "unknown"] as const;
+export type RebillCause = (typeof REBILL_CAUSES)[number];
+
+/** One prompt-cache miss: prompt tokens the previous request had cached and this one paid for again. */
+export const RebillSchema = obj({
+	/** `<conversation>:<entry>`, unique in the session. */
+	id: str({ min: 1, max: 256 }),
+	/** When the request started, in milliseconds since 1970. */
+	at: num({ min: 0, max: Number.MAX_SAFE_INTEGER }),
+	provider: str({ max: 256 }),
+	model: str({ min: 1, max: 512 }),
+	tokens: Amount,
+	/** What those tokens cost this time. */
+	cost: Amount,
+	cause: oneOf(...REBILL_CAUSES),
+	/** Milliseconds since the previous request. */
+	gap: num({ min: 0, max: Number.MAX_SAFE_INTEGER }),
+});
+export type Rebill = Static<typeof RebillSchema>;
+
+export const RebilledSchema = obj({ times: int({ min: 0 }), tokens: Amount, cost: Amount });
+export type Rebilled = Static<typeof RebilledSchema>;
 
 /** One bar of the spend chart: a local calendar day (`YYYY-MM-DD`) or month (`YYYY-MM`). */
 export const BucketSchema = obj({ start: str(), cost: Amount, tokens: Amount });
@@ -101,6 +127,9 @@ export const ReportSchema = obj({
 	totals: TotalsSchema,
 	/** Part of `totals` that was spent before tracking started, so it has no date (only in the `all` range). */
 	undated: TotalsSchema,
+	/** Prompt-cache misses, whole and by cause (the dearest first). */
+	rebilled: RebilledSchema,
+	causes: arr(obj({ cause: oneOf(...REBILL_CAUSES), rebilled: RebilledSchema })),
 	providers: arr(ProviderRowSchema),
 	workspaces: arr(WorkspaceRowSchema),
 	/** The most expensive sessions, at most `MAX_SESSION_ROWS`. */
@@ -111,6 +140,21 @@ export const ReportSchema = obj({
 export type Report = Static<typeof ReportSchema>;
 
 export const MAX_SESSION_ROWS = 10;
+
+/** One session's usage, for the people who can open the session. */
+export const SessionReportSchema = obj({
+	range: RangeSchema,
+	totals: TotalsSchema,
+	undated: TotalsSchema,
+	rebilled: RebilledSchema,
+	/** The latest misses, newest first, at most `MAX_REBILL_ROWS`. */
+	rebills: arr(RebillSchema),
+	providers: arr(ProviderRowSchema),
+	trackingSince: str(),
+});
+export type SessionReport = Static<typeof SessionReportSchema>;
+
+export const MAX_REBILL_ROWS = 20;
 
 export function emptyTotals(): Totals {
 	return { input: 0, output: 0, cacheRead: 0, cacheWrite: 0, reasoning: 0, total: 0, cost: 0 };
@@ -126,6 +170,22 @@ export function cacheHitRate(totals: Pick<Totals, "input" | "cacheRead" | "cache
 	const prompt = totals.input + totals.cacheRead + totals.cacheWrite;
 	return prompt > 0 ? totals.cacheRead / prompt : undefined;
 }
+
+/** One session's usage, behind the Usage pane beside its transcript. */
+export const SessionUsage = usagePlugin.remote("session", {
+	version: 1,
+	params: { session: SessionId },
+	hostAddress: () => Server(),
+	admission: obj({}),
+	state: { revision: int({ min: 0 }) },
+	methods: { report: method(obj({ range: RangeSchema }), SessionReportSchema) },
+});
+
+/** The ledger tools' switches, in the order Settings shows them. */
+export const LEDGER_SWITCHES = ["read"] as const;
+
+/** Whether a session's agents can read the usage ledger (`rcarmo__usage__ledger__read`). One is seeded in Global. */
+export const LedgerKind = usagePlugin.thing("ledger", toolSwitches(LEDGER_SWITCHES, "Usage ledger"));
 
 /** Owner-only remote contract behind the Usage app. */
 export const UsageReports = usagePlugin.remote("reports", {

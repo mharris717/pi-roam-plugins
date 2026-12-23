@@ -5,17 +5,23 @@ import { addDays, dayOf, dayOfId, daysBetween, daysInMonth, monthOf, monthsBetwe
 import {
 	addTotals,
 	type Bucket,
+	cacheHitRate,
 	emptyTotals,
+	MAX_REBILL_ROWS,
 	MAX_SESSION_ROWS,
 	type Month,
 	type ProviderRow,
 	type Range,
+	REBILL_CAUSES,
+	type Rebill,
+	type Rebilled,
 	type Report,
+	type SessionReport,
 	type SessionRow,
 	type Totals,
 	type WorkspaceRow,
 } from "./contract.ts";
-import type { Counter } from "./own.ts";
+import type { Counter, LedgerAnswer } from "./own.ts";
 import { type GroupedRow, type ProviderName, type SessionPlace, UsageStore } from "./store.ts";
 
 /** Reads current names from Pi Roam; `undefined` for what no longer exists. */
@@ -29,8 +35,11 @@ export interface UsageServiceOptions {
 	readonly directory: Directory;
 	readonly now?: () => number;
 	readonly onChange?: () => void;
+	/** How long a session's names are taken as read, in milliseconds. */
+	readonly namesFor?: number;
 }
 
+const NAMES_FOR_MS = 60_000;
 const BUDGET = "monthlyBudget";
 const TRACKING_SINCE = "trackingSince";
 
@@ -43,21 +52,35 @@ export class UsageService {
 	readonly #directory: Directory;
 	readonly #now: () => number;
 	readonly #onChange: () => void;
+	readonly #namesFor: number;
+	/** When each session's names were last read. */
+	readonly #namesAt = new Map<string, number>();
 
-	constructor({ dataDir, directory, now = Date.now, onChange = () => {} }: UsageServiceOptions) {
+	constructor({
+		dataDir,
+		directory,
+		now = Date.now,
+		onChange = () => {},
+		namesFor = NAMES_FOR_MS,
+	}: UsageServiceOptions) {
 		this.#store = new UsageStore(join(dataDir, "usage", "usage.sqlite"));
 		this.#directory = directory;
 		this.#now = now;
 		this.#onChange = onChange;
+		this.#namesFor = namesFor;
 		if (this.#store.state(TRACKING_SINCE) === undefined) this.#store.setState(TRACKING_SINCE, dayOf(now()));
 	}
 
-	record(session: string, opening: boolean, counters: readonly Counter[]): void {
+	record(session: string, opening: boolean, counters: readonly Counter[], rebills: readonly Rebill[] = []): void {
 		const at = { today: dayOf(this.#now()), opening, madeOn: dayOfId(session) };
-		const changed = this.#store.transaction(
-			() => counters.filter((counter) => this.#store.record(session, counter, at)).length > 0,
-		);
-		if (changed) this.#onChange();
+		const changed = this.#store.transaction(() => {
+			const gained = counters.filter((counter) => this.#store.record(session, counter, at));
+			const missed = rebills.filter((rebill) => this.#store.recordRebill(session, rebill, dayOf(rebill.at)));
+			return gained.length + missed.length > 0;
+		});
+		if (!changed) return;
+		this.#namesAt.delete(session);
+		this.#onChange();
 	}
 
 	setBudget(monthly: number | null): void {
@@ -72,19 +95,74 @@ export class UsageService {
 		const rows = this.#store.grouped(from);
 		await this.#refreshNames(rows);
 
-		const totals = emptyTotals();
-		for (const row of rows) addTotals(totals, row.totals);
-		const trackingSince = this.#store.state(TRACKING_SINCE) ?? today;
+		const rebills = this.#store.rebills(from);
+		const trackingSince = this.#trackingSince(today);
 		return {
 			range,
 			unit: range === "all" ? "month" : "day",
 			buckets: this.#buckets(from, today, trackingSince),
-			totals,
+			totals: sumOf(rows),
 			undated: range === "all" ? this.#store.undated() : emptyTotals(),
+			rebilled: rebilledOf(rebills),
+			causes: REBILL_CAUSES.map((cause) => ({
+				cause,
+				rebilled: rebilledOf(rebills.filter((rebill) => rebill.cause === cause)),
+			}))
+				.filter(({ rebilled }) => rebilled.times > 0)
+				.sort((a, b) => b.rebilled.cost - a.rebilled.cost || b.rebilled.tokens - a.rebilled.tokens),
 			providers: this.#providers(rows),
 			...this.#places(rows),
 			month: this.#month(today, trackingSince),
 			trackingSince,
+		};
+	}
+
+	async sessionReport(session: string, range: Range): Promise<SessionReport> {
+		const today = dayOf(this.#now());
+		const from = rangeStart(range, today);
+		const rows = this.#store.grouped(from).filter((row) => row.session === session);
+		await this.#refreshNames(rows);
+		const rebills = this.#store.rebills(from).filter((rebill) => rebill.session === session);
+		return {
+			range,
+			totals: sumOf(rows),
+			undated: range === "all" ? this.#store.undated(session) : emptyTotals(),
+			rebilled: rebilledOf(rebills),
+			rebills: rebills.slice(0, MAX_REBILL_ROWS).map(({ session: _, ...rebill }) => rebill),
+			providers: this.#providers(rows),
+			trackingSince: this.#trackingSince(today),
+		};
+	}
+
+	/** The ledger of the sessions `mayRead` lets through, for an agent. */
+	async ledger(range: Range, mayRead: (session: string) => Promise<boolean>): Promise<LedgerAnswer> {
+		const today = dayOf(this.#now());
+		const from = rangeStart(range, today);
+		const all = this.#store.grouped(from);
+		const ids = [...new Set(all.map((row) => row.session))];
+		const allowed = await Promise.all(ids.map(mayRead));
+		const readable = new Set(ids.filter((_, index) => allowed[index]));
+		const rows = all.filter((row) => readable.has(row.session));
+		await this.#refreshNames(rows);
+		const rated = (totals: Totals) => {
+			const rate = cacheHitRate(totals);
+			return rate === undefined ? { totals } : { totals, cacheHitRate: rate };
+		};
+		return {
+			range,
+			...rated(sumOf(rows)),
+			rebilled: rebilledOf(this.#store.rebills(from).filter((rebill) => readable.has(rebill.session))),
+			providers: this.#providers(rows).map(({ provider, name, totals, models }) => ({
+				provider: name || provider || "tools",
+				...rated(totals),
+				models: models.map((row) => ({ model: row.model, ...rated(row.totals) })),
+			})),
+			sessions: this.#places(rows).sessions.map(({ session, name, totals }) => ({
+				session,
+				name,
+				...rated(totals),
+			})),
+			trackingSince: this.#trackingSince(today),
 		};
 	}
 
@@ -94,17 +172,29 @@ export class UsageService {
 
 	/** Saves the current names, so a provider, workspace or session deleted later keeps the last one it had. */
 	async #refreshNames(rows: readonly GroupedRow[]): Promise<void> {
+		const now = this.#now();
+		const stale = [...new Set(rows.map((row) => row.session))].filter(
+			(id) => now - (this.#namesAt.get(id) ?? Number.NEGATIVE_INFINITY) >= this.#namesFor,
+		);
 		const [providers, sessions] = await Promise.all([
 			this.#directory.providers([...new Set(rows.map((row) => row.provider).filter((id) => id !== ""))]),
-			this.#directory.sessions([...new Set(rows.map((row) => row.session))]),
+			this.#directory.sessions(stale),
 		]);
 		this.#store.transaction(() => {
 			for (const [id, provider] of providers) if (provider !== undefined) this.#store.saveProvider(id, provider);
 			for (const [id, session] of sessions) {
+				this.#namesAt.set(id, now);
 				const last = session ?? this.#store.session(id) ?? { name: "", path: [] };
 				this.#store.saveSession(id, { ...last, exists: session !== undefined });
 			}
 		});
+	}
+
+	/** The first day the ledger knows: when tracking started, or the day of the oldest answer found since. */
+	#trackingSince(today: string): string {
+		const started = this.#store.state(TRACKING_SINCE) ?? today;
+		const first = this.#store.firstDay() ?? started;
+		return first < started ? first : started;
 	}
 
 	#buckets(from: string | undefined, today: string, trackingSince: string): Bucket[] {
@@ -211,9 +301,25 @@ export class UsageService {
 	}
 }
 
+function sumOf(rows: readonly GroupedRow[]): Totals {
+	const totals = emptyTotals();
+	for (const row of rows) addTotals(totals, row.totals);
+	return totals;
+}
+
+function rebilledOf(rebills: readonly Rebill[]): Rebilled {
+	return {
+		times: rebills.length,
+		tokens: rebills.reduce((sum, { tokens }) => sum + tokens, 0),
+		cost: rebills.reduce((sum, { cost }) => sum + cost, 0),
+	};
+}
+
 /** The first day of `range`; `undefined` for all time. */
 export function rangeStart(range: Range, today: string): string | undefined {
 	switch (range) {
+		case "today":
+			return today;
 		case "7d":
 			return addDays(today, -6);
 		case "30d":

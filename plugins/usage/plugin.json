@@ -3,8 +3,8 @@
 	"name": "rcarmo.usage",
 	"version": "0.1.0",
 	"title": "Usage",
-	"description": "Per-provider token accounting, prompt-cache efficiency, monthly budget burn, and workspace cost rollups for Pi Roam.",
+	"description": "Token and cost ledger per provider, model, workspace and session, with prompt-cache re-bill diagnostics and a monthly budget for Pi Roam.",
 	"icon": "monitoring",
-	"requires": ["pi.chrome", "pi.commands", "pi.harness", "pi.providers", "pi.sessions"],
+	"requires": ["pi.chrome", "pi.commands", "pi.harness", "pi.providers", "pi.sessions", "pi.transcript"],
 	"default": "off"
 }

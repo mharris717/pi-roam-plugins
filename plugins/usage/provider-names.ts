@@ -8,7 +8,8 @@ const THING_ID = /^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$/;
 
 /**
  * What provider type `id` is called. Pi Roam's ledgers name a request's provider by its type (`anthropic`,
- * `compatible`), so every login of one type is one provider here; another plugin's kind may give its thing's id.
+ * `compatible`), so every login of one type is one provider here; a compatible endpoint, and another plugin's
+ * kind, come with their thing's id.
  */
 export function providerTypeNamed(id: string): ProviderName | undefined {
 	if (THING_ID.test(id)) return undefined;

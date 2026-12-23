@@ -1,5 +1,6 @@
 // Worker facet for `rcarmo.usage`: follows the usage ledgers Pi Roam keeps for every conversation of the session
-// (main, forks and subagents) and sends the ones that changed to `SessionUsageFeed` on the server.
+// (main, forks and subagents), finds prompt-cache misses in their entries, and sends what changed to
+// `SessionUsageFeed` on the server. Gives the session's agents the ledger tool.
 
 import { setTimeout as delay } from "node:timers/promises";
 import {
@@ -11,23 +12,35 @@ import {
 	type RegistryValue,
 	reportError,
 } from "@earendil-works/pi-roam/v1";
+import { COMPATIBLE_TYPE } from "@earendil-works/pi-roam/v1/providers";
 import {
 	type ConversationId,
 	type Cursor,
+	type EntryId,
+	type EntryRecord,
 	type Harness,
 	type Usage,
 	UsageDoc,
 	WorkerBusy,
 	WorkerRuntime,
 } from "@earendil-works/pi-roam/v1/worker";
-import { type OpenHarness, SessionHarness } from "@earendil-works/pi-roam/v1/worker/harness";
-import type { Totals } from "./contract.ts";
-import { type Counter, MAX_COUNTERS_PER_REPORT, SessionUsageFeed } from "./own.ts";
+import {
+	type OpenHarness,
+	SessionHarness,
+	switchedTools,
+	switchesTools,
+} from "@earendil-works/pi-roam/v1/worker/harness";
+import { dayOf } from "./calendar.ts";
+import { addTotals, emptyTotals, LEDGER_SWITCHES, LedgerKind, type Rebill, type Totals } from "./contract.ts";
+import { LEDGER_DESCRIPTION, LEDGER_INSTRUCTIONS, ledgerTool } from "./ledger-tool.ts";
+import { type Counter, MAX_COUNTERS_PER_REPORT, MAX_REBILLS_PER_REPORT, SessionUsageFeed } from "./own.ts";
 import { usagePlugin } from "./plugin.ts";
+import { CacheFollower } from "./rebills.ts";
 
 const SCAN_BATCH = 100;
 const DEBOUNCE_MS = 250;
 const RETRY_MS = 1_500;
+const MAX_RETRY_MS = 60_000;
 
 function amount(value: number | undefined): number {
 	return value !== undefined && Number.isFinite(value) ? Math.min(Math.max(0, value), Number.MAX_SAFE_INTEGER) : 0;
@@ -45,37 +58,115 @@ function toTotals(usage: Usage): Totals {
 	};
 }
 
-async function readCounters(durable: Harness, context: Context): Promise<Counter[]> {
-	const conversations: ConversationId[] = [];
-	let cursor: Cursor | undefined;
-	do {
-		const page = await durable.commit((tx) => tx.scanConversations({}, SCAN_BATCH, cursor), context);
-		conversations.push(...page.items.map((record) => record.id));
-		cursor = page.next;
-	} while (cursor !== undefined);
+/** Reads the ledgers and entries of one open harness, each entry once. */
+class SessionReader {
+	readonly #durable: Harness;
+	readonly #conversations = new Map<ConversationId, { readonly cache: CacheFollower; next: number }>();
+	readonly #endpoints = new Map<string, string>();
+	/** What the answers read so far add up to, by counter and day. */
+	readonly #days = new Map<string, Map<string, Totals>>();
+	/** The misses found and not yet sent. */
+	readonly rebills: Rebill[] = [];
 
-	const counters: Counter[] = [];
-	for (const conversation of conversations) {
-		const ledger = await durable.snapshot(UsageDoc, conversation, context);
-		for (const [key, usage] of Object.entries(ledger?.models ?? {})) {
-			// Keyed `<provider>/<model id>`; a model id may hold slashes of its own.
-			const slash = key.indexOf("/");
-			if (slash <= 0 || slash === key.length - 1) continue;
-			counters.push({
-				id: `${conversation}:models:${key}`,
-				provider: key.slice(0, slash),
-				model: key.slice(slash + 1),
-				usage: toTotals(usage),
-			});
-		}
-		for (const [tool, usage] of Object.entries(ledger?.tools ?? {})) {
-			counters.push({ id: `${conversation}:tools:${tool}`, provider: "", model: tool, usage: toTotals(usage) });
-		}
+	constructor(durable: Harness) {
+		this.#durable = durable;
 	}
-	return counters;
+
+	async read(context: Context): Promise<Counter[]> {
+		const conversations: ConversationId[] = [];
+		let cursor: Cursor | undefined;
+		do {
+			const page = await this.#durable.commit((tx) => tx.scanConversations({}, SCAN_BATCH, cursor), context);
+			conversations.push(...page.items.map((record) => record.id));
+			cursor = page.next;
+		} while (cursor !== undefined);
+
+		const counters: Counter[] = [];
+		for (const conversation of conversations) {
+			// Entries first: a ledger read after them has at least what they add up to.
+			await this.#readEntries(conversation, context);
+			const ledger = await this.#durable.snapshot(UsageDoc, conversation, context);
+			for (const [key, usage] of Object.entries(ledger?.models ?? {})) {
+				// Keyed `<provider>/<model id>`; a model id may hold slashes of its own.
+				const slash = key.indexOf("/");
+				if (slash <= 0 || slash === key.length - 1) continue;
+				const id = `${conversation}:models:${key}`;
+				counters.push({
+					id,
+					provider: await this.#providerOf(conversation, key.slice(0, slash), key.slice(slash + 1), context),
+					model: key.slice(slash + 1),
+					usage: toTotals(usage),
+					days: [...(this.#days.get(id) ?? [])].map(([day, sums]) => ({ day, usage: { ...sums } })),
+				});
+			}
+			for (const [tool, usage] of Object.entries(ledger?.tools ?? {})) {
+				counters.push({ id: `${conversation}:tools:${tool}`, provider: "", model: tool, usage: toTotals(usage) });
+			}
+		}
+		return counters;
+	}
+
+	/**
+	 * Every compatible endpoint has the one provider type, so the endpoint itself is taken from the model the conversation
+	 * is set to while it matches, and remembered for when it is set to another.
+	 */
+	async #providerOf(conversation: ConversationId, type: string, model: string, context: Context): Promise<string> {
+		if (type !== COMPATIBLE_TYPE) return type;
+		const key = `${conversation}/${model}`;
+		const handle = await this.#durable.conversation(conversation, context);
+		const set = (await handle?.agent(context))?.model;
+		if (set?.modelId === model) this.#endpoints.set(key, set.provider);
+		return this.#endpoints.get(key) ?? type;
+	}
+
+	async #readEntries(conversation: ConversationId, context: Context): Promise<void> {
+		const handle = await this.#durable.conversation(conversation, context);
+		if (handle === undefined) return;
+		let state = this.#conversations.get(conversation);
+		if (state === undefined) {
+			state = { cache: new CacheFollower(), next: 0 };
+			this.#conversations.set(conversation, state);
+		}
+		let cursor: Cursor | undefined;
+		do {
+			const page = await handle.entries(
+				// An entry id is Durable's branded number, and the next one is higher.
+				{ minEntryId: state.next as EntryId, order: "ascending" },
+				SCAN_BATCH,
+				cursor,
+				context,
+			);
+			for (const entry of page.items) {
+				state.next = entry.id + 1;
+				const rebill = state.cache.follow(entry);
+				// A fork's history starts with its parent's entries, which are the parent's to count.
+				if (entry.conversationId !== conversation) continue;
+				if (rebill !== undefined) this.rebills.push({ id: `${conversation}:${entry.id}`, ...rebill });
+				this.#date(conversation, entry);
+			}
+			cursor = page.next;
+		} while (cursor !== undefined);
+	}
+
+	#date(conversation: ConversationId, entry: EntryRecord): void {
+		const message = entry.model?.[0];
+		if (message?.role !== "assistant") return;
+		const id = `${conversation}:models:${message.provider}/${message.model}`;
+		const days = this.#days.get(id) ?? new Map<string, Totals>();
+		this.#days.set(id, days);
+		const day = dayOf(message.timestamp);
+		days.set(day, addTotals(days.get(day) ?? emptyTotals(), toTotals(message.usage)));
+	}
 }
 
-export default defineFacet((host) => {
+export default defineFacet((host, self) => {
+	switchedTools(self, LedgerKind, [ledgerTool()]);
+	switchesTools(self, LedgerKind, {
+		description: LEDGER_DESCRIPTION,
+		instructions: LEDGER_INSTRUCTIONS,
+		names: LEDGER_SWITCHES,
+		seed: "Usage ledger",
+	});
 	contribute(host, usagePlugin.id("reporter"), (self) => {
 		const runtime = self.registry(WorkerRuntime);
 		const harness = self.registry(SessionHarness);
@@ -100,6 +191,8 @@ async function follow(
 ): Promise<void> {
 	let wake = Promise.withResolvers<void>();
 	let durable: Harness | undefined;
+	let retry = RETRY_MS;
+	let reader: SessionReader | undefined;
 	let observation: { detach(): void } | undefined;
 	/** The ledgers as this harness opened with them, until the server has them. */
 	let opening: Promise<Counter[]> | undefined;
@@ -114,8 +207,8 @@ async function follow(
 		wake.resolve();
 	};
 
-	const readOpening = (from: Harness) => {
-		opening = readCounters(from, context);
+	const readOpening = (from: SessionReader) => {
+		opening = from.read(context);
 		opening.catch(() => {}); // awaited, and retried, by the loop below
 	};
 
@@ -125,26 +218,34 @@ async function follow(
 		observation?.detach();
 		observation = undefined;
 		durable = next;
+		reader = next === undefined ? undefined : new SessionReader(next);
 		opening = undefined;
 		sent = new Map();
-		if (next === undefined) return;
+		if (next === undefined || reader === undefined) return;
 		observation = next.observeCommits({
 			advance: ({ changes }) => {
 				if (changes.some((change) => change.type === "document")) trigger();
 			},
 			end: () => {},
 		});
-		readOpening(next);
+		readOpening(reader);
 		trigger();
 	};
 
-	const send = async (counters: readonly Counter[], isOpening: boolean) => {
+	const send = async (counters: readonly Counter[], rebills: Rebill[], isOpening: boolean) => {
 		const changed = counters.filter((counter) => sent.get(counter.id) !== JSON.stringify(counter.usage));
 		const acknowledged = sent;
 		for (let start = 0; start < changed.length; start += MAX_COUNTERS_PER_REPORT) {
 			const batch = changed.slice(start, start + MAX_COUNTERS_PER_REPORT);
-			await feed.record({ opening: isOpening, counters: batch }, context);
+			// Only an opening report asks for the days: a later gain is today's.
+			const plain = isOpening ? batch : batch.map(({ days: _, ...counter }) => counter);
+			await feed.record({ opening: isOpening, counters: plain, rebills: [] }, context);
 			for (const counter of batch) acknowledged.set(counter.id, JSON.stringify(counter.usage));
+		}
+		while (rebills.length > 0) {
+			const batch = rebills.slice(0, MAX_REBILLS_PER_REPORT);
+			await feed.record({ opening: isOpening, counters: [], rebills: batch }, context);
+			rebills.splice(0, batch.length);
 		}
 	};
 
@@ -157,26 +258,35 @@ async function follow(
 			await delay(DEBOUNCE_MS, undefined, { signal: context.abortSignal });
 			wake = Promise.withResolvers<void>();
 			pending = false;
-			const reading = durable;
+			const reading = reader;
 			try {
 				if (reading !== undefined && opening !== undefined) {
-					await send(await opening, true);
-					if (durable !== reading) continue; // another harness opened, and woke this loop
+					await send(await opening, reading.rebills, true);
+					if (reader !== reading) {
+						// Another harness opened and woke this loop, or this one closed and nothing will.
+						setBusy(pending ? 1 : 0);
+						continue;
+					}
 					opening = undefined;
 				}
-				if (reading !== undefined) await send(await readCounters(reading, context), false);
+				if (reading !== undefined) await send(await reading.read(context), reading.rebills, false);
 			} catch (error) {
 				if (context.abortSignal?.aborted) return;
-				if (durable !== reading) continue;
+				if (reader !== reading) {
+					setBusy(pending ? 1 : 0);
+					continue;
+				}
 				reportError("usage: recording session usage", error, context);
 				opening?.catch(() => {
-					if (reading !== undefined && durable === reading) readOpening(reading);
+					if (reading !== undefined && reader === reading) readOpening(reading);
 				});
 				setBusy(0);
-				await delay(RETRY_MS, undefined, { signal: context.abortSignal });
+				await delay(retry, undefined, { signal: context.abortSignal });
+				retry = Math.min(retry * 2, MAX_RETRY_MS);
 				wake.resolve();
 				continue;
 			}
+			retry = RETRY_MS;
 			setBusy(pending ? 1 : 0);
 		}
 	} catch (error) {

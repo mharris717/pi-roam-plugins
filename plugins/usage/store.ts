@@ -4,7 +4,7 @@
 import { chmodSync, mkdirSync } from "node:fs";
 import { dirname } from "node:path";
 import { DatabaseSync } from "node:sqlite";
-import { emptyTotals, TOTAL_FIELDS, type Totals } from "./contract.ts";
+import { emptyTotals, type Rebill, TOTAL_FIELDS, type Totals } from "./contract.ts";
 import type { Counter } from "./own.ts";
 
 /** The `day` of usage that happened before tracking started. */
@@ -80,6 +80,12 @@ export class UsageStore {
 			CREATE TABLE IF NOT EXISTS sessions (
 				session TEXT PRIMARY KEY, name TEXT NOT NULL, path TEXT NOT NULL, present INTEGER NOT NULL
 			);
+			CREATE TABLE IF NOT EXISTS rebills (
+				session TEXT NOT NULL, id TEXT NOT NULL, day TEXT NOT NULL, at REAL NOT NULL,
+				provider TEXT NOT NULL, model TEXT NOT NULL, tokens REAL NOT NULL, cost REAL NOT NULL,
+				cause TEXT NOT NULL, gap REAL NOT NULL,
+				PRIMARY KEY (session, id)
+			) WITHOUT ROWID;
 			PRAGMA user_version = ${SCHEMA_VERSION};
 		`);
 	}
@@ -113,8 +119,9 @@ export class UsageStore {
 
 	/**
 	 * Books what `counter` gained since it was last recorded; answers whether it gained anything. While a session runs
-	 * the gain is today's. In an `opening` report it happened while nothing was tracking, so it counts for today only
-	 * if today is the only day it can be from: the counter was last recorded, or the session made, today.
+	 * the gain is today's. In an `opening` report it may be from any day since, so it goes on the days its answers were
+	 * given. What no answer explains (a compaction, a tool) counts for today only if today is the only day it can be
+	 * from: the counter was last recorded, or the session made, today.
 	 */
 	record(session: string, counter: Counter, at: { today: string; opening: boolean; madeOn: string }): boolean {
 		const row = this.db.prepare("SELECT * FROM counters WHERE session = ? AND id = ?").get(session, counter.id) as
@@ -132,12 +139,29 @@ export class UsageStore {
 		const lastKnown = row?.day ?? at.madeOn;
 		const day = at.opening && lastKnown !== at.today ? UNDATED : at.today;
 		const marks = COLUMNS.map(() => "?").join(", ");
-		this.db
-			.prepare(
-				`INSERT INTO usage VALUES (?, ?, ?, ?, ${marks}) ON CONFLICT DO UPDATE SET
-				${COLUMNS.map((column) => `${column} = ${column} + excluded.${column}`).join(", ")}`,
-			)
-			.run(day, session, counter.provider, counter.model, ...valuesOf(gained));
+		const book = this.db.prepare(
+			`INSERT INTO usage VALUES (?, ?, ?, ?, ${marks}) ON CONFLICT DO UPDATE SET
+			${COLUMNS.map((column) => `${column} = ${column} + excluded.${column}`).join(", ")}`,
+		);
+		const rest = { ...gained };
+		if (at.opening) {
+			// What was gained is the newest usage: take it from the newest days back, to the one last recorded on.
+			const days = (counter.days ?? []).filter((dated) => dated.day >= (row?.day ?? UNDATED));
+			for (const { day: on, usage } of days.toSorted((a, b) => (a.day < b.day ? 1 : -1))) {
+				const taken = emptyTotals();
+				for (const field of TOTAL_FIELDS) {
+					taken[field] = Math.min(usage[field], rest[field]);
+					rest[field] -= taken[field];
+				}
+				if (TOTAL_FIELDS.some((field) => taken[field] > 0)) {
+					book.run(on, session, counter.provider, counter.model, ...valuesOf(taken));
+				}
+			}
+		}
+		// Sums of costs differ in their last digits: a trace is nothing left.
+		if (TOTAL_FIELDS.some((field) => rest[field] > 1e-9)) {
+			book.run(day, session, counter.provider, counter.model, ...valuesOf(rest));
+		}
 		this.db
 			.prepare(
 				`INSERT INTO counters VALUES (?, ?, ?, ${marks}) ON CONFLICT DO UPDATE SET day = excluded.day,
@@ -171,8 +195,35 @@ export class UsageStore {
 			.all(from ?? UNDATED) as { day: string; cost: number; tokens: number }[];
 	}
 
-	undated(): Totals {
-		const row = this.db.prepare(`SELECT ${SUMS} FROM usage WHERE day = ''`).get() as unknown as NumberRow;
+	/** Answers whether `rebill` was new. */
+	recordRebill(session: string, rebill: Rebill, day: string): boolean {
+		const { id, at, provider, model, tokens, cost, cause, gap } = rebill;
+		const { changes } = this.db
+			.prepare("INSERT INTO rebills VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?) ON CONFLICT DO NOTHING")
+			.run(session, id, day, at, provider, model, tokens, cost, cause, gap);
+		return Number(changes) > 0;
+	}
+
+	/** The misses from day `from` on (`undefined`: every one), newest first. */
+	rebills(from: string | undefined): (Rebill & { readonly session: string })[] {
+		return this.db
+			.prepare(
+				"SELECT session, id, at, provider, model, tokens, cost, cause, gap FROM rebills WHERE day >= ? ORDER BY at DESC",
+			)
+			.all(from ?? UNDATED) as (Rebill & { session: string })[];
+	}
+
+	/** The first day with usage; `undefined` without any. */
+	firstDay(): string | undefined {
+		const row = this.db.prepare("SELECT min(day) AS day FROM usage WHERE day <> ''").get() as { day: string | null };
+		return row.day ?? undefined;
+	}
+
+	/** Usage with no date, of one session or (`undefined`) of all. */
+	undated(session?: string): Totals {
+		const row = this.db
+			.prepare(`SELECT ${SUMS} FROM usage WHERE day = '' AND (? IS NULL OR session = ?)`)
+			.get(session ?? null, session ?? null) as unknown as NumberRow;
 		return totalsOf(row);
 	}
 

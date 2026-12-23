@@ -1,38 +1,36 @@
 // The Usage app: the month's budget burn, then totals, cost over time, providers, workspaces and sessions of a period.
 
-import { Button, Container, Heading, Meter, SegmentedControl, Stack, Table } from "@earendil-works/elanor-react";
-import { BACKGROUND_CONTEXT, type KindName, type WorkspaceId, withAbortSignal } from "@earendil-works/pi-roam/v1";
+import { Button, Container, Heading, Meter, Table } from "@earendil-works/elanor-react";
+import type { Context, KindName, WorkspaceId } from "@earendil-works/pi-roam/v1";
 import {
 	ErrorLine,
 	type Held,
 	useAction,
-	useErrorText,
 	useHeld,
 	useLinks,
 	useMessages,
 	useNames,
 } from "@earendil-works/pi-roam/v1/web";
-import { ProviderMark } from "@earendil-works/pi-roam/v1/web/providers";
-import { type FormEvent, Fragment, type ReactNode, useEffect, useId, useState } from "react";
+import { type FormEvent, useCallback, useState } from "react";
 import { BurnChart, CostChart } from "./charts.tsx";
-import {
-	cacheHitRate,
-	MAX_BUDGET_USD,
-	type Month,
-	RANGES,
-	type Range,
-	type Report,
-	type Totals,
-	UsageReports,
-} from "./contract.ts";
-import { formatCost, formatPercent, formatStart, formatTokens } from "./format.ts";
+import { MAX_BUDGET_USD, type Month, type Range, type Report, UsageReports } from "./contract.ts";
+import { formatCost, formatStart, formatTokens } from "./format.ts";
 import { messages } from "./messages.ts";
+import {
+	AmountCells,
+	AmountHeaders,
+	CAUSE_LABELS,
+	Card,
+	Providers,
+	RangePicker,
+	Summary,
+	useReport,
+} from "./parts.tsx";
 import styles from "./usage.module.css";
 
 const REVISION = ["revision"] as const;
-const RANGE_LABELS = { "7d": "range7d", "30d": "range30d", month: "rangeMonth", all: "rangeAll" } as const;
-/** The report's day and names move on without new usage: read it again this often. */
-const REFRESH_MS = 5 * 60_000;
+/** Digits with a decimal point, and commas only between thousands. */
+const AMOUNT = /^(\d+|\d{1,3}(,\d{3})+)?(\.\d+)?$/;
 
 type HeldReports = Held<typeof UsageReports, typeof REVISION>;
 
@@ -59,42 +57,12 @@ export function UsageAppView() {
 	);
 }
 
-function useReport(held: HeldReports, range: Range) {
-	const errorText = useErrorText();
-	const [report, setReport] = useState<Report>();
-	const [error, setError] = useState<unknown>();
-	const [clock, setClock] = useState(0);
-	const { revision } = held.data;
-	const { plain } = held;
-
-	useEffect(() => {
-		const timer = setInterval(() => setClock((count) => count + 1), REFRESH_MS);
-		return () => clearInterval(timer);
-	}, []);
-
-	// biome-ignore lint/correctness/useExhaustiveDependencies: a new revision or clock tick asks for the report again.
-	useEffect(() => {
-		const request = new AbortController();
-		plain.report({ range }, withAbortSignal(request.signal, BACKGROUND_CONTEXT)).then(
-			(next) => {
-				if (request.signal.aborted) return;
-				setReport(next);
-				setError(undefined);
-			},
-			(reason: unknown) => {
-				if (!request.signal.aborted) setError(reason);
-			},
-		);
-		return () => request.abort();
-	}, [plain, range, revision, clock]);
-
-	return { report, error: error === undefined ? undefined : errorText(error) };
-}
-
 function Dashboard({ held }: { readonly held: HeldReports }) {
 	const { t } = useMessages(messages);
 	const [range, setRange] = useState<Range>("30d");
-	const { report, error } = useReport(held, range);
+	const { plain } = held;
+	const load = useCallback((of: Range, context: Context) => plain.report({ range: of }, context), [plain]);
+	const { report, error } = useReport(load, range, held.data.revision);
 	if (report === undefined) {
 		return error === undefined ? <p className={styles.note}>{t("loading")}</p> : <ErrorLine text={error} />;
 	}
@@ -102,19 +70,7 @@ function Dashboard({ held }: { readonly held: HeldReports }) {
 		<>
 			<ErrorLine text={error} />
 			<Budget held={held} month={report.month} />
-			<SegmentedControl.Root
-				aria-label={t("rangeLabel")}
-				onValueChange={([next]) => {
-					if (next !== undefined) setRange(next as Range);
-				}}
-				value={[range]}
-			>
-				{RANGES.map((value) => (
-					<SegmentedControl.Item data-usage-range={value} key={value} value={value}>
-						{t(RANGE_LABELS[value])}
-					</SegmentedControl.Item>
-				))}
-			</SegmentedControl.Root>
+			<RangePicker onPick={setRange} range={range} />
 			<div
 				className={styles.period}
 				data-stale={report.range === range ? undefined : ""}
@@ -129,18 +85,6 @@ function Dashboard({ held }: { readonly held: HeldReports }) {
 				)}
 			</div>
 		</>
-	);
-}
-
-function Card({ title, children }: { readonly title: string; readonly children: ReactNode }) {
-	const id = useId();
-	return (
-		<section aria-labelledby={id} className={styles.card}>
-			<Heading id={id} level={2} size={5}>
-				{title}
-			</Heading>
-			{children}
-		</section>
 	);
 }
 
@@ -196,7 +140,7 @@ function BudgetForm({ held, budget }: { readonly held: HeldReports; readonly bud
 	const [draft, setDraft] = useState(saved);
 	const action = useAction(held);
 	const text = draft.trim();
-	const amount = Number(text);
+	const amount = AMOUNT.test(text) ? Number(text.replaceAll(",", "")) : Number.NaN;
 	const valid = text === "" || (amount >= 0.01 && amount <= MAX_BUDGET_USD);
 
 	const save = (event: FormEvent) => {
@@ -233,152 +177,83 @@ function BudgetForm({ held, budget }: { readonly held: HeldReports; readonly bud
 	);
 }
 
-function promptOf(totals: Totals): number {
-	return totals.input + totals.cacheRead + totals.cacheWrite;
-}
-
-function Tile({ label, value, note }: { readonly label: string; readonly value: ReactNode; readonly note?: string }) {
-	return (
-		<div className={styles.tile} data-usage-tile={label}>
-			<dt className={styles.note}>{label}</dt>
-			<dd className={styles.figure}>{value}</dd>
-			{note === undefined ? null : <dd className={styles.note}>{note}</dd>}
-		</div>
-	);
-}
-
 function Period({ report }: { readonly report: Report }) {
 	const { t } = useMessages(messages);
-	const { totals, undated, buckets, unit } = report;
+	const { totals, undated, buckets, unit, range } = report;
 	return (
 		<>
-			<dl className={styles.tiles}>
-				<Tile label={t("cost")} value={<CostText totals={totals} />} />
-				<Tile
-					label={t("tokens")}
-					note={t("tokensNote", formatTokens(promptOf(totals)), formatTokens(totals.output))}
-					value={formatTokens(totals.total)}
-				/>
-				<Tile
-					label={t("cacheHit")}
-					note={t("cacheNote", formatTokens(totals.cacheRead), formatTokens(promptOf(totals)))}
-					value={formatPercent(cacheHitRate(totals))}
-				/>
-				<Tile label={t("cacheWrite")} value={formatTokens(totals.cacheWrite)} />
-			</dl>
-			{undated.total > 0 || undated.cost > 0 ? (
-				<p className={styles.note} data-usage-undated="">
-					{t(
-						"undatedNote",
-						formatCost(undated.cost),
-						formatTokens(undated.total),
-						formatStart(report.trackingSince, true),
-					)}
-				</p>
-			) : null}
-			<Card title={t(unit === "day" ? "dailyHeading" : "monthlyHeading")}>
-				<CostChart buckets={buckets} unit={unit} />
-				<details className={styles.details}>
-					<summary>{t("showFigures")}</summary>
-					<Table.Container>
-						<Table.Root>
-							<Table.Head>
-								<Table.Row>
-									<Table.HeaderCell scope="col">{t(unit)}</Table.HeaderCell>
-									<Table.HeaderCell align="end" scope="col">
-										{t("cost")}
-									</Table.HeaderCell>
-									<Table.HeaderCell align="end" scope="col">
-										{t("tokens")}
-									</Table.HeaderCell>
-								</Table.Row>
-							</Table.Head>
-							<Table.Body>
-								{buckets.toReversed().map((bucket) => (
-									<Table.Row key={bucket.start}>
-										<Table.HeaderCell scope="row">{formatStart(bucket.start, true)}</Table.HeaderCell>
-										<Table.Cell align="end">{formatCost(bucket.cost)}</Table.Cell>
-										<Table.Cell align="end">{formatTokens(bucket.tokens)}</Table.Cell>
+			<Summary rebilled={report.rebilled} totals={totals} trackingSince={report.trackingSince} undated={undated} />
+			{range === "today" ? null : (
+				<Card title={t(unit === "day" ? "dailyHeading" : "monthlyHeading")}>
+					<CostChart buckets={buckets} unit={unit} />
+					<details className={styles.details}>
+						<summary>{t("showFigures")}</summary>
+						<Table.Container>
+							<Table.Root>
+								<Table.Head>
+									<Table.Row>
+										<Table.HeaderCell scope="col">{t(unit)}</Table.HeaderCell>
+										<Table.HeaderCell align="end" scope="col">
+											{t("cost")}
+										</Table.HeaderCell>
+										<Table.HeaderCell align="end" scope="col">
+											{t("tokens")}
+										</Table.HeaderCell>
 									</Table.Row>
-								))}
-							</Table.Body>
-						</Table.Root>
-					</Table.Container>
-				</details>
-			</Card>
-			<Providers report={report} />
+								</Table.Head>
+								<Table.Body>
+									{buckets.toReversed().map((bucket) => (
+										<Table.Row key={bucket.start}>
+											<Table.HeaderCell scope="row">{formatStart(bucket.start, true)}</Table.HeaderCell>
+											<Table.Cell align="end">{formatCost(bucket.cost)}</Table.Cell>
+											<Table.Cell align="end">{formatTokens(bucket.tokens)}</Table.Cell>
+										</Table.Row>
+									))}
+								</Table.Body>
+							</Table.Root>
+						</Table.Container>
+					</details>
+				</Card>
+			)}
+			<Providers providers={report.providers} />
+			<Causes report={report} />
 			<Workspaces report={report} />
 			<Sessions report={report} />
 		</>
 	);
 }
 
-function CostText({ totals }: { readonly totals: Totals }) {
+function Causes({ report }: { readonly report: Report }) {
 	const { t } = useMessages(messages);
-	return totals.cost === 0 && totals.total > 0 ? t("noPrice") : formatCost(totals.cost);
-}
-
-function AmountHeaders() {
-	const { t } = useMessages(messages);
-	return (["prompt", "output", "cacheHit", "cost"] as const).map((column) => (
-		<Table.HeaderCell align="end" key={column} measure="nowrap" scope="col">
-			{t(column)}
-		</Table.HeaderCell>
-	));
-}
-
-function AmountCells({ totals }: { readonly totals: Totals }) {
+	if (report.causes.length === 0) return null;
 	return (
-		<>
-			<Table.Cell align="end">{formatTokens(promptOf(totals))}</Table.Cell>
-			<Table.Cell align="end">{formatTokens(totals.output)}</Table.Cell>
-			<Table.Cell align="end">{formatPercent(cacheHitRate(totals))}</Table.Cell>
-			<Table.Cell align="end">
-				<CostText totals={totals} />
-			</Table.Cell>
-		</>
-	);
-}
-
-function Providers({ report }: { readonly report: Report }) {
-	const { t } = useMessages(messages);
-	return (
-		<Card title={t("providersHeading")}>
+		<Card title={t("rebilled")}>
+			<p className={styles.note}>{t("rebilledNote")}</p>
 			<Table.Container fade>
 				<Table.Root className={styles.table}>
 					<Table.Head>
 						<Table.Row>
-							<Table.HeaderCell scope="col">{t("provider")}</Table.HeaderCell>
-							<AmountHeaders />
+							<Table.HeaderCell scope="col">{t("cause")}</Table.HeaderCell>
+							<Table.HeaderCell align="end" scope="col">
+								{t("times")}
+							</Table.HeaderCell>
+							<Table.HeaderCell align="end" scope="col">
+								{t("tokens")}
+							</Table.HeaderCell>
+							<Table.HeaderCell align="end" scope="col">
+								{t("cost")}
+							</Table.HeaderCell>
 						</Table.Row>
 					</Table.Head>
 					<Table.Body>
-						{report.providers.map(({ provider, kind, name, totals, models }) => {
-							const title = provider === "" ? t("tools") : name || t("unknownProvider");
-							return (
-								<Fragment key={provider}>
-									<Table.Row data-usage-provider={title}>
-										<Table.HeaderCell scope="row">
-											<Stack align="center" direction="row" gap="xSmall" wrap="nowrap">
-												{kind === "" ? null : <ProviderMark kind={kind as KindName} name={title} />}
-												<span>{title}</span>
-											</Stack>
-										</Table.HeaderCell>
-										<AmountCells totals={totals} />
-									</Table.Row>
-									{models.map((model) => (
-										<Table.Row className={styles.model} data-usage-model={model.model} key={model.model}>
-											<Table.Cell>
-												<span className={styles.indent} style={{ "--depth": 1 } as Record<string, number>}>
-													{model.model}
-												</span>
-											</Table.Cell>
-											<AmountCells totals={model.totals} />
-										</Table.Row>
-									))}
-								</Fragment>
-							);
-						})}
+						{report.causes.map(({ cause, rebilled }) => (
+							<Table.Row data-usage-cause={cause} key={cause}>
+								<Table.HeaderCell scope="row">{t(CAUSE_LABELS[cause])}</Table.HeaderCell>
+								<Table.Cell align="end">{formatTokens(rebilled.times)}</Table.Cell>
+								<Table.Cell align="end">{formatTokens(rebilled.tokens)}</Table.Cell>
+								<Table.Cell align="end">{formatCost(rebilled.cost)}</Table.Cell>
+							</Table.Row>
+						))}
 					</Table.Body>
 				</Table.Root>
 			</Table.Container>
