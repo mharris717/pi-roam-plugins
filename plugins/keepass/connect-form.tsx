@@ -1,5 +1,4 @@
-// The form that connects a vault, in its view while it has no connection and in Settings to replace one. The address
-// and the password always go together, so a saved password is never sent to a new address.
+// The form that connects a vault with its master password: in its view while it has none, and in Settings to replace it.
 
 import { Button, Field, Form, Input, Stack } from "@earendil-works/elanor-react";
 import { type Access, ErrorLine, useAction, useMessages } from "@earendil-works/pi-roam/v1/web";
@@ -8,26 +7,23 @@ import { messages, type VaultKind, type VaultOverview } from "./contract.ts";
 import styles from "./keepass.module.css";
 
 /** The vault as Connect gives it. */
-export type Editing = Access<typeof VaultKind.contract, "edit">;
+export type Editing = Access<typeof VaultKind.contract, "configure">;
 
 export function ConnectForm({
 	edit,
-	url: saved,
 	onConnected,
 	onCancel,
 }: {
 	readonly edit: Editing;
-	readonly url: string;
 	readonly onConnected?: (overview: VaultOverview) => void;
 	readonly onCancel?: () => void;
 }) {
 	const { t } = useMessages(messages);
 	const action = useAction(edit);
-	const [url, setUrl] = useState(saved);
 	const [password, setPassword] = useState("");
 	const connect = async () => {
 		if (action.pending) return;
-		const result = await action.run((ctx) => edit.connect({ url, password }, ctx));
+		const result = await action.run((ctx) => edit.connect({ password }, ctx));
 		if (result.kind !== "done") return;
 		setPassword("");
 		onConnected?.(result.value);
@@ -42,18 +38,6 @@ export function ConnectForm({
 		>
 			<Stack align="stretch" className={styles.form} gap="medium">
 				<Field.Root>
-					<Field.Label>{t("urlLabel")}</Field.Label>
-					<Input
-						autoComplete="off"
-						data-keepass-url
-						disabled={action.pending}
-						onValueChange={(next: string) => setUrl(next)}
-						placeholder="http://127.0.0.1:8080/mcp"
-						type="url"
-						value={url}
-					/>
-				</Field.Root>
-				<Field.Root>
 					<Field.Label>{t("passwordLabel")}</Field.Label>
 					<Input
 						autoComplete="new-password"
@@ -65,7 +49,7 @@ export function ConnectForm({
 					/>
 				</Field.Root>
 				<Stack direction="row" gap="small" wrap="wrap">
-					<Button disabled={url.trim() === "" || password === ""} pending={action.pending} type="submit">
+					<Button disabled={password === ""} pending={action.pending} type="submit">
 						{t("connectAction")}
 					</Button>
 					{onCancel === undefined ? null : (

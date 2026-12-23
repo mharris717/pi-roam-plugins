@@ -1,7 +1,7 @@
 // Shared contract for `rcarmo.keepass`: the vault kind, what its lookups answer, and who may ask for each.
 // Entries come without a single stored value but the user name, address and tags: notes and custom fields are named
 // only, because a `.kdbx` file often leaves a TOTP seed or a token there unprotected. Values come from `secret`, one
-// field a call, behind a tick of its own.
+// field a call. What a write generates is never answered either: `secret` reads it.
 
 import {
 	admin,
@@ -10,9 +10,11 @@ import {
 	editor,
 	type IdOf,
 	int,
+	lit,
 	method,
 	nul,
 	obj,
+	oneOf,
 	opt,
 	participant,
 	type Static,
@@ -31,8 +33,21 @@ export const SEARCH_LIMIT = 100;
 /** An entry as the caller names it: its UUID or its full path. */
 export const EntryTarget = str({ min: 1, max: 1024 });
 
-/** Where a vault is served and whether a master password is saved for it (never the password). */
-export const VaultConnection = obj({ url: str(), connected: bool() });
+/** A full path on This device. */
+const FilePath = str({ min: 1, max: 4096 });
+
+/**
+ * How Pi's server reaches a vault, chosen when it is made and kept: a keepass-mcp server at `url` (`webUrl`: its own web
+ * page, for a link), or `command` started on This device for each call, on the file `vault` with its `keyFile`.
+ */
+export const VaultSource = union([
+	obj({ kind: lit("http"), url: str({ min: 1, max: 2048 }), webUrl: opt(str({ min: 1, max: 2048 })) }),
+	obj({ kind: lit("process"), command: str({ min: 1, max: 4096 }), vault: FilePath, keyFile: opt(FilePath) }),
+]);
+export type VaultSource = Static<typeof VaultSource>;
+
+/** A vault's source, and whether a master password is saved for it (never the password). */
+export const VaultConnection = obj({ source: union([VaultSource, nul()]), connected: bool() });
 export type VaultConnection = Static<typeof VaultConnection>;
 
 /** The open vault at a glance. */
@@ -43,8 +58,17 @@ export const VaultOverview = obj({
 	codes: int({ min: 0 }),
 	expired: int({ min: 0 }),
 	readOnly: bool(),
+	/** The top folders and how many entries are below each, the conventional ones first. */
+	folders: arr(obj({ name: str(), entries: int({ min: 0 }) })),
 });
 export type VaultOverview = Static<typeof VaultOverview>;
+
+/** keepass-mcp's conventional top folders, in the order they show. */
+export const FOLDERS = ["logins", "tokens", "agents", "infra", "keys", "notes"] as const;
+
+/** Whether the server answers its health check, asked without the password (`local`: started for each call, none). */
+export const VaultHealth = oneOf("answering", "down", "local");
+export type VaultHealth = Static<typeof VaultHealth>;
 
 /** An entry in a list. `expiresAt` is `""` for one that never expires. */
 export const EntrySummary = obj({
@@ -67,6 +91,8 @@ export type EntrySummary = Static<typeof EntrySummary>;
 export const EntryDetail = obj({
 	entry: EntrySummary,
 	fields: arr(str()),
+	/** The secrets `rotate` may replace: the password and the fields that hold a secret, never a TOTP seed. */
+	rotatable: arr(str()),
 	attachments: arr(str()),
 	modifiedAt: str(),
 });
@@ -121,6 +147,70 @@ export type SearchResult = Static<typeof SearchResult>;
 export const RevealArgs = obj({ target: EntryTarget, field: str({ min: 1, max: 256 }) });
 export const Revealed = obj({ field: str(), value: str() });
 
+/** What `audit` finds wrong with an entry. */
+export const AuditIssue = oneOf("reused", "weak", "expired", "expiring", "overdue", "unprotected");
+export type AuditIssue = Static<typeof AuditIssue>;
+
+/** The entries that need attention, at most `SEARCH_LIMIT`, of all `checked`. */
+export const Audit = obj({
+	checked: int({ min: 0 }),
+	entries: arr(obj({ uuid: str(), path: str(), issues: arr(AuditIssue) })),
+	more: bool(),
+});
+export type Audit = Static<typeof Audit>;
+
+/** What a new secret is made of: `length` characters of a password, `words` of a passphrase, or a 256-bit token. */
+export const Generator = obj({
+	kind: oneOf("password", "passphrase", "token"),
+	length: opt(int({ min: 8, max: 512 })),
+	words: opt(int({ min: 4, max: 24 })),
+});
+export type Generator = Static<typeof Generator>;
+
+const NewPath = str({ min: 1, max: 1024 });
+
+/** What `create` takes, also for the agents' tool. */
+export const CREATE_ARGS = {
+	path: NewPath,
+	kind: oneOf("login", "service_token", "api_key", "database"),
+	username: opt(str({ max: 1024 })),
+	url: opt(str({ max: 2048 })),
+	tags: opt(arr(str({ min: 1, max: 100 }), { max: 50 })),
+	generator: Generator,
+};
+
+/** A new entry with a generated secret; refused where one exists. */
+export const CreateArgs = obj(CREATE_ARGS);
+export type CreateArgs = Static<typeof CreateArgs>;
+
+/** What `rotate` takes, also for the agents' tool. */
+export const ROTATE_ARGS = {
+	target: EntryTarget,
+	field: str({ min: 1, max: 256 }),
+	generator: Generator,
+	note: opt(str({ max: 1000 })),
+};
+
+/** A generated replacement for one secret field; the value before stays in the entry's KeePass history. */
+export const RotateArgs = obj(ROTATE_ARGS);
+export type RotateArgs = Static<typeof RotateArgs>;
+
+/** What a write changed (never the secret), with keepass-mcp's warnings on naming and missing facts. */
+export const Written = obj({ uuid: str(), path: str(), warnings: arr(str()) });
+export type Written = Static<typeof Written>;
+
+/** keepass-mcp's guides to naming entries and writing them, `keepass://guidelines/<topic>`. */
+export const GuideTopic = oneOf(
+	"overview",
+	"namespacing",
+	"credentials",
+	"service-tokens",
+	"keys-and-certs",
+	"otp-and-mfa",
+	"notes-and-annotations",
+);
+export type GuideTopic = Static<typeof GuideTopic>;
+
 /** A vault's one view. */
 export const VaultView = keepassPlugin.view("vault");
 
@@ -128,41 +218,70 @@ export const VaultView = keepassPlugin.view("vault");
 export const VaultKind = keepassPlugin.thing("vault", {
 	version: 1,
 	make: { atLeast: editor, for: "people" },
+	input: obj({ source: VaultSource }),
 	state: { connection: VaultConnection },
 	methods: {
+		overview: method(undefined, VaultOverview),
+		health: method(undefined, VaultHealth),
 		search: method(SearchArgs, SearchResult),
 		entry: method(obj({ target: EntryTarget }), EntryDetail),
 		inspectKey: method(obj({ target: EntryTarget }), KeyDetails),
+		/** keepass-mcp's plan for `goal`, as text. */
+		help: method(obj({ goal: str({ max: 500 }) }), str()),
+		/** One of its guides, as Markdown. */
+		guide: method(obj({ topic: GuideTopic }), str()),
 		code: method(obj({ target: EntryTarget }), OneTimeCode),
 		/** One field's value: `Password`, `Notes` or a custom field's name. */
 		secret: method(RevealArgs, Revealed),
-		/** Opens the vault with `password`, then saves both; saves nothing when it doesn't open. */
-		connect: method(obj({ url: str({ max: 2048 }), password: str({ max: 4096 }) }), VaultOverview),
-		/** Opens the vault with the saved password. */
-		check: method(undefined, VaultOverview),
-		/** Forgets the address and the saved password. */
+		/** Looks for weak, reused, old and unprotected secrets: says which entries, never the secret or its length. */
+		audit: method(undefined, Audit),
+		create: method(CreateArgs, Written),
+		/** Makes an Ed25519 SSH key pair in a new entry; refused where one exists. */
+		createKey: method(obj({ path: NewPath, comment: opt(str({ max: 256 })) }), KeyDetails),
+		rotate: method(RotateArgs, Written),
+		/** Opens the vault with `password`, then saves it; saves nothing when it doesn't open. */
+		connect: method(obj({ password: str({ max: 4096 }) }), VaultOverview),
+		/** Forgets the saved password. */
 		disconnect: method(),
 	},
 	ticks: {
 		read: {
 			label: messages.message("tickRead"),
-			gives: ["connection", "search", "entry", "inspectKey"],
+			gives: ["connection", "overview", "health", "search", "entry", "inspectKey", "help", "guide"],
 			atLeast: viewer,
 		},
-		codes: { label: messages.message("tickCodes"), gives: ["read", "code"], atLeast: participant },
-		// A session's own agents are never Admin: they reveal only where a person makes them one.
-		reveal: {
-			label: messages.message("tickReveal"),
-			gives: ["read", "secret"],
-			atLeast: { people: editor, agents: admin },
-		},
-		edit: {
-			label: messages.message("tickEdit"),
-			for: "people",
-			gives: ["read", "connect", "check", "disconnect"],
+		use: { label: messages.message("tickUse"), gives: ["read", "code", "secret", "audit"], atLeast: participant },
+		write: {
+			label: messages.message("tickWrite"),
+			gives: ["use", "create", "createKey", "rotate"],
 			atLeast: editor,
 		},
+		configure: {
+			label: messages.message("tickConfigure"),
+			for: "people",
+			gives: ["read", "connect", "disconnect"],
+			atLeast: admin,
+		},
 	},
+});
+
+/** What a person is asked about: the entry's path and the field. */
+export const RotateInput = obj({ path: str(), field: str() });
+export type RotateInput = Static<typeof RotateInput>;
+
+/** Rotate a secret an agent asked to? The rotating call waits for the answer. */
+export const RotateApproval = keepassPlugin.request("rotate", {
+	version: 1,
+	input: RotateInput,
+	answer: obj({ allow: bool() }),
+	answeredBy: { atLeast: editor },
+	raisedBy: "agents",
+	workerRaise: true,
+	// The waiting call learns the answer itself, so no turn of its own.
+	notice: false,
+	title: messages.message("rotateRequest"),
+	describe: ({ path, field }) => `Replace ${field} of ${path}`,
+	waiting: "Waiting for a person to approve replacing the secret",
 });
 
 export type VaultId = IdOf<typeof VaultKind>;

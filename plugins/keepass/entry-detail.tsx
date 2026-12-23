@@ -22,7 +22,12 @@ const REVEAL_MS = 30_000;
 type HeldVault = Held<typeof VaultKind.contract, typeof VAULT_READ>;
 type PartProps = { readonly held: HeldVault; readonly target: string };
 
-export function EntryDetails({ held, target, onBack }: PartProps & { readonly onBack: () => void }) {
+export function EntryDetails({
+	held,
+	target,
+	readOnly,
+	onBack,
+}: PartProps & { readonly readOnly: boolean; readonly onBack: () => void }) {
 	const { t } = useMessages(messages);
 	const action = useAction(held);
 	const { overlap } = action;
@@ -53,11 +58,11 @@ export function EntryDetails({ held, target, onBack }: PartProps & { readonly on
 			) : (
 				<>
 					<Facts detail={detail} />
-					{detail.entry.hasCode && held.can.codes !== undefined ? <LiveCode held={held} target={target} /> : null}
+					{detail.entry.hasCode && held.can.use !== undefined ? <LiveCode held={held} target={target} /> : null}
 					{detail.attachments.length > 0 || detail.entry.kind === "ssh_key" || detail.entry.kind === "tls_cert" ? (
 						<KeyFacts held={held} target={target} />
 					) : null}
-					<Secrets detail={detail} held={held} target={target} />
+					<Secrets detail={detail} held={held} readOnly={readOnly} target={target} />
 				</>
 			)}
 		</Stack>
@@ -127,7 +132,7 @@ function LiveCode({ held, target }: PartProps) {
 	const { t } = useMessages(messages);
 	const action = useAction(held);
 	const { overlap } = action;
-	const codes = held.can.codes;
+	const codes = held.can.use;
 	const [live, setLive] = useState<Live>();
 	const [now, setNow] = useState(() => performance.now());
 	const load = useCallback(async () => {
@@ -244,12 +249,28 @@ function KeyFacts({ held, target }: PartProps) {
 	);
 }
 
-function Secrets({ held, target, detail }: PartProps & { readonly detail: EntryDetail }) {
+function Secrets({
+	held,
+	target,
+	detail,
+	readOnly,
+}: PartProps & { readonly detail: EntryDetail; readonly readOnly: boolean }) {
 	const { t } = useMessages(messages);
 	const rows: ReactNode[] = [];
-	const may = held.can.reveal !== undefined;
+	const may = held.can.use !== undefined;
+	const isKey = detail.entry.kind === "ssh_key" || detail.entry.kind === "tls_cert";
 	const add = (field: string, label: string) =>
-		rows.push(<Secret field={field} held={held} key={field} label={label} target={target} />);
+		rows.push(
+			<Secret
+				field={field}
+				held={held}
+				key={field}
+				label={label}
+				// A key's password opens its private key.
+				rotatable={!readOnly && !isKey && detail.rotatable.includes(field)}
+				target={target}
+			/>,
+		);
 	if (detail.entry.hasPassword) add("Password", t("passwordField"));
 	if (detail.entry.hasNotes) add("Notes", t("notesField"));
 	for (const field of detail.fields) add(field, field);
@@ -262,11 +283,19 @@ function Secrets({ held, target, detail }: PartProps & { readonly detail: EntryD
 	);
 }
 
-function Secret({ held, target, field, label }: PartProps & { readonly field: string; readonly label: string }) {
+function Secret({
+	held,
+	target,
+	field,
+	label,
+	rotatable,
+}: PartProps & { readonly field: string; readonly label: string; readonly rotatable: boolean }) {
 	const { t } = useMessages(messages);
 	const action = useAction(held);
-	const secrets = held.can.reveal;
+	const secrets = held.can.use;
+	const write = rotatable ? held.can.write : undefined;
 	const [value, setValue] = useState<string>();
+	const [step, setStep] = useState<"idle" | "asking" | "rotated">("idle");
 	useEffect(() => {
 		if (value === undefined) return;
 		const hiding = setTimeout(() => setValue(undefined), REVEAL_MS);
@@ -276,6 +305,14 @@ function Secret({ held, target, field, label }: PartProps & { readonly field: st
 		if (secrets === undefined) return;
 		const result = await action.run((ctx) => secrets.secret({ target, field }, ctx));
 		if (result.kind === "done") setValue(result.value.value);
+	};
+	const rotate = async () => {
+		if (write === undefined) return;
+		const generator = { kind: "password", length: 24 } as const;
+		const result = await action.run((ctx) => write.rotate({ target, field, generator }, ctx));
+		if (result.kind !== "done") return;
+		setValue(undefined);
+		setStep("rotated");
 	};
 	return (
 		<>
@@ -295,12 +332,52 @@ function Secret({ held, target, field, label }: PartProps & { readonly field: st
 							>
 								{value === undefined ? t("revealAction") : t("hideAction")}
 							</Button>
+							{write === undefined ? null : (
+								<Button
+									aria-label={`${t("rotateAction")}: ${label}`}
+									density="compact"
+									disabled={action.pending || step === "asking"}
+									hierarchy="tertiary"
+									onClick={() => setStep("asking")}
+								>
+									{t("rotateAction")}
+								</Button>
+							)}
 						</span>
 					)
 				}
 				data={{ "data-keepass-secret": field }}
 				label={label}
 			/>
+			{step === "asking" ? (
+				<li className={styles.revealed} data-keepass-rotate={field}>
+					<Stack align="stretch" gap="small">
+						<Text className={styles.muted}>{t("rotateAsk", label)}</Text>
+						<Stack direction="row" gap="small" wrap="wrap">
+							<Button
+								density="compact"
+								onClick={() => void rotate()}
+								pending={action.pending}
+								semantic="negative"
+							>
+								{t("rotateAction")}
+							</Button>
+							<Button
+								density="compact"
+								disabled={action.pending}
+								hierarchy="tertiary"
+								onClick={() => setStep("idle")}
+							>
+								{t("cancelAction")}
+							</Button>
+						</Stack>
+					</Stack>
+				</li>
+			) : step === "rotated" ? (
+				<li className={styles.revealed} data-keepass-rotated={field}>
+					<Text className={styles.muted}>{t("rotated")}</Text>
+				</li>
+			) : null}
 			{value === undefined && action.error === undefined ? null : (
 				<li className={styles.revealed}>
 					{value === undefined ? null : <Text render={<pre className={styles.secret} />}>{value}</Text>}

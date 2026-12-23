@@ -1,42 +1,92 @@
 // Server facet for `rcarmo.keepass`: the vault kind over its store and the keepass-mcp client. The master password
-// stays on this host: neither pages nor session workers can hold `Secrets`.
+// stays on this host: neither pages nor session workers can hold `Secrets`. A vault's source is its make's and never
+// changes, so a saved password only ever goes where the person who entered it saw, and device policy judges it once.
 
-import { defineFacet } from "@earendil-works/pi-roam/v1";
-import { thingServer } from "@earendil-works/pi-roam/v1/server";
-import { checkPassword, checkUrl, code, entry, inspectKey, overview, search, secret } from "./client.ts";
-import { VaultKind } from "./contract.ts";
+import { type Ctx, defineFacet, type PiRoamPrincipal } from "@earendil-works/pi-roam/v1";
+import { callerOf, serveRequestTypes, thingServer } from "@earendil-works/pi-roam/v1/server";
+import * as keepass from "./client.ts";
+import { messages, RotateApproval, type VaultId, VaultKind, VaultSource } from "./contract.ts";
+import { refusal } from "./problems.ts";
+import { checkedSource, runsOf } from "./source.ts";
 import { serveStore, VaultStore, withVault } from "./store.ts";
 
-export default defineFacet((host) => {
+export default defineFacet((host, self) => {
 	serveStore(host);
+	serveRequestTypes(self, [RotateApproval]);
+	const inTurn = writesInTurn();
 	thingServer(host, VaultKind, {
-		// Device policy may keep people from making vaults.
-		policy: { restrict: {} },
+		policy: {
+			restrict: {
+				runs: {
+					prepared: VaultSource,
+					prepare: ({ source }, { workspace, by }, ctx) => checkedSource(source, workspace, callerOf(by), ctx),
+					runsOf,
+					recover: async (thing, ctx) => {
+						await (await ctx.get(VaultStore, {})).recover({ vault: thing }, ctx);
+					},
+				},
+			},
+		},
 		implement: ({ thing, self }) => {
 			const store = self.get(VaultStore, {});
 			const stored = store.vaults.at(thing);
+			/** Runs `use` on the vault with its saved password. */
+			const read = <T>(
+				use: (access: keepass.VaultAccess, signal?: AbortSignal) => Promise<T>,
+				ctx: Ctx<PiRoamPrincipal>,
+			) => withVault(thing, (access) => use(access, ctx.abortSignal), ctx);
+			const write: typeof read = (use, ctx) => inTurn(thing, () => read(use, ctx));
+			const source = () => {
+				const { source } = stored.value;
+				if (source === null) throw refusal("not-connected", "no source", messages.message("notConnected"));
+				return source;
+			};
 			return {
-				connection: () => self.derive([stored], ([{ url, token }]) => ({ url, connected: token !== "" })),
-				search: (args, ctx) => withVault(thing, (access) => search(access, args, ctx.abortSignal), ctx),
-				entry: ({ target }, ctx) => withVault(thing, (access) => entry(access, target, ctx.abortSignal), ctx),
-				inspectKey: ({ target }, ctx) =>
-					withVault(thing, (access) => inspectKey(access, target, ctx.abortSignal), ctx),
-				code: ({ target }, ctx) => withVault(thing, (access) => code(access, target, ctx.abortSignal), ctx),
+				connection: () => self.derive([stored], ([{ source, token }]) => ({ source, connected: token !== "" })),
+				overview: (ctx) => read((access, signal) => keepass.overview(access, signal), ctx),
+				health: (ctx) => keepass.health(source(), ctx.abortSignal),
+				search: (args, ctx) => read((access, signal) => keepass.search(access, args, signal), ctx),
+				entry: ({ target }, ctx) => read((access, signal) => keepass.entry(access, target, signal), ctx),
+				inspectKey: ({ target }, ctx) => read((access, signal) => keepass.inspectKey(access, target, signal), ctx),
+				help: ({ goal }, ctx) => read((access, signal) => keepass.help(access, goal, signal), ctx),
+				guide: ({ topic }, ctx) => read((access, signal) => keepass.guide(access, topic, signal), ctx),
+				code: ({ target }, ctx) => read((access, signal) => keepass.code(access, target, signal), ctx),
 				secret: ({ target, field }, ctx) =>
-					withVault(thing, (access) => secret(access, target, field, ctx.abortSignal), ctx),
-				connect: async ({ url, password }, ctx) => {
-					const address = checkUrl(url);
-					checkPassword(password);
-					const found = await overview({ url: address, password }, ctx.abortSignal);
-					await store.save({ vault: thing, url: address, password }, ctx);
+					read((access, signal) => keepass.secret(access, target, field, signal), ctx),
+				audit: (ctx) => read((access, signal) => keepass.audit(access, signal), ctx),
+				create: (args, ctx) => write((access, signal) => keepass.create(access, args, signal), ctx),
+				createKey: (args, ctx) => write((access, signal) => keepass.createKey(access, args, signal), ctx),
+				rotate: (args, ctx) => write((access, signal) => keepass.rotate(access, args, signal), ctx),
+				connect: async ({ password }, ctx) => {
+					keepass.checkPassword(password);
+					const found = await keepass.overview({ source: source(), password }, ctx.abortSignal);
+					await store.save({ vault: thing, password }, ctx);
 					return found;
 				},
-				check: (ctx) => withVault(thing, (access) => overview(access, ctx.abortSignal), ctx),
 				disconnect: (ctx) => store.forget({ vault: thing }, ctx),
 			};
+		},
+		making: async ({ thing, prepared }, ctx) => {
+			// The kind says what its things run, so every make of it is prepared.
+			await (await ctx.get(VaultStore, {})).start({ vault: thing, source: prepared! }, ctx);
 		},
 		deleted: async (thing, ctx) => {
 			await (await ctx.get(VaultStore, {})).clear({ vault: thing }, ctx);
 		},
 	});
 });
+
+/** Runs each vault's writes one after another: a local keepass-mcp per call would save over another's change. */
+function writesInTurn() {
+	const last = new Map<VaultId, Promise<unknown>>();
+	return <T>(vault: VaultId, write: () => Promise<T>): Promise<T> => {
+		const turn = (last.get(vault) ?? Promise.resolve()).then(write);
+		const settled = turn
+			.catch(() => {})
+			.then(() => {
+				if (last.get(vault) === settled) last.delete(vault);
+			});
+		last.set(vault, settled);
+		return turn;
+	};
+}

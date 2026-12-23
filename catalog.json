@@ -8,7 +8,7 @@
       "packageName": "@rcarmo/pi-roam-plugin-keepass",
       "title": "KeePass",
       "version": "0.1.0",
-      "description": "Looks up entries, live TOTP codes, and SSH key details in a KeePass .kdbx vault served by keepass-mcp.",
+      "description": "Looks up, creates and rotates credentials, live TOTP codes and SSH keys in a KeePass .kdbx vault through keepass-mcp.",
       "icon": "key",
       "iconSvg": "plugins/keepass/icon.svg",
       "default": "off",
@@ -19,6 +19,7 @@
         "web"
       ],
       "requires": [
+        "pi.environments",
         "pi.harness",
         "pi.secrets",
         "pi.things"

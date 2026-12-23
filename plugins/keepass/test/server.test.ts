@@ -28,7 +28,8 @@ import {
 	within,
 } from "@earendil-works/pi-roam/v1/testing";
 import { fauxAssistantMessage, fauxText, fauxToolCall } from "@earendil-works/pi-roam/v1/worker";
-import { type VaultId, VaultKind } from "../contract.ts";
+import { type VaultId, VaultKind, type VaultSource } from "../contract.ts";
+import { checkedSource } from "../source.ts";
 import { ENTRY, KEY, type StandIn, standInKeepassMcp } from "./stand-in-keepass-mcp.ts";
 
 const ROOT = fileURLToPath(new URL("../", import.meta.url));
@@ -59,11 +60,11 @@ const as = <T>(principal: PiRoamPrincipal, fn: (ctx: Ctx<PiRoamPrincipal>) => Pr
 	t.host.root(fn, context, { principal });
 
 /** Makes a vault in the session's workspace. */
-const made = (name: string): Promise<VaultId> =>
+const made = (name: string, source: VaultSource = { kind: "http", url: keepass.url }): Promise<VaultId> =>
 	as(me, async (ctx) => {
 		const here = await ctx.get(Workspace, { workspace: h.workspace });
 		await until(here.state, () => here.makeThing !== undefined, within("Make", ctx));
-		return (await here.makeThing!({ kind: VaultKind.name, name, input: {} }, ctx)).thing as VaultId;
+		return (await here.makeThing!({ kind: VaultKind.name, name, input: { source } }, ctx)).thing as VaultId;
 	});
 
 const holding = <T>(
@@ -77,7 +78,7 @@ const connected = async (name: string): Promise<VaultId> => {
 	const thing = await made(name);
 	await holding(me, thing, async (vault, ctx) => {
 		await until(vault.state, () => vault.connect !== undefined, within("Connect", ctx));
-		await vault.connect!({ url: keepass.url, password: PASSWORD }, ctx);
+		await vault.connect!({ password: PASSWORD }, ctx);
 	});
 	return thing;
 };
@@ -98,14 +99,11 @@ describe("connecting", () => {
 		await holding(me, thing, async (vault, ctx) => {
 			await until(vault.state, () => vault.connect !== undefined, within("Connect", ctx));
 			await assert.rejects(vault.search!({ query: "" }, ctx), { code: "rcarmo.keepass.not-connected" });
-			await assert.rejects(vault.connect!({ url: keepass.url, password: "wrong" }, ctx), {
+			await assert.rejects(vault.connect!({ password: "wrong" }, ctx), {
 				code: "rcarmo.keepass.wrong-password",
 			});
-			await assert.rejects(vault.connect!({ url: "http://vault.example/", password: "x" }, ctx), {
-				code: "rcarmo.keepass.needs-https",
-			});
-			await until(vault.connection!, ({ connected, url }) => !connected && url === "", within("no connection", ctx));
-			const found = await vault.connect!({ url: keepass.url, password: PASSWORD }, ctx);
+			await until(vault.connection!, ({ connected }) => !connected, within("no connection", ctx));
+			const found = await vault.connect!({ password: PASSWORD }, ctx);
 			assert.deepEqual([found.name, found.entries], ["Lab", 2]);
 			await until(vault.connection!, ({ connected }) => connected, within("the connection", ctx));
 			assert.equal((await vault.search!({ query: "git" }, ctx)).entries[0]!.uuid, ENTRY);
@@ -116,12 +114,12 @@ describe("connecting", () => {
 		const thing = await connected("Replacing");
 		await holding(me, thing, async (vault, ctx) => {
 			await until(vault.state, () => vault.connect !== undefined, within("Connect", ctx));
-			await assert.rejects(vault.connect!({ url: keepass.url, password: "wrong" }, ctx), {
+			await assert.rejects(vault.connect!({ password: "wrong" }, ctx), {
 				code: "rcarmo.keepass.wrong-password",
 			});
-			assert.equal((await vault.check!(ctx)).name, "Lab");
+			assert.equal((await vault.overview!(ctx)).name, "Lab");
 			await vault.disconnect!(ctx);
-			await assert.rejects(vault.check!(ctx), { code: "rcarmo.keepass.not-connected" });
+			await assert.rejects(vault.overview!(ctx), { code: "rcarmo.keepass.not-connected" });
 		});
 	});
 
@@ -129,7 +127,7 @@ describe("connecting", () => {
 		const thing = await connected("At rest");
 		await holding(me, thing, async (vault, ctx) => {
 			await until(vault.connection!, ({ connected }) => connected, within("the connection", ctx));
-			assert.deepEqual(vault.connection!.value, { url: keepass.url, connected: true });
+			assert.deepEqual(vault.connection!.value, { source: { kind: "http", url: keepass.url }, connected: true });
 		});
 		let read = 0;
 		for (const file of await readdir(t.dataDir, { recursive: true, withFileTypes: true })) {
@@ -143,30 +141,45 @@ describe("connecting", () => {
 	});
 });
 
+describe("making", () => {
+	it("refuses an address that would send the password in clear, and a path that isn't one", async () => {
+		await assert.rejects(made("Clear", { kind: "http", url: "http://vault.example/" }), {
+			code: "rcarmo.keepass.needs-https",
+		});
+		await assert.rejects(made("Path", { kind: "process", command: "keepass-mcp", vault: "vault.kdbx" }), {
+			code: "rcarmo.keepass.bad-path",
+		});
+	});
+
+	it("lets only who may run programs on this device make a vault that runs one", async () => {
+		const source = { kind: "process", command: "keepass-mcp", vault: "/vault.kdbx" } as const;
+		const ann = await person(t, { name: "Ann maker", in: [h.workspace], role: "participant" }, context);
+		const caller = { kind: "person", person: ann.person } as const;
+		await assert.rejects(
+			as(me, (ctx) => checkedSource(source, h.workspace, caller, ctx)),
+			/may not use here/,
+		);
+		const thing = await made("Program", source);
+		await holding(me, thing, async (vault, ctx) => {
+			await until(vault.connection!, ({ source }) => source !== null, within("the source", ctx));
+			assert.deepEqual(vault.connection!.value, { source, connected: false });
+		});
+	});
+});
+
 describe("who gets what", () => {
-	it("gives a Viewer lookups, a Participant codes, and an Editor secrets and the connection", async () => {
+	it("gives a Viewer lookups, a Participant secrets, an Editor writes and an Admin the connection", async () => {
 		const thing = await connected("Roles");
-		const expected = {
-			viewer: ["entry", "inspectKey", "search"],
-			participant: ["code", "entry", "inspectKey", "search"],
-			editor: ["check", "code", "connect", "disconnect", "entry", "inspectKey", "search", "secret"],
-		} as const;
-		for (const role of ["viewer", "participant", "editor"] as const) {
+		const viewer = ["entry", "guide", "health", "help", "inspectKey", "overview", "search"] as const;
+		const participant = [...viewer, "audit", "code", "secret"] as const;
+		const editor = [...participant, "create", "createKey", "rotate"] as const;
+		const expected = { viewer, participant, editor, admin: [...editor, "connect", "disconnect"] } as const;
+		for (const role of ["viewer", "participant", "editor", "admin"] as const) {
 			const ann = await person(t, { name: `Ann ${role}`, in: [h.workspace], role }, context);
 			await holding(ann, thing, async (vault, ctx) => {
 				await until(vault.state, () => vault.search !== undefined, within("Look up", ctx));
-				const members = [
-					"check",
-					"code",
-					"connect",
-					"disconnect",
-					"entry",
-					"inspectKey",
-					"search",
-					"secret",
-				] as const;
 				assert.deepEqual(
-					members.filter((member) => vault[member] !== undefined),
+					expected.admin.filter((member) => vault[member] !== undefined),
 					expected[role],
 				);
 			});
@@ -191,16 +204,32 @@ describe("a session's agent", () => {
 		assert.doesNotMatch(text, /SECRET/);
 	});
 
-	it("reveals a secret only once a person makes it Admin of the vault", async () => {
-		const vault = await connected("Reveal");
-		const reveal = `return await tools.rcarmo__keepass__vault__reveal({ vault: ${JSON.stringify(vault)}, target: "${ENTRY}", field: "Password" });`;
-		assert.doesNotMatch(await script(reveal), /pw-SECRET/);
+	it("creates an entry and reads a secret, but never the one it generated", async () => {
+		const vault = await connected("Create");
+		const text = await script(
+			`const vault = ${JSON.stringify(vault)};
+			const made = await tools.rcarmo__keepass__vault__create({
+				vault, path: "tokens/ci/prod/deploy", kind: "service_token", generator: { kind: "token" },
+			});
+			const read = await tools.rcarmo__keepass__vault__reveal({ vault, target: "${ENTRY}", field: "Password" });
+			return { made, read };`,
+		);
+		assert.match(text, /tokens\/ci\/prod\/deploy/);
+		assert.match(text, /pw-SECRET/);
+		assert.doesNotMatch(text, /new-SECRET/);
+	});
+
+	it("reveals nothing once a person makes it a Viewer of the vault", async () => {
+		const vault = await connected("Lowered");
 		await as(me, async (ctx) => {
 			const here = await ctx.get(Workspace, { workspace: h.workspace });
 			const party = { kind: "agent", session: sessionOf(h.workspace) } as const;
-			await here.setRole!({ party, role: "admin", thing: vault }, ctx);
+			await here.setRole!({ party, role: "viewer", thing: vault }, ctx);
 		});
-		assert.match(await script(reveal), /pw-SECRET/);
+		const text = await script(
+			`return await tools.rcarmo__keepass__vault__reveal({ vault: ${JSON.stringify(vault)}, target: "${ENTRY}", field: "Password" });`,
+		);
+		assert.doesNotMatch(text, /pw-SECRET/);
 	});
 });
 
@@ -210,8 +239,8 @@ describe("a restart", () => {
 		await h.close(context);
 		t = await t.restart(context);
 		const answered = await holding(me, thing, async (vault, ctx) => {
-			await until(vault.state, () => vault.check !== undefined, within("Connect", ctx));
-			return vault.check!(ctx);
+			await until(vault.state, () => vault.overview !== undefined, within("Connect", ctx));
+			return vault.overview!(ctx);
 		});
 		assert.equal(answered.name, "Lab");
 	});
