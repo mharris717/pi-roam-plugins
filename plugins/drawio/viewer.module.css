@@ -1,0 +1,42 @@
+/* The diagram viewer: its status line, then the editor filling the File pane.
+ * Elanor's tokens only. */
+
+.viewer {
+	display: flex;
+	flex-direction: column;
+	min-inline-size: 0;
+}
+
+.status {
+	display: flex;
+	align-items: center;
+	flex-wrap: wrap;
+	gap: var(--semantic-dimension-space-gap-small);
+	min-block-size: var(--semantic-dimension-size-medium);
+	padding-block-end: var(--semantic-dimension-space-gap-x-small);
+}
+
+.note {
+	margin: 0;
+	color: var(--semantic-color-text-secondary);
+	font-size: var(--semantic-typography-ui-secondary-font-size);
+}
+
+.frame {
+	display: block;
+	inline-size: 100%;
+	/* The File pane is the window less its tabs, its foot and the status line. */
+	block-size: max(24rem, calc(100dvh - 8rem));
+	border: var(--semantic-dimension-border-width-default) solid var(--semantic-color-border-secondary);
+	box-sizing: border-box;
+}
+
+/* A phone's header sits above the tabs. */
+.frame[data-narrow] {
+	block-size: max(20rem, calc(100dvh - 11.5rem));
+}
+
+.picture {
+	display: block;
+	max-inline-size: 100%;
+}
