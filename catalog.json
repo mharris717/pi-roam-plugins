@@ -3,6 +3,47 @@
   "source": "git:github.com/rcarmo/pi-roam-plugins",
   "plugins": [
     {
+      "slug": "portainer",
+      "pluginName": "rcarmo.portainer",
+      "packageName": "@rcarmo/pi-roam-plugin-portainer",
+      "title": "Portainer",
+      "version": "0.1.0",
+      "description": "Docker fleet overview, live container logs, Compose stack redeploys, and rollback-safe container upgrades through a Portainer server.",
+      "icon": "layers",
+      "iconSvg": "plugins/portainer/icon.svg",
+      "default": "off",
+      "path": "plugins/portainer",
+      "facets": [
+        "server",
+        "worker",
+        "web"
+      ],
+      "requires": [
+        "pi.harness",
+        "pi.secrets"
+      ],
+      "tags": [
+        "compose",
+        "containers",
+        "docker",
+        "infrastructure",
+        "portainer",
+        "stacks"
+      ],
+      "compatibleVersions": "^1.10.0",
+      "homepage": "https://rcarmo.github.io/pi-roam-plugins/plugins/portainer/",
+      "install": {
+        "source": "git:github.com/rcarmo/pi-roam-plugins",
+        "enable": "pi-roam plugin on rcarmo.portainer"
+      },
+      "updatedAt": "2026-12-23",
+      "owner": {
+        "login": "rcarmo",
+        "url": "https://github.com/rcarmo"
+      },
+      "contributors": []
+    },
+    {
       "slug": "powertoys",
       "pluginName": "rcarmo.powertoys",
       "packageName": "@rcarmo/pi-roam-plugin-powertoys",

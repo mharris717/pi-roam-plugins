@@ -50,7 +50,7 @@ describe("static catalog site layout & copy hygiene", () => {
 		expect(css).toContain("--pele-radius: 8px;");
 		expect(css).toMatch(/\.prose > \.diagram-wrap,[^{]*\{[^}]*var\(--col-media\)/);
 		expect(css).toMatch(/\.diagram-wrap > svg\.pele\s*\{[^}]*width: 100%;[^}]*min-width: var\(--diagram-min\)/);
-		for (const slug of ["subscriptions", "telemetry", "themes"]) {
+		for (const slug of ["portainer", "subscriptions", "telemetry", "themes"]) {
 			const html = readFileSync(join(DOCS, "plugins", slug, "index.html"), "utf8");
 			const svg = html.match(/<figure class="diagram-wrap pele-diagram"[^>]*>(<svg [\s\S]*?<\/svg>)/)?.[1] ?? "";
 			expect(svg).toContain('class="pele pele-flowchart"');
