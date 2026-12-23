@@ -125,6 +125,7 @@ When implementing `plugins/<slug>/`:
 | Issue | Slug | Plugin ID | Tier | Light / Dark Assets | `plugin.json` `"icon"` |
 |---|---|---|---|---|---|
 | Repo | `brand` | — | `BRAND` | `assets/icons/{light,dark}/brand.svg` | — |
+| Default | `_default` | *(fallback)* | `PKG` | `assets/icons/{light,dark}/_default.svg` | `"archive"` |
 | Shipped | `sample` | `rcarmo.sample` | `SEED` | `assets/icons/{light,dark}/sample.svg` | `"plug_connect"` |
 | #1 | `scheduler` | `rcarmo.scheduler` | `CORE` | `assets/icons/{light,dark}/scheduler.svg` | `"calendar_month"` |
 | #2 | `dream` | `rcarmo.dream` | `CORE` | `assets/icons/{light,dark}/dream.svg` | `"neurology"` |
@@ -132,7 +133,7 @@ When implementing `plugins/<slug>/`:
 | #24 | `plan` | `rcarmo.plan` | `CORE` | `assets/icons/{light,dark}/plan.svg` | `"view_agenda"` |
 | #4 | `notify` | `rcarmo.notify` | `CORE` | `assets/icons/{light,dark}/notify.svg` | `"bolt"` |
 | #5 | `usage` | `rcarmo.usage` | `OBS` | `assets/icons/{light,dark}/usage.svg` | `"monitoring"` |
-| Shipped | `allowances` | `rcarmo.allowances` | `OBS` | `assets/icons/{light,dark}/allowances.svg` | `"dock_to_right"` |
+| Shipped | `subscriptions` | `rcarmo.subscriptions` | `OBS` | `assets/icons/{light,dark}/subscriptions.svg` | `"dock_to_right"` |
 | #6 | `telemetry` | `rcarmo.telemetry` | `OBS` | `assets/icons/{light,dark}/telemetry.svg` | `"steps"` |
 | #7 | `editor` | `rcarmo.editor` | `STUDIO` | `assets/icons/{light,dark}/editor.svg` | `"code"` |
 | #8 | `office` | `rcarmo.office` | `STUDIO` | `assets/icons/{light,dark}/office.svg` | `"description"` |

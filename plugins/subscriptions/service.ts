@@ -1,4 +1,4 @@
-// Per-account allowance caching, in-flight deduplication, Retry-After backoff, and secret redaction
+// Per-account subscription caching, in-flight deduplication, Retry-After backoff, and secret redaction
 // adapted from `rcarmo/piclaw` (`runtime/src/agent-pool/subscription-allowances/index.ts`).
 
 import { createHash } from "node:crypto";
@@ -17,22 +17,22 @@ import {
 	fetchRadiusUsage,
 	fetchXaiSubscriptionUsage,
 } from "./adapters.ts";
-import type { AllowanceAccount, AllowanceProvider, SubscriptionUsage } from "./contract.ts";
+import type { SubscriptionAccount, SubscriptionProvider, SubscriptionUsage } from "./contract.ts";
 import { SubscriptionUsageError } from "./window-math.ts";
 
-export interface ResolvedAllowanceCredential {
+export interface ResolvedSubscriptionCredential {
 	readonly providerId: ProviderId;
 	readonly thingKind?: KindName | undefined;
 	readonly accountName: string;
-	readonly provider: AllowanceProvider;
+	readonly provider: SubscriptionProvider;
 	readonly token: string;
 	readonly accountId?: string | undefined;
 	readonly enterpriseUrl?: string | undefined;
 	readonly gatewayUrl?: string | undefined;
 }
 
-export interface AllowanceServiceOptions {
-	readonly listAccounts: () => Promise<readonly ResolvedAllowanceCredential[]>;
+export interface SubscriptionServiceOptions {
+	readonly listAccounts: () => Promise<readonly ResolvedSubscriptionCredential[]>;
 	readonly fetcher?: Fetcher | undefined;
 	readonly now?: (() => number) | undefined;
 	readonly redact?: ((text: string, secret: string) => string) | undefined;
@@ -44,7 +44,7 @@ function defaultRedact(text: string, secret: string): string {
 		.replace(/token\s+\S+/gi, "token [redacted]");
 }
 
-function credentialDigest(cred: ResolvedAllowanceCredential): string {
+function credentialDigest(cred: ResolvedSubscriptionCredential): string {
 	return createHash("sha256")
 		.update(
 			JSON.stringify([
@@ -58,7 +58,7 @@ function credentialDigest(cred: ResolvedAllowanceCredential): string {
 		.digest("hex");
 }
 
-async function queryProvider(cred: ResolvedAllowanceCredential, fetchUsage: Fetcher): Promise<SubscriptionUsage> {
+async function queryProvider(cred: ResolvedSubscriptionCredential, fetchUsage: Fetcher): Promise<SubscriptionUsage> {
 	switch (cred.provider) {
 		case "anthropic":
 			return fetchAnthropicSubscriptionUsage(cred.token, fetchUsage);
@@ -84,7 +84,7 @@ async function queryProvider(cred: ResolvedAllowanceCredential, fetchUsage: Fetc
 	}
 }
 
-export function createAllowanceService(options: AllowanceServiceOptions) {
+export function createSubscriptionService(options: SubscriptionServiceOptions) {
 	const fetchUsage = boundedUsageFetcher(options.fetcher ?? fetch);
 	const now = options.now ?? Date.now;
 	const redact = options.redact ?? defaultRedact;
@@ -95,16 +95,16 @@ export function createAllowanceService(options: AllowanceServiceOptions) {
 			readonly key: string;
 			readonly next: number;
 			readonly manual: number;
-			readonly account: AllowanceAccount;
+			readonly account: SubscriptionAccount;
 		}
 	>();
-	const pending = new Map<ProviderId, Promise<AllowanceAccount | null>>();
+	const pending = new Map<ProviderId, Promise<SubscriptionAccount | null>>();
 
 	async function refreshOne(
-		cred: ResolvedAllowanceCredential,
+		cred: ResolvedSubscriptionCredential,
 		manual: boolean,
 		recheckKey: () => Promise<string | null>,
-	): Promise<AllowanceAccount | null> {
+	): Promise<SubscriptionAccount | null> {
 		const key = credentialDigest(cred);
 		let cached = cache.get(cred.providerId);
 		if (cached?.key !== key) {
@@ -123,7 +123,7 @@ export function createAllowanceService(options: AllowanceServiceOptions) {
 					};
 		}
 
-		let account: AllowanceAccount;
+		let account: SubscriptionAccount;
 		let retryMs = 0;
 		try {
 			const usage = await queryProvider(cred, fetchUsage);
@@ -140,7 +140,7 @@ export function createAllowanceService(options: AllowanceServiceOptions) {
 			if (err instanceof SubscriptionUsageError) {
 				retryMs = (err.retryAfterSeconds ?? 0) * 1000;
 			}
-			const rawMessage = err instanceof SubscriptionUsageError ? err.message : "Unable to check allowances.";
+			const rawMessage = err instanceof SubscriptionUsageError ? err.message : "Unable to check subscriptions.";
 			account = {
 				providerId: cred.providerId,
 				...(cred.thingKind !== undefined ? { thingKind: cred.thingKind } : {}),
@@ -172,10 +172,10 @@ export function createAllowanceService(options: AllowanceServiceOptions) {
 	}
 
 	function readOne(
-		cred: ResolvedAllowanceCredential,
+		cred: ResolvedSubscriptionCredential,
 		manual: boolean,
 		recheckKey: () => Promise<string | null>,
-	): Promise<AllowanceAccount | null> {
+	): Promise<SubscriptionAccount | null> {
 		const inFlight = pending.get(cred.providerId);
 		if (inFlight !== undefined) return inFlight;
 		const req = refreshOne(cred, manual, recheckKey)
@@ -188,8 +188,8 @@ export function createAllowanceService(options: AllowanceServiceOptions) {
 	return async (
 		filterProviderId?: ProviderId | undefined,
 		manual = false,
-		listOverride?: () => Promise<readonly ResolvedAllowanceCredential[]>,
-	): Promise<AllowanceAccount[]> => {
+		listOverride?: () => Promise<readonly ResolvedSubscriptionCredential[]>,
+	): Promise<SubscriptionAccount[]> => {
 		const listFn = listOverride ?? options.listAccounts;
 		const discovered = await listFn();
 		const byId = new Map(discovered.map((c) => [c.providerId, c]));
@@ -207,6 +207,6 @@ export function createAllowanceService(options: AllowanceServiceOptions) {
 				}),
 			),
 		);
-		return settled.filter((item): item is AllowanceAccount => item !== null);
+		return settled.filter((item): item is SubscriptionAccount => item !== null);
 	};
 }

@@ -73,6 +73,8 @@ export interface IconManifestItem {
 	darkAssetPath: string;
 }
 
+export const DEFAULT_ICON_SLUG = "_default";
+
 function itemPaths(slug: string) {
 	return {
 		assetPath: `assets/icons/${slug}.svg`,
@@ -179,16 +181,16 @@ export const ICON_ITEMS: readonly IconManifestItem[] = [
 		...itemPaths("usage"),
 	},
 	{
-		slug: "allowances",
-		title: "Allowances",
-		pluginName: "rcarmo.allowances",
+		slug: "subscriptions",
+		title: "Subscriptions",
+		pluginName: "rcarmo.subscriptions",
 		issueNumber: 30,
 		tier: "tier2",
 		tierLabel: "OBS",
 		roamManifestIcon: "dock_to_right",
 		subtitle: "Subscription & Credit Meters",
 		summary: "Kintsugi and PiClaw subscription windows, pace markers, reset forecasts, and multi-account credit balances.",
-		...itemPaths("allowances"),
+		...itemPaths("subscriptions"),
 	},
 	{
 		slug: "telemetry",
@@ -435,7 +437,34 @@ function isoFaceQuads(
 	});
 }
 
+const PACKAGE_CUBE_SPEC: IconGeometrySpec = {
+	wire: [
+		`<polygon points="32,13 49,22.5 49,41.5 32,51 15,41.5 15,22.5"/>`,
+		`<path d="M15 22.5L32 32L49 22.5M32 32V51"/>`,
+	],
+	groups: [],
+	polygons: [
+		...isoFaceQuads([32, 13], [17, 9.5], [-17, 9.5], [
+			[0, 0, "yellow"],
+			[1, 0, "coral"],
+			[1, 1, "yellow"],
+		]),
+		...isoFaceQuads([15, 22.5], [17, 9.5], [0, 19], [
+			[0, 0, "blue"],
+			[1, 0, "cyan"],
+			[0, 1, "green"],
+			[1, 1, "blue"],
+		]),
+		...isoFaceQuads([32, 32], [17, -9.5], [0, 19], [
+			[0, 0, "coral"],
+			[1, 0, "green"],
+			[0, 1, "yellow"],
+		]),
+	],
+};
+
 export const ICON_SPECS: Record<string, IconGeometrySpec> = {
+	_default: PACKAGE_CUBE_SPEC,
 	brand: {
 		wire: [
 			`<rect x="14" y="14" width="36" height="36" rx="6"/>`,
@@ -605,7 +634,7 @@ export const ICON_SPECS: Record<string, IconGeometrySpec> = {
 			},
 		],
 	},
-	allowances: {
+	subscriptions: {
 		wire: [
 			`<rect x="14" y="15" width="36" height="34" rx="4"/>`,
 			`<path d="M25 15V49M29 25H46M29 35H46M29 45H46"/>`,
@@ -835,31 +864,7 @@ export const ICON_SPECS: Record<string, IconGeometrySpec> = {
 			},
 		],
 	},
-	restic: {
-		wire: [
-			`<polygon points="32,13 49,22.5 49,41.5 32,51 15,41.5 15,22.5"/>`,
-			`<path d="M15 22.5L32 32L49 22.5M32 32V51"/>`,
-		],
-		groups: [],
-		polygons: [
-			...isoFaceQuads([32, 13], [17, 9.5], [-17, 9.5], [
-				[0, 0, "yellow"],
-				[1, 0, "coral"],
-				[1, 1, "yellow"],
-			]),
-			...isoFaceQuads([15, 22.5], [17, 9.5], [0, 19], [
-				[0, 0, "blue"],
-				[1, 0, "cyan"],
-				[0, 1, "green"],
-				[1, 1, "blue"],
-			]),
-			...isoFaceQuads([32, 32], [17, -9.5], [0, 19], [
-				[0, 0, "coral"],
-				[1, 0, "green"],
-				[0, 1, "yellow"],
-			]),
-		],
-	},
+	restic: PACKAGE_CUBE_SPEC,
 	keepass: {
 		wire: [`<path d="M22 27V21A10 10 0 0 1 42 21V27"/>`, `<rect x="16" y="27" width="32" height="22" rx="4"/>`],
 		groups: [
@@ -1031,7 +1036,7 @@ function renderCellsXml(
  *  - `"adaptive"`: CSS custom-property (`--pmw-*`) layers with light fallbacks (zero `<style>` tag, ideal for inline HTML)
  */
 export function renderMosaicIconInner(slug: string, scheme: IconColorScheme = "adaptive"): string {
-	const spec = ICON_SPECS[slug];
+	const spec = ICON_SPECS[slug] ?? ICON_SPECS[DEFAULT_ICON_SLUG];
 	if (!spec) throw new Error(`Unknown icon slug: ${slug}`);
 	const colors = resolveColorMap(scheme);
 	return [
@@ -1049,7 +1054,7 @@ export function renderMosaicIconInner(slug: string, scheme: IconColorScheme = "a
  * used at small icon sizes (`<= 24px`) with `viewBox="8 8 48 48"` so small icons match native UI icons.
  */
 export function renderMosaicGlyphInner(slug: string, scheme: IconColorScheme = "adaptive"): string {
-	const spec = ICON_SPECS[slug];
+	const spec = ICON_SPECS[slug] ?? ICON_SPECS[DEFAULT_ICON_SLUG];
 	if (!spec) throw new Error(`Unknown icon slug: ${slug}`);
 	const colors = resolveColorMap(scheme);
 	return [
@@ -1085,7 +1090,7 @@ function svgElementToJsx(xml: string, indent: string): string {
  * native `--semantic-color-*` light/dark tokens as well as catalog `--pmw-*` variables.
  */
 export function renderPluginIconTsx(slug: string, componentName: string): string {
-	const spec = ICON_SPECS[slug];
+	const spec = ICON_SPECS[slug] ?? ICON_SPECS[DEFAULT_ICON_SLUG];
 	if (!spec) throw new Error(`Unknown icon slug: ${slug}`);
 	const wireLines = spec.wire.map((w) => svgElementToJsx(w, "\t\t\t\t")).join("\n");
 	const cellLines = renderCellsXml(
@@ -1244,6 +1249,9 @@ if (import.meta.main) {
 		writeFileSync(join(lightDir, `${item.slug}.svg`), renderMosaicIcon(item.slug, "light"), "utf8");
 		writeFileSync(join(darkDir, `${item.slug}.svg`), renderMosaicIcon(item.slug, "dark"), "utf8");
 	}
+	writeFileSync(join(iconsDir, `${DEFAULT_ICON_SLUG}.svg`), renderMosaicIcon(DEFAULT_ICON_SLUG, "adaptive"), "utf8");
+	writeFileSync(join(lightDir, `${DEFAULT_ICON_SLUG}.svg`), renderMosaicIcon(DEFAULT_ICON_SLUG, "light"), "utf8");
+	writeFileSync(join(darkDir, `${DEFAULT_ICON_SLUG}.svg`), renderMosaicIcon(DEFAULT_ICON_SLUG, "dark"), "utf8");
 
 	const manifest = {
 		version: 2,
@@ -1261,13 +1269,16 @@ if (import.meta.main) {
 	if (existsSync(pluginsDir)) {
 		for (const entry of readdirSync(pluginsDir, { withFileTypes: true })) {
 			if (!entry.isDirectory() || entry.name.startsWith(".")) continue;
-			if (ICON_SPECS[entry.name]) {
-				writeFileSync(join(pluginsDir, entry.name, "icon.svg"), renderMosaicIcon(entry.name, "adaptive"), "utf8");
-				const tsxPath = join(pluginsDir, entry.name, "icon.tsx");
-				if (existsSync(tsxPath)) {
-					const compName = `${entry.name[0]!.toUpperCase()}${entry.name.slice(1)}Icon`;
-					writeFileSync(tsxPath, renderPluginIconTsx(entry.name, compName), "utf8");
-				}
+			const specSlug = ICON_SPECS[entry.name] ? entry.name : DEFAULT_ICON_SLUG;
+			writeFileSync(join(pluginsDir, entry.name, "icon.svg"), renderMosaicIcon(specSlug, "adaptive"), "utf8");
+			const tsxPath = join(pluginsDir, entry.name, "icon.tsx");
+			const hasWebFacet =
+				existsSync(tsxPath) ||
+				existsSync(join(pluginsDir, entry.name, "web.tsx")) ||
+				existsSync(join(pluginsDir, entry.name, "web.ts"));
+			if (hasWebFacet) {
+				const compName = `${entry.name[0]!.toUpperCase()}${entry.name.slice(1)}Icon`;
+				writeFileSync(tsxPath, renderPluginIconTsx(entry.name, compName), "utf8");
 			}
 		}
 	}

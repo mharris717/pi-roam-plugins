@@ -1,4 +1,4 @@
-// Shared wire contract, data schemas, and personal preferences for `rcarmo.allowances`.
+// Shared wire contract, data schemas, and personal preferences for `rcarmo.subscriptions`.
 
 import {
 	arr,
@@ -18,7 +18,7 @@ import {
 	union,
 } from "@earendil-works/pi-roam/v1";
 import { ProviderId } from "@earendil-works/pi-roam/v1/providers";
-import { allowancesPlugin } from "./plugin.ts";
+import { subscriptionsPlugin } from "./plugin.ts";
 
 export { messages } from "./messages.ts";
 export {
@@ -31,7 +31,7 @@ export {
 	usageWindowTiming,
 } from "./window-math.ts";
 
-export const ALLOWANCE_PROVIDERS = [
+export const SUBSCRIPTION_PROVIDERS = [
 	"github-copilot",
 	"openai-codex",
 	"openai",
@@ -45,11 +45,11 @@ export const ALLOWANCE_PROVIDERS = [
 	"moonshotai-cn",
 ] as const;
 
-export const AllowanceProvider = oneOf(...ALLOWANCE_PROVIDERS);
-export type AllowanceProvider = Static<typeof AllowanceProvider>;
+export const SubscriptionProvider = oneOf(...SUBSCRIPTION_PROVIDERS);
+export type SubscriptionProvider = Static<typeof SubscriptionProvider>;
 
-export function isAllowanceProvider(value: string): value is AllowanceProvider {
-	return (ALLOWANCE_PROVIDERS as readonly string[]).includes(value);
+export function isSubscriptionProvider(value: string): value is SubscriptionProvider {
+	return (SUBSCRIPTION_PROVIDERS as readonly string[]).includes(value);
 }
 
 export const ReportedAllowanceSchema = obj({
@@ -99,27 +99,27 @@ export const SubscriptionUsageSchema = obj({
 
 export type SubscriptionUsage = Static<typeof SubscriptionUsageSchema>;
 
-export const AllowanceAccountSchema = obj({
+export const SubscriptionAccountSchema = obj({
 	providerId: ProviderId,
 	thingKind: opt(KindName),
 	accountName: str(),
-	provider: AllowanceProvider,
+	provider: SubscriptionProvider,
 	usage: union([SubscriptionUsageSchema, nul()]),
 	stale: bool(),
 	error: union([str(), nul()]),
 });
 
-export type AllowanceAccount = Static<typeof AllowanceAccountSchema>;
+export type SubscriptionAccount = Static<typeof SubscriptionAccountSchema>;
 
-/** Controls whether the fixed Allowances pane appears at the bottom of the Coding sidebar. */
-export const RailPanelPreference = allowancesPlugin.preference<boolean>("rail-panel", {
+/** Controls whether the fixed Subscriptions pane appears at the bottom of the Coding sidebar. */
+export const RailPanelPreference = subscriptionsPlugin.preference<boolean>("rail-panel", {
 	version: 1,
 	schema: bool(),
 	default: true,
 });
 
-/** Owner-only remote contract querying cached subscription & credit allowances on the server. */
-export const Allowances = allowancesPlugin.remote("allowances", {
+/** Owner-only remote contract querying cached subscription & credit balances on the server. */
+export const Subscriptions = subscriptionsPlugin.remote("subscriptions", {
 	version: 1,
 	params: {},
 	hostAddress: () => Server(),
@@ -131,7 +131,7 @@ export const Allowances = allowancesPlugin.remote("allowances", {
 				refresh: opt(bool()),
 				providerId: opt(ProviderId),
 			}),
-			obj({ accounts: arr(AllowanceAccountSchema) }),
+			obj({ accounts: arr(SubscriptionAccountSchema) }),
 		),
 	},
 });

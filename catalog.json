@@ -3,50 +3,6 @@
   "source": "git:github.com/rcarmo/pi-roam-plugins",
   "plugins": [
     {
-      "slug": "allowances",
-      "pluginName": "rcarmo.allowances",
-      "packageName": "@rcarmo/pi-roam-plugin-allowances",
-      "title": "Allowances",
-      "version": "0.2.0",
-      "description": "Kintsugi and PiClaw subscription and credit allowance meters for Pi Roam with sidebar gauges and a session split pane.",
-      "icon": "dock_to_right",
-      "iconSvg": "plugins/allowances/icon.svg",
-      "default": "off",
-      "path": "plugins/allowances",
-      "facets": [
-        "server",
-        "web"
-      ],
-      "requires": [
-        "pi.chrome",
-        "pi.coding",
-        "pi.commands",
-        "pi.preferences",
-        "pi.providers",
-        "pi.secrets",
-        "pi.sessions",
-        "pi.transcript"
-      ],
-      "tags": [
-        "allowances",
-        "finops",
-        "quotas",
-        "usage"
-      ],
-      "compatibleVersions": "^1.10.0",
-      "homepage": "https://rcarmo.github.io/pi-roam-plugins/plugins/allowances/",
-      "install": {
-        "source": "git:github.com/rcarmo/pi-roam-plugins",
-        "enable": "pi-roam plugin on rcarmo.allowances"
-      },
-      "updatedAt": "2026-12-23",
-      "owner": {
-        "login": "rcarmo",
-        "url": "https://github.com/rcarmo"
-      },
-      "contributors": []
-    },
-    {
       "slug": "powertoys",
       "pluginName": "rcarmo.powertoys",
       "packageName": "@rcarmo/pi-roam-plugin-powertoys",
@@ -114,6 +70,50 @@
       "install": {
         "source": "git:github.com/rcarmo/pi-roam-plugins",
         "enable": "pi-roam plugin on rcarmo.sample"
+      },
+      "updatedAt": "2026-12-23",
+      "owner": {
+        "login": "rcarmo",
+        "url": "https://github.com/rcarmo"
+      },
+      "contributors": []
+    },
+    {
+      "slug": "subscriptions",
+      "pluginName": "rcarmo.subscriptions",
+      "packageName": "@rcarmo/pi-roam-plugin-subscriptions",
+      "title": "Subscriptions",
+      "version": "0.1.0",
+      "description": "Kintsugi and PiClaw subscription and credit meters for Pi Roam with a fixed bottom sidebar pane, permanent footer gauge, and session split pane.",
+      "icon": "dock_to_right",
+      "iconSvg": "plugins/subscriptions/icon.svg",
+      "default": "off",
+      "path": "plugins/subscriptions",
+      "facets": [
+        "server",
+        "web"
+      ],
+      "requires": [
+        "pi.chrome",
+        "pi.coding",
+        "pi.commands",
+        "pi.preferences",
+        "pi.providers",
+        "pi.secrets",
+        "pi.sessions",
+        "pi.transcript"
+      ],
+      "tags": [
+        "finops",
+        "quotas",
+        "subscriptions",
+        "usage"
+      ],
+      "compatibleVersions": "^1.10.0",
+      "homepage": "https://rcarmo.github.io/pi-roam-plugins/plugins/subscriptions/",
+      "install": {
+        "source": "git:github.com/rcarmo/pi-roam-plugins",
+        "enable": "pi-roam plugin on rcarmo.subscriptions"
       },
       "updatedAt": "2026-12-23",
       "owner": {

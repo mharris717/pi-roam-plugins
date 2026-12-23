@@ -15,6 +15,7 @@ import { join, resolve } from "node:path";
 import {
 	ADAPTIVE_SVG_STYLE,
 	DARK_ICON_THEME,
+	DEFAULT_ICON_SLUG,
 	ICON_ITEMS,
 	type IconColorScheme,
 	LIGHT_ICON_THEME,
@@ -156,6 +157,21 @@ export function checkRepoIcons(repoRoot: string): string[] {
 		}
 	}
 
+	const defaultVariants: readonly [string, IconColorScheme][] = [
+		[`assets/icons/${DEFAULT_ICON_SLUG}.svg`, "adaptive"],
+		[`assets/icons/light/${DEFAULT_ICON_SLUG}.svg`, "light"],
+		[`assets/icons/dark/${DEFAULT_ICON_SLUG}.svg`, "dark"],
+	];
+	for (const [relPath, scheme] of defaultVariants) {
+		const fullPath = join(repoRoot, relPath);
+		if (!existsSync(fullPath)) {
+			errors.push(`Missing default icon asset: ${relPath}`);
+			continue;
+		}
+		const svg = readFileSync(fullPath, "utf8");
+		errors.push(...validateMosaicSvg(svg, relPath, scheme));
+	}
+
 	const pluginsDir = join(repoRoot, "plugins");
 	if (existsSync(pluginsDir)) {
 		const slugs = readdirSync(pluginsDir, { withFileTypes: true })
@@ -171,11 +187,14 @@ export function checkRepoIcons(repoRoot: string): string[] {
 			} else {
 				const svg = readFileSync(pluginIconSvg, "utf8");
 				errors.push(...validateMosaicSvg(svg, `plugins/${slug}/icon.svg`, "adaptive"));
-				const canonicalPath = join(repoRoot, "assets", "icons", `${slug}.svg`);
+				const slugIconPath = join(repoRoot, "assets", "icons", `${slug}.svg`);
+				const canonicalPath = existsSync(slugIconPath)
+					? slugIconPath
+					: join(repoRoot, "assets", "icons", `${DEFAULT_ICON_SLUG}.svg`);
 				if (existsSync(canonicalPath)) {
 					const canonical = readFileSync(canonicalPath, "utf8");
 					if (svg !== canonical) {
-						errors.push(`plugins/${slug}/icon.svg differs from canonical assets/icons/${slug}.svg`);
+						errors.push(`plugins/${slug}/icon.svg differs from canonical ${canonicalPath}`);
 					}
 				}
 			}

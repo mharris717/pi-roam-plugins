@@ -1,11 +1,11 @@
-// Generated theme-adaptive Pi Mosaic & Wire icon component for `allowances` (see DESIGN.md).
+// Generated theme-adaptive Pi Mosaic & Wire icon component for `subscriptions` (see DESIGN.md).
 import type { SVGProps } from "react";
 
-export interface AllowancesIconProps extends SVGProps<SVGSVGElement> {
+export interface SubscriptionsIconProps extends SVGProps<SVGSVGElement> {
 	readonly size?: number | string;
 }
 
-export function AllowancesIcon({ size = 20, ...props }: AllowancesIconProps) {
+export function SubscriptionsIcon({ size = 20, ...props }: SubscriptionsIconProps) {
 	const named = props["aria-label"] != null || props["aria-labelledby"] != null;
 	const rawSize = props.width ?? size;
 	const numericSize = typeof rawSize === "number" ? rawSize : Number.parseFloat(String(rawSize));
@@ -21,7 +21,7 @@ export function AllowancesIcon({ size = 20, ...props }: AllowancesIconProps) {
 			role={props.role ?? (named ? "img" : undefined)}
 			aria-hidden={props["aria-hidden"] ?? (named ? undefined : true)}
 			focusable={props.focusable ?? "false"}
-			data-allowances-icon=""
+			data-subscriptions-icon=""
 		>
 			{compact ? null : (
 				<>

@@ -145,18 +145,18 @@
       "darkAssetPath": "assets/icons/dark/usage.svg"
     },
     {
-      "slug": "allowances",
-      "title": "Allowances",
-      "pluginName": "rcarmo.allowances",
+      "slug": "subscriptions",
+      "title": "Subscriptions",
+      "pluginName": "rcarmo.subscriptions",
       "issueNumber": 30,
       "tier": "tier2",
       "tierLabel": "OBS",
       "roamManifestIcon": "dock_to_right",
       "subtitle": "Subscription & Credit Meters",
       "summary": "Kintsugi and PiClaw subscription windows, pace markers, reset forecasts, and multi-account credit balances.",
-      "assetPath": "assets/icons/allowances.svg",
-      "lightAssetPath": "assets/icons/light/allowances.svg",
-      "darkAssetPath": "assets/icons/dark/allowances.svg"
+      "assetPath": "assets/icons/subscriptions.svg",
+      "lightAssetPath": "assets/icons/light/subscriptions.svg",
+      "darkAssetPath": "assets/icons/dark/subscriptions.svg"
     },
     {
       "slug": "telemetry",

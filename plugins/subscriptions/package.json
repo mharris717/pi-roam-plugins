@@ -1,10 +1,10 @@
 {
-	"name": "@rcarmo/pi-roam-plugin-allowances",
-	"version": "0.2.0",
-	"description": "Kintsugi and PiClaw subscription and credit allowance meters for Pi Roam with sidebar gauges and a session split pane.",
+	"name": "@rcarmo/pi-roam-plugin-subscriptions",
+	"version": "0.1.0",
+	"description": "Kintsugi and PiClaw subscription and credit meters for Pi Roam with a fixed bottom sidebar pane, permanent footer gauge, and session split pane.",
 	"type": "module",
 	"license": "MIT",
-	"homepage": "https://rcarmo.github.io/pi-roam-plugins/plugins/allowances/",
+	"homepage": "https://rcarmo.github.io/pi-roam-plugins/plugins/subscriptions/",
 	"exports": {
 		"./contract": "./contract.ts",
 		"./contract.web": "./contract.web.ts"
@@ -22,7 +22,7 @@
 		"owner": "rcarmo",
 		"contributors": [],
 		"tags": [
-			"allowances",
+			"subscriptions",
 			"finops",
 			"quotas",
 			"usage"

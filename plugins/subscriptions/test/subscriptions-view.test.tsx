@@ -7,8 +7,8 @@ import { type PageStandIns, pageStandIns } from "@earendil-works/pi-roam/v1/test
 import { useRegistry } from "@earendil-works/pi-roam/v1/web";
 import { PageRoot } from "@earendil-works/pi-roam/v1/web/kit";
 import { waitFor } from "@testing-library/dom";
-import { type AllowanceAccount, Allowances, RailPanelPreference } from "../contract.ts";
-import allowancesWeb from "../web.tsx";
+import { RailPanelPreference, type SubscriptionAccount, Subscriptions } from "../contract.ts";
+import subscriptionsWeb from "../web.tsx";
 
 const pi = ids.workspace("pi");
 const ownerPerson = ids.person("owner");
@@ -16,7 +16,7 @@ const ownerPerson = ids.person("owner");
 const copilotId = ids.thing("copilot", ModelProvider);
 const radiusId = ids.thing("radius", ModelProvider);
 
-const COPILOT_ACCOUNT: AllowanceAccount = {
+const COPILOT_ACCOUNT: SubscriptionAccount = {
 	providerId: copilotId,
 	thingKind: "pi.providers.github-copilot" as KindName,
 	accountName: "GitHub Copilot",
@@ -41,7 +41,7 @@ const COPILOT_ACCOUNT: AllowanceAccount = {
 	},
 };
 
-const RADIUS_ACCOUNT: AllowanceAccount = {
+const RADIUS_ACCOUNT: SubscriptionAccount = {
 	providerId: radiusId,
 	thingKind: "pi.providers.radius" as KindName,
 	accountName: "Radius Credits",
@@ -64,10 +64,10 @@ function Root() {
 }
 
 let page: PageStandIns | undefined;
-let servedAccounts: AllowanceAccount[] = [];
+let servedAccounts: SubscriptionAccount[] = [];
 let listCalls = 0;
 
-async function startPage(accounts: AllowanceAccount[], address = "/?modal=pi.chrome.me/allowances") {
+async function startPage(accounts: SubscriptionAccount[], address = "/?modal=pi.chrome.me/subscriptions") {
 	servedAccounts = accounts;
 	listCalls = 0;
 	page = await pageStandIns(
@@ -82,7 +82,7 @@ async function startPage(accounts: AllowanceAccount[], address = "/?modal=pi.chr
 				{
 					serve: (host) => {
 						host.serve(
-							Allowances,
+							Subscriptions,
 							() => ({
 								list: async ({ providerId }) => {
 									listCalls++;
@@ -111,7 +111,7 @@ async function startPage(accounts: AllowanceAccount[], address = "/?modal=pi.chr
 				"layout",
 				"coding",
 			],
-			facets: [{ name: "rcarmo.allowances", facet: allowancesWeb }],
+			facets: [{ name: "rcarmo.subscriptions", facet: subscriptionsWeb }],
 			address,
 		},
 		context,
@@ -131,41 +131,47 @@ afterEach(async () => {
 	}
 });
 
-it("hides the sidebar dock and pacing legend completely when no supported provider is connected", async () => {
+it("hides the sidebar dock, footer gauge, and pacing legend when no supported provider is connected", async () => {
 	const activePage = await startPage([]);
 	await waitFor(() => {
-		assert.ok(document.querySelector("[data-allowances-settings]") !== null);
+		assert.ok(document.querySelector("[data-subscriptions-settings]") !== null);
 		assert.equal(listCalls, 1);
 	});
 
-	assert.equal(document.querySelector("[data-allowances-rail]"), null, "no empty sidebar pane when 0 accounts");
-	assert.equal(document.querySelector("[data-allowances-legend]"), null, "no legend when 0 accounts");
-	assert.equal(document.querySelector("[data-allowances-compact]"), null, "no compact gauge when 0 accounts");
+	assert.equal(document.querySelector("[data-subscriptions-rail]"), null, "no empty sidebar pane when 0 accounts");
+	assert.equal(document.querySelector("[data-subscriptions-legend]"), null, "no legend when 0 accounts");
+	assert.equal(document.querySelector("[data-subscriptions-foot-gauge]"), null, "no footer gauge when 0 accounts");
 	assert.deepEqual(activePage.errors, []);
 });
 
-it("docks at the bottom of the sidebar, updates with the active chat provider, and shows a compact gauge when collapsed", async () => {
+it("docks at the bottom of the sidebar, mounts a permanent rich-popover gauge beside Inbox, tracks the active chat provider, and stays visible when collapsed", async () => {
 	const activePage = await startPage([RADIUS_ACCOUNT, COPILOT_ACCOUNT]);
 
 	await waitFor(() => {
-		assert.ok(document.querySelector("[data-allowances-settings]") !== null);
-		const rail = document.querySelector<HTMLElement>("[data-allowances-rail]");
+		assert.ok(document.querySelector("[data-subscriptions-settings]") !== null);
+		const rail = document.querySelector<HTMLElement>("[data-subscriptions-rail]");
 		assert.ok(rail !== null, "renders fixed bottom sidebar pane");
-		assert.equal(rail.querySelectorAll("[data-allowance-account]").length, 2, "renders both connected providers");
+		assert.equal(rail.querySelectorAll("[data-subscription-account]").length, 2, "renders both connected providers");
 		assert.ok(
-			rail.querySelector("[data-allowances-legend]") !== null,
+			rail.querySelector("[data-subscriptions-legend]") !== null,
 			"renders legend when window provider connected",
 		);
 	});
 
-	// Verify the dock sits at the bottom of the sidebar immediately before `[data-coding-rail-foot]` (not inside scroll)
+	// Verify the dock sits at the bottom of the sidebar immediately before `[data-coding-rail-foot]` (outside scroll)
 	const dock = document.querySelector<HTMLElement>("[data-coding-sidebar] [data-rcarmo-rail-dock]");
 	const foot = document.querySelector<HTMLElement>("[data-coding-sidebar] [data-coding-rail-foot]");
-	const slot = dock?.querySelector<HTMLElement>('[data-rcarmo-rail-slot="allowances"]') ?? null;
+	const slot = dock?.querySelector<HTMLElement>('[data-rcarmo-rail-slot="subscriptions"]') ?? null;
 	assert.ok(dock !== null && foot !== null && slot !== null, "mounts bottom dock slot");
 	assert.equal(dock.nextElementSibling, foot, "docks immediately above [data-coding-rail-foot]");
 	assert.equal(dock.closest("[data-coding-rail-scroll]"), null, "sits outside scrolling places/sessions list");
 	assert.equal(slot.style.order, "10", "reserves order 10 so CPU pane at order 20 docks below it");
+
+	// Verify permanent gauge sits inside `[data-coding-rail-foot]` directly beside `[data-coding-inbox-entry]`
+	const footSlot = foot.querySelector<HTMLElement>("[data-rcarmo-foot-gauge-slot]");
+	const inboxEntry = foot.querySelector<HTMLElement>("[data-coding-inbox-entry]");
+	assert.ok(footSlot !== null && inboxEntry !== null, "mounts permanent footer gauge slot beside Inbox");
+	assert.equal(footSlot.nextElementSibling, inboxEntry, "stands immediately before Inbox icon");
 
 	// Simulate active chat composer switching its selected model/provider to GitHub Copilot
 	const fakeComposer = document.createElement("div");
@@ -174,38 +180,67 @@ it("docks at the bottom of the sidebar, updates with the active chat provider, a
 	document.body.append(fakeComposer);
 
 	await waitFor(() => {
-		const rail = document.querySelector<HTMLElement>("[data-allowances-rail]")!;
-		const cards = [...rail.querySelectorAll<HTMLDetailsElement>("[data-allowance-account]")];
-		assert.equal(cards[0]?.dataset.allowanceAccount, copilotId, "moves active chat provider to top");
+		const rail = document.querySelector<HTMLElement>("[data-subscriptions-rail]")!;
+		const cards = [...rail.querySelectorAll<HTMLDetailsElement>("[data-subscription-account]")];
+		assert.equal(cards[0]?.dataset.subscriptionAccount, copilotId, "moves active chat provider to top");
 		assert.equal(cards[0]?.open, true, "expands active chat provider");
 		assert.equal(cards[1]?.open, false, "collapses inactive provider in compact bottom rail");
+		const footGauge = foot.querySelector<HTMLButtonElement>("[data-subscriptions-foot-gauge]");
+		assert.equal(
+			footGauge?.dataset.subscriptionsFootGauge,
+			copilotId,
+			"updates permanent footer gauge to active provider",
+		);
 	});
 
-	// Collapse the desktop sidebar and verify the active allowance icon/ring gauge stays visible
+	// Click the permanent footer gauge to open the rich Context/Cache-style Popover
+	const footGaugeBtn = foot.querySelector<HTMLButtonElement>("[data-subscriptions-foot-gauge]")!;
+	await activePage.user.click(footGaugeBtn);
+
+	await waitFor(() => {
+		const pop = document.querySelector<HTMLElement>("[data-subscriptions-popover]");
+		assert.ok(pop !== null, "opens rich detail popover from permanent footer gauge");
+		assert.ok(
+			pop.querySelector("[data-subscriptions-headline]")?.textContent?.includes("65% left"),
+			"renders headline remaining percentage in rich popover",
+		);
+		assert.equal(
+			pop.querySelectorAll("[data-subscriptions-pop-account]").length,
+			2,
+			"renders rich breakdown sections for connected accounts",
+		);
+	});
+
+	// Collapse the desktop sidebar and verify the permanent gauge beside Inbox remains visible
 	const collapseBtn = document.querySelector<HTMLElement>("[data-coding-rail-collapse]");
 	assert.ok(collapseBtn !== null, "finds sidebar collapse trigger");
 	await activePage.user.click(collapseBtn);
 
 	await waitFor(() => {
-		const compact = document.querySelector<HTMLElement>("[data-coding-sidebar] [data-allowances-compact]");
-		assert.ok(compact !== null, "renders compact allowance gauge when sidebar is collapsed");
-		assert.equal(compact.dataset.allowancesCompact, copilotId, "compact gauge tracks active chat provider");
-		assert.ok(
-			compact.querySelector('[data-provider-mark="github-copilot"]') !== null,
-			"renders native GitHub Copilot ProviderMark inside collapsed ring gauge",
+		assert.equal(
+			document.querySelector("[data-subscriptions-rail]"),
+			null,
+			"hides expanded pane when sidebar collapsed",
 		);
+		const compact = document.querySelector<HTMLElement>("[data-coding-sidebar] [data-subscriptions-foot-gauge]");
+		assert.ok(compact !== null, "keeps permanent footer gauge visible when sidebar is collapsed");
+		assert.equal(compact.dataset.subscriptionsFootGauge, copilotId, "tracks active chat provider when collapsed");
 	});
 
-	// Expand sidebar again and uncheck preference -> hides sidebar pane cleanly
+	// Expand sidebar again and uncheck preference -> hides bottom pane while keeping permanent gauge beside Inbox!
 	await activePage.user.click(collapseBtn);
 	const railCheckbox = document.querySelector<HTMLElement>(
-		"[data-allowances-rail-checkbox][role='checkbox'], [data-allowances-rail-checkbox] [role='checkbox']",
+		"[data-subscriptions-rail-checkbox][role='checkbox'], [data-subscriptions-rail-checkbox] [role='checkbox']",
 	);
 	assert.ok(railCheckbox !== null);
 	await activePage.user.click(railCheckbox);
 
 	await waitFor(() => {
-		assert.equal(document.querySelector("[data-allowances-rail]"), null, "hides sidebar pane when unchecked");
+		assert.equal(document.querySelector("[data-subscriptions-rail]"), null, "hides bottom pane when unchecked");
+		assert.ok(
+			document.querySelector("[data-coding-sidebar] [data-subscriptions-foot-gauge]") !== null,
+			"keeps permanent gauge beside Inbox even when bottom pane is unchecked",
+		);
 	});
 
 	fakeComposer.remove();

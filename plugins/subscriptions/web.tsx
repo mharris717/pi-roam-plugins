@@ -1,9 +1,9 @@
-// Web facet for `rcarmo.allowances`: contributes the owner-only fixed bottom sidebar meter
-// (above `[data-coding-rail-foot]`, with a compact circular gauge when the sidebar is collapsed),
-// the splittable session `AllowancesPane` (`SessionParts`), `Your preferences -> Allowances`, and ⌘K commands.
+// Web facet for `rcarmo.subscriptions`: contributes the owner-only frameless bottom sidebar meter,
+// the permanent footer gauge beside Inbox (with a rich Context/Cache-style `Popover`),
+// the splittable session `SubscriptionsPane` (`SessionParts`), `Your preferences -> Subscriptions`, and ⌘K commands.
 
-import "./allowances.css";
-import { IconButton, Stack, Tooltip } from "@earendil-works/elanor-react";
+import "./subscriptions.css";
+import { IconButton, Stack } from "@earendil-works/elanor-react";
 import {
 	BACKGROUND_CONTEXT,
 	defineFacet,
@@ -22,6 +22,7 @@ import {
 	command,
 	DockToRightIcon,
 	ErrorLine,
+	Popover,
 	pageHold,
 	RefreshIcon,
 	RowList,
@@ -31,6 +32,7 @@ import {
 	useHeld,
 	useMe,
 	useMessages,
+	usePopup,
 } from "@earendil-works/pi-roam/v1/web";
 import { MeModalRoute } from "@earendil-works/pi-roam/v1/web/chrome";
 import { openModalRoute } from "@earendil-works/pi-roam/v1/web/kit";
@@ -46,29 +48,29 @@ import {
 import { type CSSProperties, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import {
-	type AllowanceAccount,
-	type AllowanceProvider,
-	Allowances,
 	estimatedTimeToHitLimitSeconds,
 	RailPanelPreference,
 	type ReportedAllowance,
+	type SubscriptionAccount,
+	type SubscriptionProvider,
+	Subscriptions,
 	type UsageWindow,
 	usageWindowTiming,
 } from "./contract.ts";
-import { AllowancesPane } from "./contract.web.ts";
-import { AllowancesIcon } from "./icon.tsx";
+import { SubscriptionsPane } from "./contract.web.ts";
+import { SubscriptionsIcon } from "./icon.tsx";
 import { messages } from "./messages.ts";
-import { allowancesPlugin } from "./plugin.ts";
+import { subscriptionsPlugin } from "./plugin.ts";
 
 const CURRENT = ["current"] as const;
 const CHOICE_MODEL = ["model"] as const;
 const EMPTY_READ = [] as const;
 const POLL_INTERVAL_MS = 60_000;
 const CLOCK_INTERVAL_MS = 15_000;
-/** Shared bottom-dock ordering: Allowances sits at 10 so a CPU/system pane at 20 docks directly below it. */
-const ALLOWANCES_DOCK_ORDER = 10;
+/** Shared bottom-dock ordering: Subscriptions sits at 10 so a CPU/system pane at 20 docks directly below it. */
+const SUBSCRIPTIONS_DOCK_ORDER = 10;
 
-const PROVIDER_META: Readonly<Record<AllowanceProvider, readonly [string, string, KindName]>> = {
+const PROVIDER_META: Readonly<Record<SubscriptionProvider, readonly [string, string, KindName]>> = {
 	"github-copilot": ["GitHub Copilot", "Subscription", "pi.providers.github-copilot" as KindName],
 	"openai-codex": ["OpenAI Codex", "Subscription", "pi.providers.openai-codex" as KindName],
 	openai: ["OpenAI", "ChatGPT OAuth", "pi.providers.openai" as KindName],
@@ -87,7 +89,7 @@ const dateFmt = new Intl.DateTimeFormat(undefined, { dateStyle: "medium", timeSt
 
 function DisclosureChevron() {
 	return (
-		<span aria-hidden="true" className="allowance-chevron">
+		<span aria-hidden="true" className="subscription-chevron">
 			<svg aria-hidden="true" fill="none" height="10" viewBox="0 0 12 12" width="10">
 				<path
 					d="M4.25 2.5L7.75 6L4.25 9.5"
@@ -149,6 +151,7 @@ function buildWindowView(w: UsageWindow, now: number) {
 	const estimate = estimatedTimeToHitLimitSeconds({ reported: w, timing });
 	const resetText =
 		reset === null ? "Reset not reported" : reset <= 0 ? "Reset due" : `Resets in ${fmtDuration(reset / 1000)}`;
+	const resetShort = reset === null ? "–" : reset <= 0 ? "Due now" : `in ${fmtDuration(reset / 1000)}`;
 	const elapsedText =
 		elapsed === null ? "Elapsed not reported" : `${fmtPercent(elapsed)} elapsed${w.periodBasis ? " (est.)" : ""}`;
 	const pace =
@@ -159,41 +162,55 @@ function buildWindowView(w: UsageWindow, now: number) {
 				: `${fmtDuration(Math.abs(diff))} ${diff > 0 ? "ahead of" : "behind"} pace`;
 	const forecast =
 		timing.state !== "active"
-			? "Exhaustion estimate unavailable"
+			? "Unavailable"
 			: w.limitReached || w.usedPercent >= 100
 				? "Limit reached"
 				: Number.isFinite(estimate)
-					? `Est. runs out in ${fmtDuration(estimate)}`
+					? `in ${fmtDuration(estimate)}`
 					: "Not before reset";
 	const { short, label } = windowLabels(w);
 	const used = clampPct(w.usedPercent);
 	const reference = clampPct(elapsed ?? used);
 	const style = {
-		"--allow-shared-end": `${Math.min(used, reference)}%`,
-		"--allow-gap-end": `${Math.max(used, reference)}%`,
-		"--allow-elapsed": `${reference}%`,
-		"--allow-gap": used > reference ? "var(--allow-ahead)" : "var(--allow-behind)",
+		"--sub-shared-end": `${Math.min(used, reference)}%`,
+		"--sub-gap-end": `${Math.max(used, reference)}%`,
+		"--sub-elapsed": `${reference}%`,
+		"--sub-gap": used > reference ? "var(--sub-ahead)" : "var(--sub-behind)",
 	} as CSSProperties;
 	const tooltip = `${label}: ${fmtPercent(w.usedPercent)} used; ${elapsedText}\n${resetText}${w.resetsAt ? ` (${fmtTimestamp(w.resetsAt)})` : ""}\n${pace} · ${forecast}`;
-	return { short, label, style, elapsed, diff, resetText, elapsedText, pace, forecast, tooltip };
+	return {
+		short,
+		label,
+		style,
+		used,
+		reference,
+		elapsed,
+		diff,
+		resetText,
+		resetShort,
+		elapsedText,
+		pace,
+		forecast,
+		tooltip,
+	};
 }
 
-export const OpenAllowancesPaneCommand: Command = {
-	id: allowancesPlugin.id("open-pane"),
+export const OpenSubscriptionsPaneCommand: Command = {
+	id: subscriptionsPlugin.id("open-pane"),
 	title: messages.message("commandOpenPane"),
-	icon: AllowancesIcon,
+	icon: SubscriptionsIcon,
 };
 
-export const ToggleSidebarAllowancesCommand: Command = {
-	id: allowancesPlugin.id("toggle-sidebar"),
+export const ToggleSidebarSubscriptionsCommand: Command = {
+	id: subscriptionsPlugin.id("toggle-sidebar"),
 	title: messages.message("commandToggleSidebar"),
 	icon: DockToRightIcon,
 };
 
-export const OpenAllowancesSettingsCommand: Command = {
-	id: allowancesPlugin.id("open-settings"),
+export const OpenSubscriptionsSettingsCommand: Command = {
+	id: subscriptionsPlugin.id("open-settings"),
 	title: messages.message("commandOpenSettings"),
-	icon: AllowancesIcon,
+	icon: SubscriptionsIcon,
 };
 
 let activeSessionPaneOpener: (() => void) | undefined;
@@ -219,31 +236,31 @@ function useSessionPaneOpener(): (() => void) | undefined {
 
 export default defineFacet((_host, self) => {
 	self.contribute(Translations, messages.translations);
-	pageHold(self, AllowancesPageHold);
-	command(self, OpenAllowancesPaneCommand);
-	command(self, ToggleSidebarAllowancesCommand);
-	command(self, OpenAllowancesSettingsCommand);
+	pageHold(self, SubscriptionsPageHold);
+	command(self, OpenSubscriptionsPaneCommand);
+	command(self, ToggleSidebarSubscriptionsCommand);
+	command(self, OpenSubscriptionsSettingsCommand);
 
 	self.contribute(SessionParts, [
 		sidePart({
-			token: AllowancesPane,
+			token: SubscriptionsPane,
 			title: messages.message("title"),
-			icon: AllowancesIcon,
-			component: AllowancesSidePane,
+			icon: SubscriptionsIcon,
+			component: SubscriptionsSidePane,
 			keepMounted: true,
-			commands: AllowancesSessionCommands,
+			commands: SubscriptionsSessionCommands,
 		}),
 	]);
 
 	preferenceSection(self, {
-		name: "allowances",
+		name: "subscriptions",
 		title: messages.message("title"),
-		icon: AllowancesIcon,
-		component: AllowancesPreferenceSection,
+		icon: SubscriptionsIcon,
+		component: SubscriptionsPreferenceSection,
 	});
 });
 
-function AllowancesPageHold() {
+function SubscriptionsPageHold() {
 	const me = useMe();
 	const isOwner = me?.kind === "person" && me.owner;
 	const prefHold = useHeld(MyPreferences, isOwner ? { key: RailPanelPreference.name } : undefined, CURRENT);
@@ -254,20 +271,24 @@ function AllowancesPageHold() {
 	const [, setRailShown] = usePreference(RailPanelPreference);
 	const action = useAction();
 
-	useCommand(
-		ToggleSidebarAllowancesCommand,
-		isOwner ? () => action.run((ctx) => setRailShown(!railShown, ctx)) : undefined,
-	);
-	useCommand(OpenAllowancesSettingsCommand, isOwner ? () => openModalRoute(MeModalRoute, ["allowances"]) : undefined);
+	const toggleRail = useCallback(() => {
+		void action.run((ctx) => setRailShown(!railShown, ctx));
+	}, [action, railShown, setRailShown]);
 
-	if (!isOwner || !railShown) return null;
-	return <AllowancesBottomDockController />;
+	useCommand(ToggleSidebarSubscriptionsCommand, isOwner ? toggleRail : undefined);
+	useCommand(
+		OpenSubscriptionsSettingsCommand,
+		isOwner ? () => openModalRoute(MeModalRoute, ["subscriptions"]) : undefined,
+	);
+
+	if (!isOwner) return null;
+	return <SubscriptionsBottomDockController onToggleRail={toggleRail} railShown={railShown} />;
 }
 
-function AllowancesSessionCommands({ open }: SideCommandsProps<undefined>) {
+function SubscriptionsSessionCommands({ open }: SideCommandsProps<undefined>) {
 	const me = useMe();
 	const isOwner = me?.kind === "person" && me.owner;
-	useCommand(OpenAllowancesPaneCommand, isOwner ? () => open() : undefined);
+	useCommand(OpenSubscriptionsPaneCommand, isOwner ? () => open() : undefined);
 
 	useEffect(() => {
 		if (!isOwner) return;
@@ -281,8 +302,8 @@ function AllowancesSessionCommands({ open }: SideCommandsProps<undefined>) {
 	return null;
 }
 
-interface AllowancePollState {
-	readonly accounts: readonly AllowanceAccount[];
+interface SubscriptionPollState {
+	readonly accounts: readonly SubscriptionAccount[];
 	readonly loading: boolean;
 	readonly error: string | undefined;
 	readonly now: number;
@@ -291,7 +312,7 @@ interface AllowancePollState {
 }
 
 type StoreSnapshot = {
-	readonly accounts: readonly AllowanceAccount[];
+	readonly accounts: readonly SubscriptionAccount[];
 	readonly loading: boolean;
 	readonly error: string | undefined;
 };
@@ -318,7 +339,7 @@ function triggerSharedLoad(
 		list(
 			args: { refresh?: boolean; providerId?: ProviderId },
 			ctx: ReturnType<typeof withAbortSignal>,
-		): Promise<{ accounts: AllowanceAccount[] }>;
+		): Promise<{ accounts: SubscriptionAccount[] }>;
 	},
 	manual: boolean,
 	targetProviderId?: ProviderId,
@@ -329,6 +350,7 @@ function triggerSharedLoad(
 		sharedInflight.abort();
 	}
 	const controller = new AbortController();
+	const timeoutId = setTimeout(() => controller.abort(), 15_000);
 	sharedInflight = controller;
 	publishStore({ ...sharedSnapshot, loading: true });
 	void client
@@ -354,21 +376,27 @@ function triggerSharedLoad(
 				publishStore({ accounts: nextAccounts, loading: false, error: undefined });
 			},
 			(err: unknown) => {
-				if (controller.signal.aborted) return;
+				if (controller.signal.aborted && sharedInflight !== controller) return;
 				publishStore({
 					accounts: sharedSnapshot.accounts.map((a) => (a.usage ? { ...a, stale: true } : a)),
 					loading: false,
-					error: err instanceof Error ? err.message : "Could not check allowances.",
+					error: err instanceof Error ? err.message : "Could not check subscriptions.",
 				});
 			},
 		)
 		.finally(() => {
-			if (sharedInflight === controller) sharedInflight = null;
+			clearTimeout(timeoutId);
+			if (sharedInflight === controller) {
+				sharedInflight = null;
+				if (sharedSnapshot.loading) {
+					publishStore({ ...sharedSnapshot, loading: false });
+				}
+			}
 		});
 }
 
-function useAllowancesData(enabled: boolean): AllowancePollState {
-	const hold = useHeld(Allowances, enabled ? {} : undefined, EMPTY_READ);
+function useSubscriptionsData(enabled: boolean): SubscriptionPollState {
+	const hold = useHeld(Subscriptions, enabled ? {} : undefined, EMPTY_READ);
 	const client = hold.kind === "ready" ? hold.held.plain : undefined;
 	const clientRef = useRef(client);
 	clientRef.current = client;
@@ -540,7 +568,9 @@ function SessionActiveProviderProbe({
 
 interface DockMount {
 	readonly id: string;
-	readonly slot: HTMLElement;
+	readonly dockSlot: HTMLElement;
+	readonly footGaugeId: string;
+	readonly footGaugeSlot: HTMLElement | null;
 	readonly collapsed: boolean;
 }
 
@@ -551,7 +581,7 @@ function slotKeyOf(el: HTMLElement): string {
 	let id = slotIds.get(el);
 	if (!id) {
 		slotIdSeq += 1;
-		id = `allowances-slot-${slotIdSeq}`;
+		id = `subscriptions-slot-${slotIdSeq}`;
 		slotIds.set(el, id);
 	}
 	return id;
@@ -579,42 +609,85 @@ function ensureDockSlot(footEl: HTMLElement, slotName: string, order: number): H
 	return slot;
 }
 
+/** Ensures a permanent gauge slot inside `[data-coding-rail-foot]` directly beside `[data-coding-inbox-entry]`. */
+function ensureFootGaugeSlot(footEl: HTMLElement): HTMLElement {
+	const anchor =
+		footEl.querySelector<HTMLElement>(":scope > [data-coding-inbox-entry]") ??
+		footEl.querySelector<HTMLElement>(":scope > [data-coding-things-switch]") ??
+		footEl.querySelector<HTMLElement>(":scope > [data-coding-pi-settings]");
+	let slot = footEl.querySelector<HTMLElement>(":scope > [data-rcarmo-foot-gauge-slot]");
+	if (!slot) {
+		slot = document.createElement("span");
+		slot.setAttribute("data-rcarmo-foot-gauge-slot", "");
+	}
+	if (anchor !== null) {
+		if (slot.nextElementSibling !== anchor) {
+			footEl.insertBefore(slot, anchor);
+		}
+	} else if (slot.parentElement !== footEl) {
+		footEl.append(slot);
+	}
+	return slot;
+}
+
 function useSidebarBottomDockSlots(): readonly DockMount[] {
 	const [mounts, setMounts] = useState<readonly DockMount[]>([]);
 
 	useEffect(() => {
-		const createdSlots = new Set<HTMLElement>();
+		const createdDockSlots = new Set<HTMLElement>();
+		const createdFootSlots = new Set<HTMLElement>();
 
 		const sync = () => {
 			const foots = [...document.querySelectorAll<HTMLElement>("[data-coding-rail-foot]")];
 			const next: DockMount[] = [];
-			const seenSlots = new Set<HTMLElement>();
+			const seenDock = new Set<HTMLElement>();
+			const seenFoot = new Set<HTMLElement>();
 
 			for (const foot of foots) {
-				const slot = ensureDockSlot(foot, "allowances", ALLOWANCES_DOCK_ORDER);
-				if (!slot) continue;
-				createdSlots.add(slot);
-				seenSlots.add(slot);
+				const dockSlot = ensureDockSlot(foot, "subscriptions", SUBSCRIPTIONS_DOCK_ORDER);
+				if (!dockSlot) continue;
+				const footGaugeSlot = ensureFootGaugeSlot(foot);
+				createdDockSlots.add(dockSlot);
+				createdFootSlots.add(footGaugeSlot);
+				seenDock.add(dockSlot);
+				seenFoot.add(footGaugeSlot);
 				const sidebar = foot.closest<HTMLElement>("[data-coding-sidebar]");
 				const collapsed = sidebar?.hasAttribute("data-collapsed") ?? false;
-				next.push({ id: slotKeyOf(slot), slot, collapsed });
+				next.push({
+					id: slotKeyOf(dockSlot),
+					dockSlot,
+					footGaugeId: slotKeyOf(footGaugeSlot),
+					footGaugeSlot,
+					collapsed,
+				});
 			}
 
-			for (const staleSlot of [...createdSlots]) {
-				if (!seenSlots.has(staleSlot) || !staleSlot.isConnected) {
+			for (const staleSlot of [...createdDockSlots]) {
+				if (!seenDock.has(staleSlot) || !staleSlot.isConnected) {
 					const parentDock = staleSlot.parentElement;
 					staleSlot.remove();
 					if (parentDock?.hasAttribute("data-rcarmo-rail-dock") && parentDock.childElementCount === 0) {
 						parentDock.remove();
 					}
-					createdSlots.delete(staleSlot);
+					createdDockSlots.delete(staleSlot);
+				}
+			}
+			for (const staleFoot of [...createdFootSlots]) {
+				if (!seenFoot.has(staleFoot) || !staleFoot.isConnected) {
+					staleFoot.remove();
+					createdFootSlots.delete(staleFoot);
 				}
 			}
 
 			setMounts((prev) => {
 				if (
 					prev.length === next.length &&
-					prev.every((p, i) => p.slot === next[i]?.slot && p.collapsed === next[i]?.collapsed)
+					prev.every(
+						(p, i) =>
+							p.dockSlot === next[i]?.dockSlot &&
+							p.footGaugeSlot === next[i]?.footGaugeSlot &&
+							p.collapsed === next[i]?.collapsed,
+					)
 				) {
 					return prev;
 				}
@@ -633,12 +706,15 @@ function useSidebarBottomDockSlots(): readonly DockMount[] {
 
 		return () => {
 			observer.disconnect();
-			for (const slot of createdSlots) {
+			for (const slot of createdDockSlots) {
 				const parentDock = slot.parentElement;
 				slot.remove();
 				if (parentDock?.hasAttribute("data-rcarmo-rail-dock") && parentDock.childElementCount === 0) {
 					parentDock.remove();
 				}
+			}
+			for (const footSlot of createdFootSlots) {
+				footSlot.remove();
 			}
 		};
 	}, []);
@@ -647,10 +723,10 @@ function useSidebarBottomDockSlots(): readonly DockMount[] {
 }
 
 function resolveActiveAccount(
-	accounts: readonly AllowanceAccount[],
+	accounts: readonly SubscriptionAccount[],
 	activeProviderId: ProviderId | undefined,
 	pickerProviderLabel: string | undefined,
-): AllowanceAccount | undefined {
+): SubscriptionAccount | undefined {
 	if (activeProviderId !== undefined) {
 		const byId = accounts.find((a) => a.providerId === activeProviderId);
 		if (byId !== undefined) return byId;
@@ -665,12 +741,28 @@ function resolveActiveAccount(
 	return undefined;
 }
 
-function AllowancesBottomDockController() {
+function orderAccountsByActive(
+	accounts: readonly SubscriptionAccount[],
+	activeAccountId: ProviderId | undefined,
+): readonly SubscriptionAccount[] {
+	if (!activeAccountId) return accounts;
+	const match = accounts.find((a) => a.providerId === activeAccountId);
+	if (!match) return accounts;
+	return [match, ...accounts.filter((a) => a.providerId !== activeAccountId)];
+}
+
+function SubscriptionsBottomDockController({
+	railShown,
+	onToggleRail,
+}: {
+	readonly railShown: boolean;
+	readonly onToggleRail: () => void;
+}) {
 	const domChat = useDomChatContext();
 	const [sessionProviderId, setSessionProviderId] = useState<ProviderId | undefined>(undefined);
 	const effectiveProviderId = domChat.session !== undefined ? sessionProviderId : undefined;
 
-	const state = useAllowancesData(true);
+	const state = useSubscriptionsData(true);
 	const activeAccount = useMemo(
 		() => resolveActiveAccount(state.accounts, effectiveProviderId, domChat.pickerProviderLabel),
 		[state.accounts, effectiveProviderId, domChat.pickerProviderLabel],
@@ -690,9 +782,12 @@ function AllowancesBottomDockController() {
 	const mounts = useSidebarBottomDockSlots();
 	const openPane = useSessionPaneOpener();
 
-	// Hide the sidebar dock completely when no supported provider is connected.
-	const showInSidebar = state.accounts.length > 0;
-	const featured = activeAccount ?? state.accounts[0];
+	const orderedAccounts = useMemo(
+		() => orderAccountsByActive(state.accounts, activeAccountId),
+		[state.accounts, activeAccountId],
+	);
+	const hasConnectedAccounts = orderedAccounts.length > 0;
+	const featured = orderedAccounts[0];
 	const activeKey = `${domChat.session ?? "start"}:${activeAccountId ?? domChat.pickerProviderLabel ?? ""}`;
 
 	return (
@@ -704,49 +799,204 @@ function AllowancesBottomDockController() {
 					session={domChat.session}
 				/>
 			) : null}
-			{showInSidebar
-				? mounts.map((mount) =>
-						createPortal(
-							mount.collapsed && featured !== undefined ? (
-								<CollapsedAllowanceGauge
-									account={featured}
+			{mounts.map((mount) => (
+				<span key={mount.id} style={{ display: "contents" }}>
+					{hasConnectedAccounts && featured !== undefined && mount.footGaugeSlot !== null
+						? createPortal(
+								<PermanentFootSubscriptionGauge
+									accounts={orderedAccounts}
+									collapsed={mount.collapsed}
+									featured={featured}
+									loading={state.loading}
 									now={state.now}
-									onActivate={openPane ?? (() => openModalRoute(MeModalRoute, ["allowances"]))}
-								/>
-							) : (
-								<div className="allowances-root allowances-rail-pane" data-allowances-rail="">
-									<AllowancesPanelContent
+									onOpenPane={openPane}
+									onRefresh={state.refresh}
+									onToggleRail={onToggleRail}
+									railShown={railShown}
+								/>,
+								mount.footGaugeSlot,
+								mount.footGaugeId,
+							)
+						: null}
+					{hasConnectedAccounts && railShown && !mount.collapsed
+						? createPortal(
+								<div className="subscriptions-root subscriptions-rail-pane" data-subscriptions-rail="">
+									<SubscriptionsPanelContent
 										activeAccountId={activeAccountId}
 										activeContextKey={activeKey}
 										compactRail
 										onOpenPane={openPane}
 										state={state}
 									/>
-								</div>
-							),
-							mount.slot,
-							mount.id,
-						),
-					)
-				: null}
+								</div>,
+								mount.dockSlot,
+								mount.id,
+							)
+						: null}
+				</span>
+			))}
 		</>
 	);
 }
 
-function CollapsedAllowanceGauge({
+/** Rich Context/Cache-style figure section inside the permanent Inbox-side gauge Popover (`figures.tsx` parity). */
+function AccountPopoverSection({
 	account,
+	heading,
 	now,
-	onActivate,
 }: {
-	readonly account: AllowanceAccount;
+	readonly account: SubscriptionAccount;
+	readonly heading: "title" | "part";
 	readonly now: number;
-	readonly onActivate: () => void;
 }) {
+	const { t } = useMessages(messages);
 	const [, subtitle, fallbackKind] = PROVIDER_META[account.provider];
 	const markKind = account.thingKind ?? fallbackKind;
-	const windows = account.usage?.windows ?? [];
+	const { usage } = account;
+	const windows = usage?.windows ?? [];
 	const primary = windows.find((w) => w.kind === "primary") ?? windows[0];
-	const balance = account.usage?.balance;
+	const balance = usage?.balance;
+	const planText = usage?.plan ?? subtitle;
+
+	let headline = "–";
+	if (primary !== undefined) {
+		headline = `${fmtPercent(clampPct(100 - primary.usedPercent))} left`;
+	} else if (balance !== undefined) {
+		headline = fmtMoney(balance.currency, balance.available);
+	} else if (account.error !== null) {
+		headline = t("unavailable");
+	}
+
+	const titleInner = (
+		<>
+			<ProviderMark kind={markKind} name={account.accountName} size="13px" />
+			<span>{account.accountName}</span>
+			{planText ? <span className="subscriptions-pop-plan">· {planText}</span> : null}
+		</>
+	);
+
+	if (primary !== undefined) {
+		const view = buildWindowView(primary, now);
+		const sharedPct = Math.min(view.used, view.reference);
+		const gapPct = Math.max(0, Math.max(view.used, view.reference) - sharedPct);
+		const ahead = view.used > view.reference;
+		const matchingQuota = usage?.allowances?.find((q) => q.quotaId === primary.meteredFeature);
+		const usedDetail =
+			matchingQuota && matchingQuota.entitlement !== null && matchingQuota.remaining !== null
+				? `${fmtPercent(primary.usedPercent)} (${numberFmt.format(Math.max(0, matchingQuota.entitlement - matchingQuota.remaining))}/${numberFmt.format(matchingQuota.entitlement)})`
+				: fmtPercent(primary.usedPercent);
+
+		return (
+			<section className="subscriptions-pop-section" data-subscriptions-pop-account={account.providerId}>
+				<header className="subscriptions-pop-head">
+					{heading === "title" ? (
+						<Popover.Title className="subscriptions-pop-title">{titleInner}</Popover.Title>
+					) : (
+						<h3 className="subscriptions-pop-heading">{titleInner}</h3>
+					)}
+					<span className="subscriptions-pop-headline" data-subscriptions-headline="">
+						{headline}
+					</span>
+				</header>
+				<span aria-hidden="true" className="subscriptions-pop-bar">
+					{sharedPct > 0 ? <span data-part="used" style={{ flexGrow: sharedPct / 100 }} /> : null}
+					{gapPct > 0 ? <span data-part={ahead ? "ahead" : "behind"} style={{ flexGrow: gapPct / 100 }} /> : null}
+				</span>
+				<dl className="subscriptions-pop-rows">
+					<div data-part="used">
+						<dt>{t("usedLabel")}</dt>
+						<dd>{usedDetail}</dd>
+					</div>
+					{view.elapsed !== null ? (
+						<div data-part={ahead ? "ahead" : "behind"}>
+							<dt>{t("elapsedLabel")}</dt>
+							<dd>
+								{fmtPercent(view.elapsed)} · {view.pace}
+							</dd>
+						</div>
+					) : null}
+					<div>
+						<dt>{t("resetsLabel")}</dt>
+						<dd>{view.resetShort}</dd>
+					</div>
+					<div>
+						<dt>{t("forecastLabel")}</dt>
+						<dd>{view.forecast}</dd>
+					</div>
+				</dl>
+			</section>
+		);
+	}
+
+	return (
+		<section className="subscriptions-pop-section" data-subscriptions-pop-account={account.providerId}>
+			<header className="subscriptions-pop-head">
+				{heading === "title" ? (
+					<Popover.Title className="subscriptions-pop-title">{titleInner}</Popover.Title>
+				) : (
+					<h3 className="subscriptions-pop-heading">{titleInner}</h3>
+				)}
+				<span className="subscriptions-pop-headline" data-subscriptions-headline="">
+					{headline}
+				</span>
+			</header>
+			{balance !== undefined ? (
+				<span aria-hidden="true" className="subscriptions-pop-bar">
+					<span data-part={balance.available > 0 ? "behind" : "ahead"} style={{ flexGrow: 1 }} />
+				</span>
+			) : null}
+			<dl className="subscriptions-pop-rows">
+				{balance !== undefined ? (
+					<div data-part={balance.available > 0 ? "behind" : "ahead"}>
+						<dt>{t("availableCreditLabel")}</dt>
+						<dd>{fmtMoney(balance.currency, balance.available)}</dd>
+					</div>
+				) : null}
+				{balance && balance.monthSpend !== null ? (
+					<div>
+						<dt>{t("monthSpendLabel")}</dt>
+						<dd>{fmtMoney(balance.currency, balance.monthSpend)}</dd>
+					</div>
+				) : null}
+				{account.error !== null ? (
+					<div>
+						<dt>{t("unavailable")}</dt>
+						<dd>{account.error}</dd>
+					</div>
+				) : null}
+			</dl>
+		</section>
+	);
+}
+
+function PermanentFootSubscriptionGauge({
+	featured,
+	accounts,
+	collapsed,
+	railShown,
+	loading,
+	now,
+	onToggleRail,
+	onOpenPane,
+	onRefresh,
+}: {
+	readonly featured: SubscriptionAccount;
+	readonly accounts: readonly SubscriptionAccount[];
+	readonly collapsed: boolean;
+	readonly railShown: boolean;
+	readonly loading: boolean;
+	readonly now: number;
+	readonly onToggleRail: () => void;
+	readonly onOpenPane: (() => void) | undefined;
+	readonly onRefresh: () => void;
+}) {
+	const { t } = useMessages(messages);
+	const popup = usePopup();
+	const [, subtitle, fallbackKind] = PROVIDER_META[featured.provider];
+	const markKind = featured.thingKind ?? fallbackKind;
+	const windows = featured.usage?.windows ?? [];
+	const primary = windows.find((w) => w.kind === "primary") ?? windows[0];
+	const balance = featured.usage?.balance;
 
 	let ringStyle: CSSProperties;
 	let summaryLine: string;
@@ -755,56 +1005,102 @@ function CollapsedAllowanceGauge({
 		const view = buildWindowView(primary, now);
 		ringStyle = view.style;
 		const remPct = clampPct(100 - primary.usedPercent);
-		summaryLine = `${account.accountName} · ${fmtPercent(remPct)} remaining (${view.resetText})`;
+		summaryLine = `${featured.accountName} · ${fmtPercent(remPct)} remaining (${view.resetText})`;
 	} else if (balance !== undefined) {
 		const healthy = balance.available > 0;
 		ringStyle = {
-			"--allow-shared-end": "0%",
-			"--allow-gap-end": "100%",
-			"--allow-gap": healthy ? "var(--semantic-color-icon-positive)" : "var(--semantic-color-icon-negative)",
+			"--sub-shared-end": "0%",
+			"--sub-gap-end": "100%",
+			"--sub-gap": healthy ? "var(--semantic-color-icon-positive)" : "var(--semantic-color-icon-negative)",
 		} as CSSProperties;
-		summaryLine = `${account.accountName} · ${fmtMoney(balance.currency, balance.available)} left`;
-	} else if (account.error !== null) {
+		summaryLine = `${featured.accountName} · ${fmtMoney(balance.currency, balance.available)} left`;
+	} else if (featured.error !== null) {
 		ringStyle = {
-			"--allow-shared-end": "0%",
-			"--allow-gap-end": "100%",
-			"--allow-gap": "var(--semantic-color-icon-negative)",
+			"--sub-shared-end": "0%",
+			"--sub-gap-end": "100%",
+			"--sub-gap": "var(--semantic-color-icon-negative)",
 		} as CSSProperties;
-		summaryLine = `${account.accountName} · ${account.error}`;
+		summaryLine = `${featured.accountName} · ${featured.error}`;
 	} else {
 		ringStyle = {
-			"--allow-shared-end": "0%",
-			"--allow-gap-end": "100%",
-			"--allow-gap": "var(--semantic-color-icon-secondary)",
+			"--sub-shared-end": "0%",
+			"--sub-gap-end": "100%",
+			"--sub-gap": "var(--semantic-color-icon-secondary)",
 		} as CSSProperties;
-		summaryLine = `${account.accountName} · ${subtitle}`;
+		summaryLine = `${featured.accountName} · ${subtitle}`;
 	}
 
 	return (
-		<div className="allowances-compact-wrap" data-allowances-compact={account.providerId}>
-			<Tooltip.Root>
-				<Tooltip.Trigger
-					render={
-						<button
-							aria-label={summaryLine}
-							className="allowances-compact-btn"
-							data-allowances-compact-trigger=""
-							onClick={onActivate}
-							type="button"
-						/>
-					}
+		<Popover.Root popup={popup}>
+			<Popover.Trigger
+				aria-label={summaryLine}
+				className="subscriptions-root subscriptions-foot-btn"
+				closeDelay={140}
+				data-subscriptions-compact={featured.providerId}
+				data-subscriptions-foot-gauge={featured.providerId}
+				delay={160}
+				openOnHover
+			>
+				<span className="subscriptions-compact-ring" style={ringStyle}>
+					<ProviderMark kind={markKind} name={featured.accountName} size="10px" />
+				</span>
+			</Popover.Trigger>
+			<Popover.Portal>
+				<Popover.Positioner
+					align={collapsed ? "end" : "end"}
+					side={collapsed ? "inline-end" : "top"}
+					sideOffset={6}
 				>
-					<span className="allowances-compact-ring" style={ringStyle}>
-						<ProviderMark kind={markKind} name={account.accountName} size="11px" />
-					</span>
-				</Tooltip.Trigger>
-				<Tooltip.Portal>
-					<Tooltip.Positioner side="inline-end">
-						<Tooltip.Popup data-coding-tip="">{summaryLine}</Tooltip.Popup>
-					</Tooltip.Positioner>
-				</Tooltip.Portal>
-			</Tooltip.Root>
-		</div>
+					<Popover.Popup data-subscriptions-popover="" initialFocus={false}>
+						<div className="subscriptions-root subscriptions-pop-body">
+							{accounts.slice(0, 3).map((acc, idx) => (
+								<AccountPopoverSection
+									account={acc}
+									heading={idx === 0 ? "title" : "part"}
+									key={acc.providerId}
+									now={now}
+								/>
+							))}
+							<div className="subscriptions-pop-foot">
+								{!collapsed ? (
+									<button
+										className="subscriptions-pop-link"
+										data-subscriptions-pop-toggle=""
+										onClick={onToggleRail}
+										type="button"
+									>
+										{railShown ? t("hideSidebarPane") : t("showSidebarPane")}
+									</button>
+								) : null}
+								<div className="subscriptions-pop-actions">
+									{onOpenPane ? (
+										<IconButton
+											aria-label={t("openPaneLabel")}
+											density="compact"
+											hierarchy="tertiary"
+											onClick={onOpenPane}
+											title={t("openPaneLabel")}
+										>
+											<DockToRightIcon />
+										</IconButton>
+									) : null}
+									<IconButton
+										aria-label={t("refreshLabel")}
+										density="compact"
+										disabled={loading}
+										hierarchy="tertiary"
+										onClick={onRefresh}
+										title={t("refreshLabel")}
+									>
+										<RefreshIcon />
+									</IconButton>
+								</div>
+							</div>
+						</div>
+					</Popover.Popup>
+				</Popover.Positioner>
+			</Popover.Portal>
+		</Popover.Root>
 	);
 }
 
@@ -813,16 +1109,16 @@ function useSessionConversationProvider(session: SessionId, conversation: Conver
 	return choiceHold.kind === "ready" ? (choiceHold.held.data.model?.provider ?? undefined) : undefined;
 }
 
-function AllowancesSidePane({ session, conversation }: SidePartProps<undefined>) {
+function SubscriptionsSidePane({ session, conversation }: SidePartProps<undefined>) {
 	const me = useMe();
 	const isOwner = me?.kind === "person" && me.owner;
 	const activeProviderId = useSessionConversationProvider(session, conversation);
-	const state = useAllowancesData(isOwner);
+	const state = useSubscriptionsData(isOwner);
 
 	if (!isOwner) {
 		return (
-			<div className="allowances-root allowances-pane" data-allowances-pane="">
-				<ErrorLine text="Allowances are available only to Pi owners." />
+			<div className="subscriptions-root subscriptions-pane" data-subscriptions-pane="">
+				<ErrorLine text="Subscriptions are available only to Pi owners." />
 			</div>
 		);
 	}
@@ -830,9 +1126,9 @@ function AllowancesSidePane({ session, conversation }: SidePartProps<undefined>)
 	const activeAccount = state.accounts.find((a) => a.providerId === activeProviderId);
 
 	return (
-		<div className="allowances-root allowances-pane" data-allowances-pane="">
-			<div className="allowances-pane-inner">
-				<AllowancesPanelContent
+		<div className="subscriptions-root subscriptions-pane" data-subscriptions-pane="">
+			<div className="subscriptions-pane-inner">
+				<SubscriptionsPanelContent
 					activeAccountId={activeAccount?.providerId}
 					activeContextKey={`${session}:${conversation}:${activeProviderId ?? ""}`}
 					compactRail={false}
@@ -843,14 +1139,14 @@ function AllowancesSidePane({ session, conversation }: SidePartProps<undefined>)
 	);
 }
 
-function AllowancesPanelContent({
+function SubscriptionsPanelContent({
 	state,
 	activeAccountId,
 	activeContextKey,
 	compactRail,
 	onOpenPane,
 }: {
-	readonly state: AllowancePollState;
+	readonly state: SubscriptionPollState;
 	readonly activeAccountId: ProviderId | undefined;
 	readonly activeContextKey: string | null;
 	readonly compactRail: boolean;
@@ -859,12 +1155,10 @@ function AllowancesPanelContent({
 	const { t } = useMessages(messages);
 	const stackRef = useRef<HTMLDivElement>(null);
 
-	const ordered = useMemo(() => {
-		if (!activeAccountId) return state.accounts;
-		const match = state.accounts.find((a) => a.providerId === activeAccountId);
-		if (!match) return state.accounts;
-		return [match, ...state.accounts.filter((a) => a.providerId !== activeAccountId)];
-	}, [state.accounts, activeAccountId]);
+	const ordered = useMemo(
+		() => orderAccountsByActive(state.accounts, activeAccountId),
+		[state.accounts, activeAccountId],
+	);
 
 	const defaultOpenId = activeAccountId ?? (compactRail ? ordered[0]?.providerId : undefined);
 	const showLegend = ordered.length > 0 && ordered.some((a) => (a.usage?.windows.length ?? 0) > 0);
@@ -877,10 +1171,10 @@ function AllowancesPanelContent({
 
 	return (
 		<>
-			<header className="allowances-header">
-				<span className="allowances-title">{t("title")}</span>
-				<div className="allowances-actions">
-					<output className="allowances-status">
+			<header className="subscriptions-header">
+				<span className="subscriptions-title">{t("title")}</span>
+				<div className="subscriptions-actions">
+					<output className="subscriptions-status">
 						{state.loading ? t("checking") : state.error ? t("unavailable") : ""}
 					</output>
 					{onOpenPane ? (
@@ -896,7 +1190,7 @@ function AllowancesPanelContent({
 					) : null}
 					<IconButton
 						aria-label={t("refreshLabel")}
-						data-allowances-refresh=""
+						data-subscriptions-refresh=""
 						density="compact"
 						disabled={state.loading}
 						hierarchy="tertiary"
@@ -908,9 +1202,9 @@ function AllowancesPanelContent({
 				</div>
 			</header>
 
-			<div aria-busy={state.loading} className="allowances-stack" data-allowances-stack="" ref={stackRef}>
+			<div aria-busy={state.loading} className="subscriptions-stack" data-subscriptions-stack="" ref={stackRef}>
 				{ordered.map((account) => (
-					<AllowanceAccountCard
+					<SubscriptionAccountCard
 						account={account}
 						activeContextKey={activeContextKey}
 						compactRail={compactRail}
@@ -920,16 +1214,16 @@ function AllowancesPanelContent({
 					/>
 				))}
 				{ordered.length === 0 ? (
-					<p className="allowances-empty">
+					<p className="subscriptions-empty">
 						{state.loading ? t("checkingAccounts") : state.error ? t("couldNotCheck") : t("noAccounts")}
 					</p>
 				) : null}
 			</div>
 
 			{showLegend ? (
-				<div className="allowances-legend" data-allowances-legend="">
-					{t("legendPrefix")} <span className="allowance-ahead">{t("legendAhead")}</span> ·{" "}
-					<span className="allowance-behind">{t("legendBehind")}</span>
+				<div className="subscriptions-legend" data-subscriptions-legend="">
+					{t("legendPrefix")} <span className="subscription-ahead">{t("legendAhead")}</span> ·{" "}
+					<span className="subscription-behind">{t("legendBehind")}</span>
 				</div>
 			) : null}
 		</>
@@ -972,7 +1266,7 @@ function quotaFacts(quota: ReportedAllowance): FactPair[] {
 function FactList({ entries }: { readonly entries: readonly FactPair[] }) {
 	if (entries.length === 0) return null;
 	return (
-		<dl className="allowance-facts">
+		<dl className="subscription-facts">
 			{entries.map(([key, value]) => (
 				<div key={key} style={{ display: "contents" }}>
 					<dt>{key}</dt>
@@ -985,7 +1279,7 @@ function FactList({ entries }: { readonly entries: readonly FactPair[] }) {
 
 function RingGauge({ view }: { readonly view: ReturnType<typeof buildWindowView> }) {
 	return (
-		<span aria-label={view.tooltip} className="allowance-ring" role="img" style={view.style} title={view.tooltip}>
+		<span aria-label={view.tooltip} className="subscription-ring" role="img" style={view.style} title={view.tooltip}>
 			{view.short}
 		</span>
 	);
@@ -1005,19 +1299,19 @@ function WindowDetailView({
 		detail.diff === null || Math.abs(detail.diff) < 60
 			? undefined
 			: detail.diff > 0
-				? "allowance-ahead"
-				: "allowance-behind";
+				? "subscription-ahead"
+				: "subscription-behind";
 
 	return (
-		<div className="allowance-window" data-allowance-window={w.limitName}>
-			<div className="allowance-window-title">
+		<div className="subscription-window" data-subscription-window={w.limitName}>
+			<div className="subscription-window-title">
 				<b>{detail.label}</b>
 				<span>{fmtPercent(w.usedPercent)} used</span>
 			</div>
-			<div aria-label={detail.tooltip} className="allowance-bar" role="img" style={detail.style}>
+			<div aria-label={detail.tooltip} className="subscription-bar" role="img" style={detail.style}>
 				{detail.elapsed !== null ? <i aria-hidden="true" /> : null}
 			</div>
-			<div className="allowance-parts">
+			<div className="subscription-parts">
 				<span>{detail.elapsedText}</span>
 				<span title={w.resetsAt ? fmtTimestamp(w.resetsAt) : undefined}>{detail.resetText}</span>
 				<span className={paceClass} title="Distance from an even spending schedule, not time left">
@@ -1030,14 +1324,14 @@ function WindowDetailView({
 	);
 }
 
-function AllowanceAccountCard({
+function SubscriptionAccountCard({
 	account,
 	isActive,
 	activeContextKey,
 	compactRail,
 	now,
 }: {
-	readonly account: AllowanceAccount;
+	readonly account: SubscriptionAccount;
 	readonly isActive: boolean;
 	readonly activeContextKey: string | null;
 	readonly compactRail: boolean;
@@ -1047,7 +1341,6 @@ function AllowanceAccountCard({
 	const disclosure = useRef<HTMLDetailsElement>(null);
 	const appliedKeyRef = useRef<string | null>(null);
 
-	// Synchronise open/closed state when the active chat's selected model/provider changes.
 	useLayoutEffect(() => {
 		if (!disclosure.current) return;
 		if (appliedKeyRef.current !== activeContextKey) {
@@ -1083,22 +1376,22 @@ function AllowanceAccountCard({
 
 	return (
 		<details
-			className="allowance-account"
-			data-allowance-account={account.providerId}
-			data-allowance-active={isActive ? "" : undefined}
-			data-allowance-provider={account.provider}
+			className="subscription-account"
+			data-subscription-account={account.providerId}
+			data-subscription-active={isActive ? "" : undefined}
+			data-subscription-provider={account.provider}
 			open={isActive || !compactRail}
 			ref={disclosure}
 		>
 			<summary>
 				<DisclosureChevron />
-				<span className="allowance-provider-mark">
+				<span className="subscription-provider-mark">
 					<ProviderMark kind={markKind} name={account.accountName} size="14px" />
 				</span>
-				<span className="allowance-name">
+				<span className="subscription-name">
 					{account.accountName} <small>· {usage?.plan || subtitle}</small>
 				</span>
-				<span className="allowance-indicators">
+				<span className="subscription-indicators">
 					{shown.slice(0, 3).map((w, idx) => (
 						<RingGauge key={`${w.limitName}-${idx}`} view={buildWindowView(w, now)} />
 					))}
@@ -1109,19 +1402,19 @@ function AllowanceAccountCard({
 					{account.error ? <small>{account.stale ? "Stale" : "Unavailable"}</small> : null}
 				</span>
 			</summary>
-			<div className="allowance-account-body">
+			<div className="subscription-account-body">
 				{usage ? (
-					<small className="allowance-checked">
+					<small className="subscription-checked">
 						{account.stale ? "Last checked" : "Checked"} {fmtTimestamp(usage.checkedAt)}
 					</small>
 				) : null}
-				{account.error ? <p className="allowance-error">{account.error}</p> : null}
+				{account.error ? <p className="subscription-error">{account.error}</p> : null}
 				{shown.map((w, idx) => (
 					<WindowDetailView allowance={quotaFor(w)} key={`${w.limitName}-${idx}`} now={now} window={w} />
 				))}
 				<FactList entries={info} />
 				{unused.length > 0 ? (
-					<details className="allowance-subfold">
+					<details className="subscription-subfold">
 						<summary>
 							<DisclosureChevron />
 							<span>{t("unusedLimits", unused.length)}</span>
@@ -1132,13 +1425,13 @@ function AllowanceAccountCard({
 					</details>
 				) : null}
 				{other.length > 0 ? (
-					<details className="allowance-subfold">
+					<details className="subscription-subfold">
 						<summary>
 							<DisclosureChevron />
 							<span>{t("otherAllowances")}</span>
 						</summary>
 						{other.map((quota) => (
-							<div className="allowance-window" key={quota.quotaId}>
+							<div className="subscription-window" key={quota.quotaId}>
 								<b>{quota.label}</b>
 								<FactList entries={quotaFacts(quota)} />
 								{quota.resetsAt ? <small>Reset: {fmtTimestamp(quota.resetsAt)}</small> : null}
@@ -1152,13 +1445,13 @@ function AllowanceAccountCard({
 	);
 }
 
-function AllowancesPreferenceSection() {
+function SubscriptionsPreferenceSection() {
 	const { t } = useMessages(messages);
 	const [railShown, setRailShown] = usePreference(RailPanelPreference);
 	const action = useAction();
 	return (
 		<Stack
-			data-allowances-settings=""
+			data-subscriptions-settings=""
 			gap="small"
 			style={{ paddingBlockStart: "var(--semantic-dimension-space-padding-medium)" }}
 		>
@@ -1166,7 +1459,7 @@ function AllowancesPreferenceSection() {
 			<RowList>
 				<CheckRow
 					checked={railShown}
-					data={{ "data-allowances-rail-checkbox": "" }}
+					data={{ "data-subscriptions-rail-checkbox": "" }}
 					description={t("railShowDescription")}
 					disabled={action.pending}
 					label={t("railShowLabel")}

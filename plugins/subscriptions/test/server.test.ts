@@ -20,7 +20,7 @@ import {
 	fetchXaiSubscriptionUsage,
 } from "../adapters.ts";
 import { estimatedTimeToHitLimitSeconds, RailPanelPreference, usageWindowTiming } from "../contract.ts";
-import { createAllowanceService } from "../service.ts";
+import { createSubscriptionService } from "../service.ts";
 
 const ROOT = fileURLToPath(new URL("../", import.meta.url));
 
@@ -197,7 +197,7 @@ it("computes linear pacing, caches with Retry-After cooldowns, and scrubs secret
 	let shouldFail = false;
 	const p1 = "prov-ant-1" as ProviderId;
 
-	const poll = createAllowanceService({
+	const poll = createSubscriptionService({
 		now: () => clock,
 		listAccounts: async () => [
 			{
@@ -239,10 +239,10 @@ it("computes linear pacing, caches with Retry-After cooldowns, and scrubs secret
 });
 
 it("builds and loads the server facet cleanly via testPlugin", async () => {
-	const isolated = await mkdtemp(join(tmpdir(), "allowances-isolated-"));
-	await cp(ROOT, join(isolated, "allowances"), { recursive: true });
+	const isolated = await mkdtemp(join(tmpdir(), "subscriptions-isolated-"));
+	await cp(ROOT, join(isolated, "subscriptions"), { recursive: true });
 	const tested = await testPlugin(
-		join(isolated, "allowances"),
+		join(isolated, "subscriptions"),
 		{ kind: "server", stubs: [{ name: "pi.preferences", facet: preferencesStub }] },
 		context,
 	);

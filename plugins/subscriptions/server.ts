@@ -1,6 +1,7 @@
-// Server facet for `rcarmo.allowances`: serves the owner-only `Allowances` remote contract,
+// Server facet for `rcarmo.subscriptions`: serves the owner-only `Subscriptions` remote contract,
 // discovering configured `ModelProvider` Things across Pi Roam workspaces using the authenticated owner's `Ctx`
-// (`RolePlaces`, `ThingsList`, `ModelProvider.contract`) and reading OAuth metadata via `ThingRecords` + `Secrets`.
+// (resolving real `WorkspaceId`s via `Workspace` + `RolePlaces`, reading concrete `builtInKindOf` contracts via
+// one-shot watches, and reading OAuth metadata via `ThingRecords` + `Secrets`).
 
 import {
 	type Context,
@@ -16,16 +17,17 @@ import {
 	RolePlaces,
 	type ThingId,
 	ThingsList,
-	until,
+	type Watchable,
+	Workspace,
 	type WorkspaceId,
 } from "@earendil-works/pi-roam/v1";
-import { ModelProvider, type ProviderId } from "@earendil-works/pi-roam/v1/providers";
+import { builtInKindOf, ModelProvider, type ProviderId } from "@earendil-works/pi-roam/v1/providers";
 import { admitOwner, ServerRuntime, ThingRecords } from "@earendil-works/pi-roam/v1/server";
 import { Preferences } from "@earendil-works/pi-roam/v1/server/preferences";
 import { redactedAnswer } from "@earendil-works/pi-roam/v1/server/providers";
 import { Secrets, withSecret } from "@earendil-works/pi-roam/v1/server/secrets";
-import { type AllowanceProvider, Allowances, isAllowanceProvider, RailPanelPreference } from "./contract.ts";
-import { createAllowanceService, type ResolvedAllowanceCredential } from "./service.ts";
+import { isSubscriptionProvider, RailPanelPreference, type SubscriptionProvider, Subscriptions } from "./contract.ts";
+import { createSubscriptionService, type ResolvedSubscriptionCredential } from "./service.ts";
 
 interface StoredSecretPayload {
 	readonly type?: string;
@@ -44,15 +46,35 @@ interface DiscoveredProviderThing {
 	readonly provider: ProviderId;
 	readonly kind: KindName;
 	readonly name: string;
+	readonly radiusAccountThing?: ThingId | undefined;
 }
 
 const SECRETS_OWNER = "pi.secrets" as PluginName;
-/** Providers whose billing/allowance APIs only accept subscription OAuth tokens (not standard pay-per-token API keys). */
-const OAUTH_ONLY = new Set<AllowanceProvider>(["openai", "openai-codex", "anthropic", "xai"]);
+const BUILTIN_KIND_PREFIX = "pi.providers.";
+/** Providers whose billing/usage APIs only accept subscription OAuth tokens (not standard pay-per-token API keys). */
+const OAUTH_ONLY = new Set<SubscriptionProvider>(["openai", "openai-codex", "anthropic", "xai"]);
 const EXPIRY_BUFFER_MS = 30_000;
 
+/** Reads a remote `Watchable`'s current value by opening a single watch and stopping it immediately. */
+async function valueOnce<T>(member: Watchable<T>, ctx: Context): Promise<T> {
+	const watched = await member.watch(ctx);
+	try {
+		return watched.value;
+	} finally {
+		await watched.stop();
+	}
+}
+
+/** Resolves real UUIDv7 `WorkspaceId`s (never `""` / `PI_WORKSPACE`, which `ThingKind.contract` does not accept). */
 async function listLiveWorkspaces(callCtx: Ctx<PiRoamPrincipal>): Promise<readonly WorkspaceId[]> {
-	const ids = new Set<WorkspaceId>([PI_WORKSPACE]);
+	const ids = new Set<WorkspaceId>();
+	try {
+		const rootWs = await callCtx.get(Workspace, { workspace: PI_WORKSPACE });
+		const rootInfo = await valueOnce(rootWs.info, callCtx);
+		if (rootInfo.workspace) ids.add(rootInfo.workspace);
+	} catch {
+		// Continue to RolePlaces fallback.
+	}
 	try {
 		const places = await callCtx.get(RolePlaces, {
 			under: PI_WORKSPACE,
@@ -61,10 +83,12 @@ async function listLiveWorkspaces(callCtx: Ctx<PiRoamPrincipal>): Promise<readon
 			makes: "",
 			activity: false,
 		});
-		const listed = await until(places.list, () => true, callCtx);
-		for (const row of listed.rows) ids.add(row.workspace);
+		const listed = await valueOnce(places.list, callCtx);
+		for (const row of listed.rows) {
+			if (row.workspace) ids.add(row.workspace);
+		}
 	} catch {
-		// Fall back to Global (`PI_WORKSPACE`) if workspace listing fails.
+		// Keep already discovered root workspace.
 	}
 	return [...ids];
 }
@@ -73,17 +97,32 @@ async function discoverProviderThings(callCtx: Ctx<PiRoamPrincipal>): Promise<re
 	const workspaces = await listLiveWorkspaces(callCtx);
 	const seen = new Set<ProviderId>();
 	const found: DiscoveredProviderThing[] = [];
+	let radiusAccountThing: ThingId | undefined;
 
 	for (const workspace of workspaces) {
 		const things = await callCtx.get(ThingsList, { workspace, kind: NO_KIND, from: "here" }).catch(() => null);
 		if (things === null) continue;
-		const listed = await until(things.list, () => true, callCtx).catch(() => null);
+		const listed = await valueOnce(things.list, callCtx).catch(() => null);
 		if (listed === null) continue;
+
+		for (const row of listed.rows) {
+			if (row.kind === ("pi.radius.account" as KindName)) {
+				radiusAccountThing = row.thing;
+			}
+		}
 		for (const row of listed.rows) {
 			const provider = idOf(ModelProvider, row);
 			if (provider === undefined || seen.has(provider)) continue;
 			seen.add(provider);
-			found.push({ workspace, provider, kind: row.kind, name: row.name });
+			found.push({
+				workspace,
+				provider,
+				kind: row.kind,
+				name: row.name,
+				...(row.kind === ("pi.radius.models" as KindName) && radiusAccountThing !== undefined
+					? { radiusAccountThing }
+					: {}),
+			});
 		}
 	}
 
@@ -92,25 +131,14 @@ async function discoverProviderThings(callCtx: Ctx<PiRoamPrincipal>): Promise<re
 
 async function readSecretPayload(
 	serverHost: Host<PiRoamPrincipal>,
-	records: unknown,
-	secrets: Parameters<typeof withSecret>[0],
 	thing: ThingId,
 	ctx: Context,
 ): Promise<StoredSecretPayload | null> {
 	return serverHost.root(async (rootCtx) => {
 		try {
-			const recObj = records as {
-				readonly records: {
-					readonly ofThing: {
-						page(
-							args: { readonly owner: PluginName; readonly thing: ThingId },
-							limit: number,
-							context: Context,
-						): Promise<{ readonly items: readonly { readonly token: string }[] }>;
-					};
-				};
-			};
-			const page = await recObj.records.ofThing.page({ owner: SECRETS_OWNER, thing }, 8, rootCtx);
+			const records = await rootCtx.get(ThingRecords, {});
+			const secrets = await rootCtx.get(Secrets, {});
+			const page = await records.records.ofThing.page({ owner: SECRETS_OWNER, thing }, 8, rootCtx);
 			for (let idx = page.items.length - 1; idx >= 0; idx--) {
 				const item = page.items[idx]!;
 				const decoded = await withSecret(
@@ -128,40 +156,72 @@ async function readSecretPayload(
 	}, ctx);
 }
 
+function inferProviderTypeFromKind(kind: KindName): string {
+	if (kind.startsWith(BUILTIN_KIND_PREFIX)) {
+		return kind.slice(BUILTIN_KIND_PREFIX.length);
+	}
+	if (kind === ("pi.radius.models" as KindName)) {
+		return "radius";
+	}
+	return "";
+}
+
 async function resolveAccountsForCaller(
 	callCtx: Ctx<PiRoamPrincipal>,
 	serverHost: Host<PiRoamPrincipal>,
-	records: unknown,
-	secrets: Parameters<typeof withSecret>[0],
-): Promise<readonly ResolvedAllowanceCredential[]> {
+): Promise<readonly ResolvedSubscriptionCredential[]> {
 	const discovered = await discoverProviderThings(callCtx).catch(() => []);
 	if (discovered.length === 0) return [];
 
-	const resolved: ResolvedAllowanceCredential[] = [];
+	const resolved: ResolvedSubscriptionCredential[] = [];
 	for (const entry of discovered) {
-		const providerRef = await callCtx
-			.get(ModelProvider.contract, { workspace: entry.workspace, thing: entry.provider })
-			.catch(() => null);
-		if (providerRef === null) continue;
+		const inferredType = inferProviderTypeFromKind(entry.kind);
+		const BuiltInKind = inferredType !== "" ? builtInKindOf(inferredType) : undefined;
 
-		const info = await until(providerRef.info, () => true, callCtx).catch(() => null);
-		if (info === null || !isAllowanceProvider(info.providerType)) continue;
-		const providerType = info.providerType;
-		if (OAUTH_ONLY.has(providerType) && info.method !== "oauth") continue;
+		let providerTypeStr = inferredType;
+		let providerName = entry.name;
+		let method: string | undefined;
+		let authorizeFn: (() => Promise<string | null>) | undefined;
 
-		const accountName = entry.name.trim() || info.providerName;
-		const secretPayload = await readSecretPayload(serverHost, records, secrets, entry.provider, callCtx);
+		if (BuiltInKind !== undefined) {
+			const providerRef = await callCtx
+				.get(BuiltInKind.contract, { workspace: entry.workspace, thing: entry.provider })
+				.catch(() => null);
+			if (providerRef !== null) {
+				const info = await valueOnce(providerRef.info, callCtx).catch(() => null);
+				if (info !== null) {
+					providerTypeStr = info.providerType;
+					providerName = info.providerName;
+					method = info.method;
+				}
+				authorizeFn = async () => {
+					if (providerRef.authorize === undefined) return null;
+					const authRes = await providerRef.authorize({}, callCtx).catch(() => null);
+					return authRes?.auth.apiKey ?? null;
+				};
+			}
+		}
+
+		if (!isSubscriptionProvider(providerTypeStr)) continue;
+		const providerType = providerTypeStr;
+
+		const secretTargetThing = entry.radiusAccountThing ?? entry.provider;
+		const secretPayload = await readSecretPayload(serverHost, secretTargetThing, callCtx);
+		const effectiveMethod = method ?? secretPayload?.type;
+
+		if (OAUTH_ONLY.has(providerType) && effectiveMethod !== "oauth") continue;
+
+		const accountName = entry.name.trim() || providerName;
 
 		if (providerType === "github-copilot") {
 			let ghToken = "";
-			if (info.method === "oauth") {
+			if (effectiveMethod === "oauth") {
 				ghToken = typeof secretPayload?.refresh === "string" ? secretPayload.refresh : "";
 			} else {
 				if (typeof secretPayload?.key === "string" && secretPayload.key) {
 					ghToken = secretPayload.key;
-				} else if (providerRef.authorize !== undefined) {
-					const authRes = await providerRef.authorize({}, callCtx).catch(() => null);
-					ghToken = authRes?.auth.apiKey ?? "";
+				} else if (authorizeFn !== undefined) {
+					ghToken = (await authorizeFn()) ?? "";
 				}
 			}
 			if (!ghToken) continue;
@@ -186,9 +246,8 @@ async function resolveAccountsForCaller(
 				bearer = secretPayload.access;
 			}
 		}
-		if (bearer === null && providerRef.authorize !== undefined) {
-			const authRes = await providerRef.authorize({}, callCtx).catch(() => null);
-			bearer = authRes?.auth.apiKey ?? null;
+		if (bearer === null && authorizeFn !== undefined) {
+			bearer = await authorizeFn();
 		}
 		if (bearer === null) {
 			if (secretPayload?.type === "oauth" && typeof secretPayload.access === "string") {
@@ -223,13 +282,11 @@ export default defineFacet((host, self) => {
 	self.contribute(Preferences, [RailPanelPreference]);
 
 	host.serve(
-		Allowances,
+		Subscriptions,
 		(_params, _principal, _admitted, objSelf) => {
 			const runtime = objSelf.registry(ServerRuntime);
-			const records = objSelf.get(ThingRecords, {});
-			const secrets = objSelf.get(Secrets, {});
 
-			const service = createAllowanceService({
+			const service = createSubscriptionService({
 				redact: redactedAnswer,
 				listAccounts: async () => [],
 			});
@@ -237,7 +294,7 @@ export default defineFacet((host, self) => {
 			return {
 				list: async ({ refresh, providerId }, callCtx) => ({
 					accounts: await service(providerId, refresh === true, () =>
-						resolveAccountsForCaller(callCtx, runtime.value.host, records, secrets),
+						resolveAccountsForCaller(callCtx, runtime.value.host),
 					),
 				}),
 			};

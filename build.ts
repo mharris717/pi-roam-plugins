@@ -14,6 +14,7 @@ import { join, resolve } from "node:path";
 import { marked } from "marked";
 import {
 	DARK_ICON_THEME,
+	DEFAULT_ICON_SLUG,
 	ICON_ITEMS,
 	LIGHT_ICON_THEME,
 	renderMosaicGlyphInner,
@@ -54,7 +55,7 @@ function esc(text: string): string {
 
 /** Inlines an adaptive SVG using `--pmw-*` CSS variables set on `:root` (frameless at `<= 24px`). */
 function inlineIcon(slug: string, size: number, cls = "icon-svg"): string {
-	const targetSlug = ICON_ITEMS.some((i) => i.slug === slug) ? slug : "sample";
+	const targetSlug = ICON_ITEMS.some((i) => i.slug === slug) ? slug : DEFAULT_ICON_SLUG;
 	const compact = size <= 24;
 	const vb = compact ? "8 8 48 48" : "0 0 64 64";
 	const inner = compact ? renderMosaicGlyphInner(targetSlug, "adaptive") : renderMosaicIconInner(targetSlug, "adaptive");
@@ -86,7 +87,8 @@ function ownerChipsRow(entry: CatalogEntry): string {
 }
 
 function ogSvg(title: string, subtitle: string, meta: string, iconSlug = "brand"): string {
-	const safeIcon = ICON_ITEMS.some((i) => i.slug === iconSlug) ? iconSlug : "brand";
+	const safeIcon =
+		iconSlug === "brand" || ICON_ITEMS.some((i) => i.slug === iconSlug) ? iconSlug : DEFAULT_ICON_SLUG;
 	const iconInner = renderMosaicIconInner(safeIcon, "adaptive");
 	return `<?xml version="1.0" encoding="UTF-8"?>
 <svg xmlns="http://www.w3.org/2000/svg" width="1280" height="640" viewBox="0 0 1280 640" fill="none">
