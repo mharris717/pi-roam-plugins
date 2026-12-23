@@ -1,0 +1,9 @@
+{
+	"$schema": "https://pi.dev/schemas/pi-roam-plugin.schema.json",
+	"name": "rcarmo.sample",
+	"version": "0.1.0",
+	"title": "Sample Counter",
+	"description": "Starter reference plugin demonstrating a Pi Roam thing kind, live server state, React view, and automated tests.",
+	"icon": "shapes",
+	"default": "off"
+}

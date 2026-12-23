@@ -1,0 +1,34 @@
+{
+  "version": 1,
+  "source": "git:github.com/rcarmo/pi-roam-plugins",
+  "plugins": [
+    {
+      "slug": "sample",
+      "pluginName": "rcarmo.sample",
+      "packageName": "@rcarmo/pi-roam-plugin-sample",
+      "title": "Sample Counter",
+      "version": "0.1.0",
+      "description": "Starter reference plugin demonstrating a Pi Roam thing kind, live server state, React view, and automated tests.",
+      "icon": "shapes",
+      "default": "off",
+      "path": "plugins/sample",
+      "facets": [
+        "server",
+        "web"
+      ],
+      "requires": [],
+      "tags": [
+        "sample",
+        "starter",
+        "template"
+      ],
+      "compatibleVersions": "^1.10.0",
+      "homepage": "https://rcarmo.github.io/pi-roam-plugins/plugins/sample/",
+      "install": {
+        "source": "git:github.com/rcarmo/pi-roam-plugins",
+        "enable": "pi-roam plugin on rcarmo.sample"
+      },
+      "updatedAt": "2026-12-23"
+    }
+  ]
+}

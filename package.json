@@ -1,0 +1,45 @@
+{
+  "name": "pi-roam-plugins",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Community and operator plugins for Pi Roam",
+  "type": "module",
+  "license": "MIT",
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/rcarmo/pi-roam-plugins.git"
+  },
+  "homepage": "https://rcarmo.github.io/pi-roam-plugins/",
+  "workspaces": [
+    "plugins/*"
+  ],
+  "chord": {
+    "plugins": [
+      "plugins/*"
+    ]
+  },
+  "engines": {
+    "node": ">=26.15.1"
+  },
+  "scripts": {
+    "sync:catalog": "bun scripts/sync-catalog.ts --write",
+    "check:catalog": "bun scripts/sync-catalog.ts --check",
+    "build:site": "bun build.ts",
+    "format": "npx @biomejs/biome check --write plugins",
+    "check": "bun run check:catalog && bun scripts/check-plugins.ts",
+    "test:repo": "bun test sync-catalog.test.ts route-plugin-checks.test.ts",
+    "test:plugins": "bun scripts/run-plugin-tests.ts",
+    "test": "bun run test:repo && bun run test:plugins"
+  },
+  "devDependencies": {
+    "@biomejs/biome": "2.3.5",
+    "@earendil-works/pi-roam": "^1.11.0",
+    "@testing-library/dom": "10.4.2",
+    "@testing-library/user-event": "14.6.14",
+    "@types/node": "22.19.19",
+    "jsdom": "31.0.1",
+    "marked": "18.3.0",
+    "semver": "7.8.5",
+    "typescript": "7.1.1-rc"
+  }
+}

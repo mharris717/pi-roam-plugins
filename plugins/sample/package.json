@@ -1,0 +1,27 @@
+{
+	"name": "@rcarmo/pi-roam-plugin-sample",
+	"version": "0.1.0",
+	"description": "Starter reference plugin demonstrating a Pi Roam thing kind, live server state, React view, and automated tests.",
+	"type": "module",
+	"license": "MIT",
+	"homepage": "https://rcarmo.github.io/pi-roam-plugins/plugins/sample/",
+	"exports": {
+		"./contract": "./contract.ts"
+	},
+	"engines": {
+		"node": ">=26.15.1"
+	},
+	"peerDependencies": {
+		"@earendil-works/pi-roam": "^1.10.0"
+	},
+	"devDependencies": {
+		"@earendil-works/pi-roam": "^1.11.0"
+	},
+	"roam": {
+		"tags": [
+			"sample",
+			"template",
+			"starter"
+		]
+	}
+}
