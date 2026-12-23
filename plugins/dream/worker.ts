@@ -2,7 +2,7 @@
 // and the gate that refuses every tool call in a session Dream made. Such a session quotes other sessions, whose text
 // may tell an agent to do things: without tools, words are all it can answer.
 
-import { agentTool, arr, defineFacet, int, obj, opt, str, Workspace } from "@earendil-works/pi-roam/v1";
+import { agentKind, agentTool, arr, defineFacet, int, obj, opt, str, Workspace } from "@earendil-works/pi-roam/v1";
 import { chord, defineExtension, hook, ToolTask } from "@earendil-works/pi-roam/v1/worker";
 import {
 	answered,
@@ -16,7 +16,7 @@ import { DreamGate } from "./own.ts";
 import { dreamPlugin } from "./plugin.ts";
 
 /** Where the id of notes comes from, as the tools' descriptions say it. */
-const NOTES_FROM = `\`notes\` from ${agentTool(Workspace.name, "things")}, kind ${NotesKind.name}`;
+const NOTES_FROM = `\`notes\` from ${agentTool(Workspace.name, "things")}, kind \`${agentKind(NotesKind.name)}\``;
 
 export default defineFacet((_host, self) => {
 	thingTools(self, NotesKind, {
