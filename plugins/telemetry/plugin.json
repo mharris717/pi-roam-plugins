@@ -1,0 +1,10 @@
+{
+	"$schema": "https://pi.dev/schemas/pi-roam-plugin.schema.json",
+	"name": "rcarmo.telemetry",
+	"version": "0.1.0",
+	"title": "Telemetry",
+	"description": "Exports recorded Pi Roam token, prompt-cache, and cost metrics to a Graphite Carbon server.",
+	"icon": "steps",
+	"requires": ["pi.chrome", "pi.commands", "pi.harness", "pi.preferences", "pi.providers", "pi.sessions"],
+	"default": "off"
+}

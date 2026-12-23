@@ -123,6 +123,51 @@
       "contributors": []
     },
     {
+      "slug": "telemetry",
+      "pluginName": "rcarmo.telemetry",
+      "packageName": "@rcarmo/pi-roam-plugin-telemetry",
+      "title": "Telemetry",
+      "version": "0.1.0",
+      "description": "Exports recorded Pi Roam token, prompt-cache, and cost metrics to a Graphite Carbon server.",
+      "icon": "steps",
+      "iconSvg": "plugins/telemetry/icon.svg",
+      "default": "off",
+      "path": "plugins/telemetry",
+      "facets": [
+        "server",
+        "worker",
+        "web"
+      ],
+      "requires": [
+        "pi.chrome",
+        "pi.commands",
+        "pi.harness",
+        "pi.preferences",
+        "pi.providers",
+        "pi.sessions"
+      ],
+      "tags": [
+        "carbon",
+        "finops",
+        "graphite",
+        "metrics",
+        "telemetry",
+        "tokens"
+      ],
+      "compatibleVersions": "^1.10.0",
+      "homepage": "https://rcarmo.github.io/pi-roam-plugins/plugins/telemetry/",
+      "install": {
+        "source": "git:github.com/rcarmo/pi-roam-plugins",
+        "enable": "pi-roam plugin on rcarmo.telemetry"
+      },
+      "updatedAt": "2026-12-23",
+      "owner": {
+        "login": "rcarmo",
+        "url": "https://github.com/rcarmo"
+      },
+      "contributors": []
+    },
+    {
       "slug": "themes",
       "pluginName": "rcarmo.themes",
       "packageName": "@rcarmo/pi-roam-plugin-themes",
