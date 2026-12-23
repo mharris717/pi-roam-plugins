@@ -205,6 +205,49 @@
         "url": "https://github.com/rcarmo"
       },
       "contributors": []
+    },
+    {
+      "slug": "usage",
+      "pluginName": "rcarmo.usage",
+      "packageName": "@rcarmo/pi-roam-plugin-usage",
+      "title": "Usage",
+      "version": "0.1.0",
+      "description": "Per-provider token accounting, prompt-cache efficiency, monthly budget burn, and workspace cost rollups for Pi Roam.",
+      "icon": "monitoring",
+      "iconSvg": "plugins/usage/icon.svg",
+      "default": "off",
+      "path": "plugins/usage",
+      "facets": [
+        "server",
+        "worker",
+        "web"
+      ],
+      "requires": [
+        "pi.chrome",
+        "pi.commands",
+        "pi.harness",
+        "pi.providers",
+        "pi.sessions"
+      ],
+      "tags": [
+        "budget",
+        "cost",
+        "finops",
+        "tokens",
+        "usage"
+      ],
+      "compatibleVersions": "^1.10.0",
+      "homepage": "https://rcarmo.github.io/pi-roam-plugins/plugins/usage/",
+      "install": {
+        "source": "git:github.com/rcarmo/pi-roam-plugins",
+        "enable": "pi-roam plugin on rcarmo.usage"
+      },
+      "updatedAt": "2026-12-23",
+      "owner": {
+        "login": "rcarmo",
+        "url": "https://github.com/rcarmo"
+      },
+      "contributors": []
     }
   ]
 }

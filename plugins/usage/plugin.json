@@ -1,0 +1,10 @@
+{
+	"$schema": "https://pi.dev/schemas/pi-roam-plugin.schema.json",
+	"name": "rcarmo.usage",
+	"version": "0.1.0",
+	"title": "Usage",
+	"description": "Per-provider token accounting, prompt-cache efficiency, monthly budget burn, and workspace cost rollups for Pi Roam.",
+	"icon": "monitoring",
+	"requires": ["pi.chrome", "pi.commands", "pi.harness", "pi.providers", "pi.sessions"],
+	"default": "off"
+}

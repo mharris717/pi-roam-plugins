@@ -1,0 +1,31 @@
+{
+	"name": "@rcarmo/pi-roam-plugin-usage",
+	"version": "0.1.0",
+	"description": "Per-provider token accounting, prompt-cache efficiency, monthly budget burn, and workspace cost rollups for Pi Roam.",
+	"type": "module",
+	"license": "MIT",
+	"homepage": "https://rcarmo.github.io/pi-roam-plugins/plugins/usage/",
+	"exports": {
+		"./contract": "./contract.ts"
+	},
+	"engines": {
+		"node": ">=26.15.1"
+	},
+	"peerDependencies": {
+		"@earendil-works/pi-roam": "^1.10.0"
+	},
+	"devDependencies": {
+		"@earendil-works/pi-roam": "^1.11.0"
+	},
+	"roam": {
+		"owner": "rcarmo",
+		"contributors": [],
+		"tags": [
+			"budget",
+			"cost",
+			"finops",
+			"tokens",
+			"usage"
+		]
+	}
+}

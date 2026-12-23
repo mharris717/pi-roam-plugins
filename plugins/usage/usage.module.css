@@ -1,0 +1,302 @@
+.app {
+	--usage-series: #3683aa;
+	block-size: 100%;
+	overflow-y: auto;
+}
+
+[data-color-scheme="dark"] .app {
+	--usage-series: #4d9abf;
+}
+
+@media (prefers-color-scheme: dark) {
+	:root:not([data-color-scheme]) .app {
+		--usage-series: #4d9abf;
+	}
+}
+
+.page {
+	display: flex;
+	flex-direction: column;
+	align-items: stretch;
+	gap: var(--semantic-dimension-space-gap-large);
+	padding-block: var(--semantic-dimension-space-padding-large);
+}
+
+.header,
+.period {
+	display: flex;
+	flex-direction: column;
+	gap: var(--semantic-dimension-space-gap-x-small);
+}
+
+.period {
+	gap: var(--semantic-dimension-space-gap-large);
+	transition: opacity 120ms;
+}
+
+.period[data-stale] {
+	opacity: 0.6;
+}
+
+.note {
+	margin: 0;
+	color: var(--semantic-color-text-secondary);
+	font: var(--semantic-typography-ui-secondary);
+}
+
+.figure {
+	margin: 0;
+	color: var(--semantic-color-text-primary);
+	font: var(--semantic-typography-heading-app-4);
+}
+
+.alert {
+	color: var(--semantic-color-text-negative);
+}
+
+.card,
+.tile {
+	min-inline-size: 0;
+	border: var(--semantic-dimension-border-width-default) solid var(--semantic-color-border-secondary);
+	border-radius: var(--semantic-dimension-radius-medium);
+	background: var(--semantic-color-background-surface);
+	padding: var(--semantic-dimension-space-padding-x-large);
+}
+
+.card {
+	display: flex;
+	flex-direction: column;
+	gap: var(--semantic-dimension-space-gap-medium);
+}
+
+.tiles {
+	display: grid;
+	grid-template-columns: repeat(auto-fit, minmax(min(100%, 8rem), 1fr));
+	gap: var(--semantic-dimension-space-gap-small);
+	margin: 0;
+}
+
+.budgetHead {
+	display: flex;
+	flex-wrap: wrap;
+	align-items: start;
+	justify-content: space-between;
+	gap: var(--semantic-dimension-space-gap-medium);
+}
+
+.budgetForm {
+	display: flex;
+	max-inline-size: 17rem;
+	flex-wrap: wrap;
+	align-items: end;
+	gap: var(--semantic-dimension-space-gap-x-small);
+}
+
+.budgetForm label {
+	display: flex;
+	flex-direction: column;
+	gap: var(--semantic-dimension-space-gap-xx-small);
+}
+
+.input {
+	inline-size: 9rem;
+	padding: var(--semantic-dimension-space-control-padding-block-small)
+		var(--semantic-dimension-space-control-padding-inline-small);
+	border: var(--semantic-dimension-border-width-default) solid var(--semantic-color-border-primary);
+	border-radius: var(--semantic-dimension-radius-small);
+	background: var(--semantic-color-background-surface);
+	color: var(--semantic-color-text-primary);
+	font: var(--semantic-typography-ui-primary);
+}
+
+.input:focus-visible,
+.canvas:focus-visible {
+	outline: var(--semantic-dimension-border-width-focus-ring) solid var(--semantic-color-focus-ring);
+	outline-offset: 0;
+}
+
+.plot {
+	display: grid;
+	grid-template-columns: auto minmax(0, 1fr);
+	column-gap: var(--semantic-dimension-space-gap-x-small);
+	color: var(--semantic-color-text-secondary);
+	font: var(--semantic-typography-ui-tertiary);
+	font-variant-numeric: tabular-nums;
+}
+
+.yAxis {
+	display: flex;
+	flex-direction: column;
+	justify-content: space-between;
+	margin-block: -0.6em;
+	text-align: end;
+}
+
+.canvas {
+	position: relative;
+	block-size: 11rem;
+	touch-action: pan-y;
+}
+
+.grid {
+	position: absolute;
+	inset: 0;
+	border-block: 1px solid var(--semantic-color-border-secondary);
+	background: linear-gradient(var(--semantic-color-border-secondary) 0 0) center / 100% 1px no-repeat;
+}
+
+.xAxis {
+	position: relative;
+	grid-column: 2;
+	block-size: 1.5em;
+	margin-block-start: var(--semantic-dimension-space-gap-xx-small);
+}
+
+.xAxis span {
+	position: absolute;
+	inset-inline-start: var(--at);
+	translate: -50% 0;
+	white-space: nowrap;
+}
+
+.xAxis span[data-edge="start"] {
+	inset-inline-start: 0;
+	translate: 0 0;
+}
+
+.xAxis span[data-edge="end"] {
+	inset-inline: auto 0;
+	translate: 0 0;
+}
+
+.columns {
+	position: absolute;
+	inset: 0;
+	display: flex;
+}
+
+.slot {
+	display: flex;
+	flex: 1 1 0;
+	align-items: end;
+	justify-content: center;
+	min-inline-size: 0;
+	padding-inline: 1px;
+}
+
+.column {
+	inline-size: 100%;
+	max-inline-size: 24px;
+	border-start-start-radius: 4px;
+	border-start-end-radius: 4px;
+	background: var(--usage-series);
+}
+
+.column[data-active] {
+	filter: brightness(1.2);
+}
+
+.lines {
+	position: absolute;
+	inset: 0;
+	inline-size: 100%;
+	block-size: 100%;
+	overflow: visible;
+}
+
+.lines polygon {
+	fill: var(--usage-series);
+	opacity: 0.1;
+}
+
+.lines polyline {
+	fill: none;
+	stroke: var(--usage-series);
+	stroke-width: 2px;
+	stroke-linecap: round;
+	stroke-linejoin: round;
+	vector-effect: non-scaling-stroke;
+}
+
+.dot {
+	position: absolute;
+	inline-size: 8px;
+	block-size: 8px;
+	border-radius: 50%;
+	background: var(--usage-series);
+	box-shadow: 0 0 0 2px var(--semantic-color-background-surface);
+	translate: -50% -50%;
+}
+
+.crosshair {
+	position: absolute;
+	inset-block: 0;
+	border-inline-start: 1px solid var(--semantic-color-border-primary);
+}
+
+.budgetLine {
+	position: absolute;
+	inset-inline: 0;
+	block-size: 1.5px;
+	background: repeating-linear-gradient(90deg, var(--semantic-color-text-secondary) 0 6px, transparent 6px 10px);
+}
+
+.budgetLine span {
+	position: absolute;
+	inset-inline-end: 0;
+	inset-block-start: 4px;
+	white-space: nowrap;
+}
+
+.tooltip {
+	position: absolute;
+	z-index: 1;
+	inset-block-start: var(--semantic-dimension-space-gap-x-small);
+	inset-inline-start: var(--at);
+	display: flex;
+	flex-direction: column;
+	padding: var(--semantic-dimension-space-padding-x-small) var(--semantic-dimension-space-padding-small);
+	border: var(--semantic-dimension-border-width-default) solid var(--semantic-color-border-primary);
+	border-radius: var(--semantic-dimension-radius-small);
+	background: var(--semantic-color-background-surface);
+	pointer-events: none;
+	translate: 12px 0;
+	white-space: nowrap;
+}
+
+.tooltip[data-side="start"] {
+	translate: calc(-100% - 12px) 0;
+}
+
+.tooltip strong {
+	color: var(--semantic-color-text-primary);
+}
+
+.details summary {
+	inline-size: fit-content;
+	color: var(--semantic-color-text-secondary);
+	cursor: pointer;
+	font: var(--semantic-typography-ui-secondary);
+}
+
+.table {
+	font-variant-numeric: tabular-nums;
+}
+
+.indent {
+	display: inline-block;
+	padding-inline-start: calc(var(--depth) * 1.25rem);
+}
+
+.model {
+	color: var(--semantic-color-text-secondary);
+}
+
+.link {
+	color: inherit;
+	text-decoration: none;
+}
+
+.link:hover {
+	text-decoration: underline;
+}
