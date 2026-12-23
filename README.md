@@ -2,7 +2,7 @@
 
 Community and operator plugins for **Pi Roam** (`@earendil-works/pi-roam`). Browse the web catalog and design specification at **[rcarmo.github.io/pi-roam-plugins](https://rcarmo.github.io/pi-roam-plugins/)**.
 
-Unlike `piclaw-addons`, Pi Roam plugins do **not** require pre-built `.tgz` tarballs: Pi Roam natively loads multi-plugin Git repositories (`chord.plugins` in `package.json`) and compiles TypeScript/React facets on the fly via Chord and `esbuild`.
+This is a replacement for `piclaw-addons`, and will initially focus on bringing to Pi Roam some of the core functionality of [`piclaw`](https://github.com/rcarmo/piclaw) that is "missing" from it.
 
 Every plugin in `plugins/*` sets `"default": "off"` in its `plugin.json`. Adding this repository once populates Pi Roam’s built-in **Plugins** page (**Settings → This Pi → Plugins → Yours**) as a live catalog where individual plugins can be read, inspected, and switched **On** or **Off** without restarting the server.
 
