@@ -3,7 +3,7 @@
 `pi-roam-plugins` uses a unified, **light/dark system-aware** design language across its SVG plugin icons, React UI components, OpenGraph social cards, and static web catalog.
 
 Every asset and page follows **operating-system defaults** (`color-scheme: light dark` with Light as the `:root` baseline and `@media (prefers-color-scheme: dark)` for Dark mode—no JavaScript theme overrides required):
-1. **Pi Mosaic & Wire Iconography:** Synthesizes Pi Roam Home’s `1px`-gapped lit pixel-mosaic cells (`AppTile` / `intro-blocks.ts`) with `piclaw-addons`’s `1.8px` precision monoline wireframes—rendering a **light paper tile with dark ink lines** in light mode and a **deep slate tile with light silver lines** in dark mode.
+1. **Pi Mosaic & Wire Iconography:** Synthesizes Pi Roam Home’s `1px`-gapped lit pixel-mosaic cells (`AppTile` / `intro-blocks.ts`) with `1.8px` precision monoline wireframes—rendering a **light paper tile with dark ink lines** in light mode and a **deep slate tile with light silver lines** in dark mode.
 2. **Editorial Continuity & Butterick Typography:** Echoes Earendil’s quiet editorial tone using neutral warm-graphite surfaces, a **system-driven book-serif font stack** for prose and regular-weight headings, **system sans-serif topicals** for labels and navigation, and Matthew Butterick’s *Practical Typography* conventions.
 
 ---

@@ -5,8 +5,7 @@ import { subscriptionsPlugin } from "./plugin.ts";
 export const messages = subscriptionsPlugin.messages({
 	en: {
 		title: "Subscriptions",
-		sectionLead:
-			"Owner-only subscription window, pacing, and prepaid credit meters adapted from Kintsugi and PiClaw.",
+		sectionLead: "Owner-only provider subscription window, pacing, and prepaid credit meters.",
 		railShowLabel: "Show subscriptions in the sidebar",
 		railShowDescription: "Pin a fixed subscription meter pane at the bottom of the Coding sidebar above the footer.",
 		commandOpenPane: "Open subscriptions pane",

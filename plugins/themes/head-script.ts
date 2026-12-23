@@ -1,4 +1,4 @@
-// Synchronous `<head>` script (`PageHeadScripts`) that applies the remembered PiClaw palette,
+// Synchronous `<head>` script (`PageHeadScripts`) that applies the remembered palette,
 // explicit light/dark scheme, dedicated `theme-color` meta tag, and cached custom properties before first paint.
 
 import { REMEMBERED_KEY, THEMES_META_ATTR } from "./remembered.ts";

@@ -189,7 +189,7 @@ export const ICON_ITEMS: readonly IconManifestItem[] = [
 		tierLabel: "OBS",
 		roamManifestIcon: "dock_to_right",
 		subtitle: "Subscription & Credit Meters",
-		summary: "Kintsugi and PiClaw subscription windows, pace markers, reset forecasts, and multi-account credit balances.",
+		summary: "Provider subscription windows, pace markers, reset forecasts, and multi-account credit balances.",
 		...itemPaths("subscriptions"),
 	},
 	{
@@ -261,7 +261,7 @@ export const ICON_ITEMS: readonly IconManifestItem[] = [
 		tierLabel: "STUDIO",
 		roamManifestIcon: "visibility",
 		subtitle: "56 Palettes & Accent Tint",
-		summary: "Fifty-six UI, syntax, and terminal colour palettes adapted from PiClaw with custom Default accent tinting.",
+		summary: "Fifty-six UI, syntax, and terminal colour palettes with custom Default accent tinting.",
 		...itemPaths("themes"),
 	},
 	{

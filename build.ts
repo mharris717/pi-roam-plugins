@@ -2,12 +2,12 @@
 /**
  * Generates the static GitHub Pages catalog site into ./docs.
  *
- * Follows DESIGN.md:
+ * Follows DESIGN.md and a taoofmac.com-style responsive editorial grid:
+ *  - Full-bleed (`100%` width) top navigation bar and site footer.
+ *  - Centered central reading column (`--col-prose: 42rem` / ~62ch) for mastheads and running prose.
+ *  - Symmetric outset columns (`--col-media: 56rem` for screenshots, diagrams & tables;
+ *    `--col-wide: 68rem` for multi-column plugin tile grids and specimen sheets) centered on the same axis.
  *  - Pure system-default Light/Dark awareness (`color-scheme: light dark` + `@media (prefers-color-scheme: dark)`).
- *  - System-driven book-serif prose & regular-weight headings paired with sans-serif topicals.
- *  - Matthew Butterick's Practical Typography conventions (18px body, 1.45 leading, 62ch measure,
- *    tracked uppercase topicals, kerning/ligatures/oldstyle figures, understated link underlines).
- *  - Maintainer attribution (`owner` / `contributors`) from `catalog.json`.
  */
 import { cpSync, existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { join, resolve } from "node:path";
@@ -39,7 +39,6 @@ mkdirSync(join(OUT, "assets", "og"), { recursive: true });
 writeFileSync(join(OUT, ".nojekyll"), "");
 writeFileSync(join(OUT, "catalog.json"), `${JSON.stringify(catalog, null, 2)}\n`);
 
-// Copy adaptive, light/, dark/, manifest.json, contact-sheet.svg, and screenshots/ recursively
 cpSync(join(ROOT, "assets", "icons"), join(OUT, "assets", "icons"), { recursive: true });
 if (existsSync(join(ROOT, "assets", "screenshots"))) {
 	cpSync(join(ROOT, "assets", "screenshots"), join(OUT, "assets", "screenshots"), { recursive: true });
@@ -60,6 +59,13 @@ function inlineIcon(slug: string, size: number, cls = "icon-svg"): string {
 	const vb = compact ? "8 8 48 48" : "0 0 64 64";
 	const inner = compact ? renderMosaicGlyphInner(targetSlug, "adaptive") : renderMosaicIconInner(targetSlug, "adaptive");
 	return `<svg class="${cls}" xmlns="http://www.w3.org/2000/svg" viewBox="${vb}" width="${size}" height="${size}" fill="none" aria-hidden="true">\n${inner}\n</svg>`;
+}
+
+/** Post-processes rendered Markdown HTML so tables scroll/outset cleanly and site-absolute asset URLs resolve locally. */
+function postProcessMarkdownHtml(html: string, rootRel: string): string {
+	return html
+		.replaceAll(`${SITE_URL}/assets/`, `${rootRel}assets/`)
+		.replace(/<table>([\s\S]*?)<\/table>/g, '<div class="table-wrap"><table>$1</table></div>');
 }
 
 const OCTOCAT_SVG = `<svg width="11" height="11" viewBox="0 0 16 16" fill="currentColor" aria-hidden="true"><path d="M8 0C3.58 0 0 3.58 0 8c0 3.54 2.29 6.53 5.47 7.59.4.07.55-.17.55-.38 0-.19-.01-.82-.01-1.49-2.01.37-2.53-.49-2.69-.94-.09-.23-.48-.94-.82-1.13-.28-.15-.68-.52-.01-.53.63-.01 1.08.58 1.23.82.72 1.21 1.87.87 2.33.66.07-.52.28-.87.51-1.07-1.78-.2-3.64-.89-3.64-3.95 0-.87.31-1.59.82-2.15-.08-.2-.36-1.02.08-2.12 0 0 .67-.21 2.2.82.64-.18 1.32-.27 2-.27.68 0 1.36.09 2 .27 1.53-1.04 2.2-.82 2.2-.82.44 1.1.16 1.92.08 2.12.51.56.82 1.27.82 2.15 0 3.07-1.87 3.75-3.65 3.95.29.25.54.73.54 1.48 0 1.07-.01 1.93-.01 2.2 0 .21.15.46.55.38A8.013 8.013 0 0016 8c0-4.42-3.58-8-8-8z"/></svg>`;
@@ -104,7 +110,7 @@ function ogSvg(title: string, subtitle: string, meta: string, iconSlug = "brand"
     }
     @media (prefers-color-scheme: dark) {
       :root {
-        --og-bg: #141413; --og-card: #1C1C1B; --og-well: #161615; --og-border: #2E2E2C;
+        --og-bg: #161615; --og-card: #20201F; --og-well: #1B1B1A; --og-border: #2E2E2C;
         --og-fg: #F2F2EE; --og-muted: #A8A8A2; --og-subtle: #7E7E78; --og-code: #83CCD2;
         --pmw-bg: ${DARK_ICON_THEME.tileBg}; --pmw-frame: ${DARK_ICON_THEME.tileStroke}; --pmw-wire: ${DARK_ICON_THEME.wireStroke};
         --pmw-coral: ${DARK_ICON_THEME.cells.coral}; --pmw-blue: ${DARK_ICON_THEME.cells.blue};
@@ -114,20 +120,15 @@ function ogSvg(title: string, subtitle: string, meta: string, iconSlug = "brand"
     }
   </style>
   <rect width="1280" height="640" fill="var(--og-bg)"/>
-  <rect x="48" y="48" width="1184" height="544" rx="24" fill="var(--og-card)" stroke="var(--og-border)" stroke-width="1.5"/>
-  <path d="M82 106V82H106M1198 106V82H1174M82 534V558H106M1198 534V558H1174" stroke="var(--og-border)" stroke-width="2" stroke-linecap="round"/>
-  <rect x="104" y="126" width="12" height="12" rx="2" fill="var(--pmw-coral)"/>
-  <rect x="119" y="126" width="12" height="12" rx="2" fill="var(--pmw-yellow)"/>
-  <rect x="134" y="126" width="12" height="12" rx="2" fill="var(--pmw-blue)"/>
-  <rect x="149" y="126" width="12" height="12" rx="2" fill="var(--pmw-cyan)"/>
-  <text x="176" y="137" fill="var(--og-subtle)" font-family="system-ui, -apple-system, BlinkMacSystemFont, sans-serif" font-size="15" font-weight="600" letter-spacing="0.08em">PI ROAM PLUGIN CATALOG</text>
-  <text x="104" y="254" fill="var(--og-fg)" font-family="Iowan Old Style, Palatino Linotype, Charter, Georgia, serif" font-size="60" font-weight="400">${esc(title)}</text>
-  <text x="104" y="322" fill="var(--og-muted)" font-family="Iowan Old Style, Palatino Linotype, Charter, Georgia, serif" font-size="26">${esc(subtitle.slice(0, 72))}</text>
-  <rect x="104" y="468" width="680" height="52" rx="10" fill="var(--og-well)" stroke="var(--og-border)" stroke-width="1.2"/>
-  <text x="128" y="501" fill="var(--og-code)" font-family="ui-monospace, SFMono-Regular, Menlo, monospace" font-size="20" font-weight="500">${esc(meta)}</text>
-  <svg x="936" y="200" width="224" height="224" viewBox="0 0 64 64" fill="none">
+  <rect x="44" y="44" width="1192" height="552" rx="22" fill="var(--og-card)" stroke="var(--og-border)" stroke-width="1.5"/>
+  <path d="M72 86V72H86M1208 86V72H1194M72 554V568H86M1208 554V568H1194" stroke="var(--og-subtle)" stroke-width="1.5" stroke-linecap="round"/>
+  <g transform="translate(104, 128) scale(1.75)">
 ${iconInner}
-  </svg>
+  </g>
+  <text x="104" y="324" fill="var(--og-fg)" font-family="Iowan Old Style, Palatino Linotype, Charter, Georgia, serif" font-size="60" font-weight="400">${esc(title)}</text>
+  <text x="104" y="384" fill="var(--og-muted)" font-family="Iowan Old Style, Palatino Linotype, Charter, Georgia, serif" font-size="27">${esc(subtitle.slice(0, 82))}${subtitle.length > 82 ? "…" : ""}</text>
+  <rect x="104" y="458" width="1072" height="62" rx="10" fill="var(--og-well)" stroke="var(--og-border)"/>
+  <text x="130" y="497" fill="var(--og-code)" font-family="ui-monospace, SFMono-Regular, Menlo, monospace" font-size="22">${esc(meta)}</text>
 </svg>
 `;
 }
@@ -135,12 +136,17 @@ ${iconInner}
 const CSS = `:root {
   color-scheme: light dark;
 
-  /* System-driven font stacks (Earendil editorial continuity + Butterick conventions) */
   --font-serif: "Iowan Old Style", "Palatino Linotype", "URW Palladio L", P052, Charter, "Bitstream Charter", "Sitka Text", Cambria, Georgia, serif;
   --font-sans: system-ui, -apple-system, BlinkMacSystemFont, "Helvetica Neue", "Segoe UI", sans-serif;
   --font-mono: ui-monospace, "SFMono-Regular", Menlo, Monaco, Consolas, monospace;
 
-  /* Light baseline (Elanor warm-achromatic graphite surfaces) */
+  /* Responsive symmetric column tiers (taoofmac.com-style central prose + outset media/tiles + full-bleed bars) */
+  --gutter: clamp(1.25rem, 4vw, 2.5rem);
+  --col-prose: 42rem;
+  --col-media: 56rem;
+  --col-wide: 68rem;
+
+  /* Light baseline (warm paper + crisp graphite ink) */
   --bg: #fcfcfa;
   --surface: #f4f4f0;
   --card: #ffffff;
@@ -152,7 +158,6 @@ const CSS = `:root {
   --link-rule: #b8c7d4;
   --link-hover: #2c6785;
 
-  /* Light-mode Pi Mosaic & Wire icon tokens (light tile + dark lines) */
   --pmw-bg: ${LIGHT_ICON_THEME.tileBg};
   --pmw-frame: ${LIGHT_ICON_THEME.tileStroke};
   --pmw-wire: ${LIGHT_ICON_THEME.wireStroke};
@@ -178,7 +183,6 @@ const CSS = `:root {
     --link-rule: #3c5263;
     --link-hover: #83ccd2;
 
-    /* Dark-mode Pi Mosaic & Wire icon tokens (dark tile + light lines) */
     --pmw-bg: ${DARK_ICON_THEME.tileBg};
     --pmw-frame: ${DARK_ICON_THEME.tileStroke};
     --pmw-wire: ${DARK_ICON_THEME.wireStroke};
@@ -192,7 +196,7 @@ const CSS = `:root {
   }
 }
 
-* { box-sizing: border-box; }
+*, *::before, *::after { box-sizing: border-box; }
 
 html {
   font-size: 16px;
@@ -201,9 +205,12 @@ html {
 
 body {
   margin: 0;
+  min-height: 100dvh;
+  display: flex;
+  flex-direction: column;
   font-family: var(--font-serif);
   font-size: 1.125rem;
-  line-height: 1.45;
+  line-height: 1.5;
   background: var(--bg);
   color: var(--fg);
   font-kerning: normal;
@@ -213,7 +220,6 @@ body {
   text-rendering: optimizeLegibility;
 }
 
-/* Understated editorial links (Butterick: subtle links that do not overpower running prose) */
 a {
   color: inherit;
   text-decoration: underline;
@@ -235,7 +241,7 @@ code {
   font-size: 0.82em;
   background: var(--surface);
   border: 1px solid var(--border);
-  padding: 0.08rem 0.36rem;
+  padding: 0.08rem 0.34rem;
   border-radius: 4px;
 }
 pre code {
@@ -251,18 +257,19 @@ pre {
   padding: 0.9rem 1.05rem;
   overflow-x: auto;
   line-height: 1.45;
-  margin: 0.9rem 0 1.25rem;
+  margin: 1rem auto 1.35rem;
 }
 
-/* Top navigation — sans-serif topicals */
+/* Full-bleed header & footer bars with centered wide inner containers */
 .topbar {
+  width: 100%;
   border-bottom: 1px solid var(--border);
-  background: var(--bg);
+  background: var(--surface);
 }
 .topbar-inner {
-  max-width: 1040px;
-  margin: 0 auto;
-  padding: 0.9rem 1.5rem;
+  width: min(var(--col-wide), calc(100% - 2 * var(--gutter)));
+  margin-inline: auto;
+  padding-block: 0.9rem;
   display: flex;
   flex-wrap: wrap;
   gap: 1rem;
@@ -297,13 +304,28 @@ pre {
   color: var(--fg);
 }
 
+/* Full-width main canvas allowing children to choose prose, media-outset, wide-outset, or full-bleed tracks */
 main {
-  max-width: 1040px;
-  margin: 0 auto;
-  padding: 2.5rem 1.5rem 4.75rem;
+  flex: 1;
+  width: 100%;
+  padding-block: 2.5rem 4.5rem;
 }
 
-/* Sans-serif topicals / eyebrows (Butterick: 5-10% letterspacing on all-caps) */
+.col-prose {
+  width: min(var(--col-prose), calc(100% - 2 * var(--gutter)));
+  margin-inline: auto;
+}
+
+.col-media {
+  width: min(var(--col-media), calc(100% - 2 * var(--gutter)));
+  margin-inline: auto;
+}
+
+.col-wide {
+  width: min(var(--col-wide), calc(100% - 2 * var(--gutter)));
+  margin-inline: auto;
+}
+
 .topical {
   display: inline-flex;
   align-items: center;
@@ -327,58 +349,32 @@ main {
   display: inline-block;
 }
 
-/* Framed editorial hero with subtle registration corners */
-.blueprint-frame {
-  position: relative;
-  background: var(--card);
-  border: 1px solid var(--border);
-  border-radius: 16px;
-  padding: 2.1rem 2.2rem;
+/* Centered editorial masthead / hero in the central prose column */
+.hero {
+  padding-bottom: 1.85rem;
+  border-bottom: 1px solid var(--border);
 }
-.blueprint-frame::before,
-.blueprint-frame::after {
-  content: "";
-  position: absolute;
-  width: 11px;
-  height: 11px;
-  border-color: var(--border-strong);
-  border-style: solid;
-  pointer-events: none;
-}
-.blueprint-frame::before {
-  top: 10px;
-  left: 10px;
-  border-width: 1.2px 0 0 1.2px;
-}
-.blueprint-frame::after {
-  bottom: 10px;
-  right: 10px;
-  border-width: 0 1.2px 1.2px 0;
-}
-
 .hero-head {
   display: flex;
-  gap: 1.4rem;
+  gap: 1.25rem;
   align-items: flex-start;
 }
 .hero h1 {
   margin: 0;
   font-family: var(--font-serif);
-  font-size: clamp(1.95rem, 3.4vw, 2.55rem);
+  font-size: clamp(1.9rem, 3.2vw, 2.45rem);
   font-weight: 400;
   line-height: 1.15;
-  letter-spacing: normal;
 }
 .hero p {
   margin: 0.65rem 0 0;
   color: var(--muted);
-  max-width: 62ch;
   font-size: 1.08rem;
-  line-height: 1.45;
+  line-height: 1.48;
 }
 
 .cmd-row {
-  margin-top: 1.35rem;
+  margin-top: 1.25rem;
   display: flex;
   flex-wrap: wrap;
   gap: 0.65rem;
@@ -386,8 +382,8 @@ main {
 }
 .cmd-box {
   flex: 1;
-  min-width: 260px;
-  max-width: 68ch;
+  min-width: 0;
+  width: 100%;
   display: flex;
   align-items: center;
   justify-content: space-between;
@@ -397,8 +393,14 @@ main {
   border-radius: 9px;
   padding: 0.58rem 0.85rem;
   font-family: var(--font-mono);
-  font-size: 0.84rem;
+  font-size: 0.82rem;
   font-variant-numeric: lining-nums tabular-nums;
+}
+.cmd-box > span {
+  min-width: 0;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  line-height: 1.45;
 }
 .copy-btn {
   border: 1px solid var(--border);
@@ -417,7 +419,7 @@ main {
 .copy-btn:hover { border-color: var(--border-strong); }
 
 .stats-bar {
-  margin-top: 1.15rem;
+  margin-top: 1rem;
   display: flex;
   flex-wrap: wrap;
   gap: 0.5rem;
@@ -435,9 +437,9 @@ main {
   padding: 0.18rem 0.68rem;
 }
 
-/* Search & topical filter controls */
+/* Outset search & topical filter controls (--col-wide) */
 .toolbar {
-  margin: 2.25rem 0 1.5rem;
+  margin-block: 2rem 1.5rem;
   display: flex;
   flex-wrap: wrap;
   gap: 0.75rem;
@@ -446,7 +448,7 @@ main {
 }
 .search {
   flex: 1;
-  min-width: 240px;
+  min-width: min(240px, 100%);
   padding: 0.62rem 0.9rem;
   border-radius: 9px;
   border: 1px solid var(--border);
@@ -484,14 +486,13 @@ main {
   background: var(--surface);
 }
 
-/* Section headers — topical kicker + book-weight serif heading */
 .section-head {
   display: flex;
   flex-wrap: wrap;
   align-items: baseline;
   justify-content: space-between;
   gap: 0.75rem;
-  margin: 2.6rem 0 1rem;
+  margin-block: 2.4rem 1rem;
   padding-bottom: 0.55rem;
   border-bottom: 1px solid var(--border);
 }
@@ -511,10 +512,10 @@ main {
   color: var(--subtle);
 }
 
-/* Catalog cards */
+/* Outset catalog tile grid (--col-wide, extending symmetrically past --col-prose) */
 .grid {
   display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(310px, 1fr));
+  grid-template-columns: repeat(auto-fill, minmax(min(300px, 100%), 1fr));
   gap: 1rem;
 }
 .card {
@@ -525,6 +526,7 @@ main {
   display: flex;
   flex-direction: column;
   gap: 0.68rem;
+  min-width: 0;
   transition: border-color 0.14s ease;
 }
 .card:hover {
@@ -537,6 +539,7 @@ main {
   display: flex;
   gap: 0.85rem;
   align-items: flex-start;
+  min-width: 0;
 }
 .icon-svg {
   flex-shrink: 0;
@@ -594,14 +597,14 @@ main {
   font-size: 0.76rem;
   color: var(--subtle);
   margin-top: 0.15rem;
+  overflow-wrap: anywhere;
 }
 .card-desc {
   font-family: var(--font-serif);
   font-size: 0.98rem;
-  line-height: 1.42;
+  line-height: 1.44;
   color: var(--muted);
   margin: 0;
-  max-width: 58ch;
 }
 .meta-row {
   display: flex;
@@ -611,12 +614,11 @@ main {
   margin-top: auto;
 }
 
-/* Maintainer / contributor attribution chips */
 .owner-row {
   display: flex;
   flex-wrap: wrap;
   gap: 0.4rem;
-  margin-top: 0.25rem;
+  margin-top: 0.35rem;
 }
 .person-link, .person-chip {
   display: inline-flex;
@@ -641,37 +643,63 @@ main {
   opacity: 0.75;
 }
 
-/* Long-form prose (Design spec, plugin READMEs, changelogs) */
+/* Editorial prose container: central --col-prose column with symmetric --col-media breakouts for images & tables */
 .prose {
-  max-width: 65ch;
+  width: 100%;
 }
-.prose.wide-tables {
-  max-width: 82ch;
+.prose > * {
+  width: min(var(--col-prose), calc(100% - 2 * var(--gutter)));
+  margin-inline: auto;
 }
 .prose h1, .prose h2, .prose h3, .prose h4 {
   font-family: var(--font-serif);
   font-weight: 400;
   line-height: 1.2;
   letter-spacing: normal;
-  margin-top: 2.1em;
+  margin-top: 2em;
   margin-bottom: 0.45em;
 }
-.prose h1 { font-size: 2.1rem; margin-top: 0.4em; }
+.prose h1 { font-size: 2.05rem; margin-top: 0.4em; }
 .prose h2 { font-size: 1.5rem; border-bottom: 1px solid var(--border); padding-bottom: 0.3rem; }
 .prose h3 { font-size: 1.22rem; font-style: italic; }
-.prose p, .prose li {
-  max-width: 64ch;
-  line-height: 1.46;
+.prose p, .prose ul, .prose ol {
+  line-height: 1.5;
+  margin-block: 0.85rem;
+}
+.prose li + li {
+  margin-top: 0.35rem;
 }
 .prose hr {
   border: 0;
   border-top: 1px solid var(--border);
-  margin: 2.2rem 0;
+  margin-block: 2.2rem;
+}
+
+/* Symmetric outset figures, screenshots, diagrams & tables (taoofmac.com breakout rhythm) */
+.prose > figure,
+.prose > .table-wrap,
+.prose > p:has(> img:only-child),
+.prose > p:has(> a:only-child > img:only-child) {
+  width: min(var(--col-media), calc(100% - 2 * var(--gutter)));
+  margin-inline: auto;
+  margin-block: 1.65rem;
+}
+.prose img {
+  display: block;
+  max-width: 100%;
+  height: auto;
+  margin-inline: auto;
+  border-radius: 12px;
+  border: 1px solid var(--border);
+}
+
+.table-wrap {
+  overflow-x: auto;
+  -webkit-overflow-scrolling: touch;
 }
 .prose table {
   width: 100%;
   border-collapse: collapse;
-  margin: 1.25rem 0 1.75rem;
   font-family: var(--font-sans);
   font-size: 0.84rem;
   line-height: 1.4;
@@ -691,17 +719,20 @@ main {
   color: var(--subtle);
   background: var(--surface);
 }
+
+.prose > .sheet-preview,
 .sheet-preview {
-  width: 100%;
+  display: block;
+  width: min(var(--col-wide), calc(100% - 2 * var(--gutter)));
+  max-width: none;
   height: auto;
+  margin: 1.75rem auto 2.25rem;
   border-radius: 14px;
   border: 1px solid var(--border);
-  margin: 0.5rem 0 2rem;
-  display: block;
 }
 
 .back-nav {
-  margin: 0 0 1.15rem;
+  margin-block: 0 1.15rem;
   font-family: var(--font-sans);
   font-size: 0.76rem;
   font-weight: 600;
@@ -714,11 +745,16 @@ main {
 }
 .back-nav a:hover { color: var(--fg); }
 
-footer {
-  max-width: 1040px;
-  margin: 0 auto;
-  padding: 1.5rem 1.5rem 3.25rem;
+/* Full-bleed footer matching .topbar */
+.site-footer {
+  width: 100%;
   border-top: 1px solid var(--border);
+  background: var(--surface);
+}
+.site-footer-inner {
+  width: min(var(--col-wide), calc(100% - 2 * var(--gutter)));
+  margin-inline: auto;
+  padding-block: 1.5rem 2.25rem;
   font-family: var(--font-sans);
   color: var(--subtle);
   font-size: 0.78rem;
@@ -730,7 +766,6 @@ footer {
 
 @media (max-width: 640px) {
   body { font-size: 1.0625rem; }
-  .blueprint-frame { padding: 1.45rem; }
   .hero-head { flex-direction: column; }
 }
 `;
@@ -742,7 +777,12 @@ writeFileSync(
 );
 writeFileSync(
 	join(OUT, "assets", "og", "design.svg"),
-	ogSvg("Pi Mosaic & Wire", "Dual-scheme design system, typography & 64×64 SVG icon rules", "DESIGN.md · Light & Dark System Defaults", "brand"),
+	ogSvg(
+		"Pi Mosaic & Wire",
+		"Dual-scheme design system, typography & 64×64 SVG icon rules",
+		"DESIGN.md · Light & Dark System Defaults",
+		"brand",
+	),
 );
 
 function renderShell(opts: {
@@ -768,8 +808,8 @@ function renderShell(opts: {
   <link rel="stylesheet" href="${r}assets/style.css"/>
 </head>
 <body>
-  <nav class="topbar">
-    <div class="topbar-inner">
+  <header class="topbar">
+    <nav class="topbar-inner" aria-label="Site navigation">
       <a class="brand-link" href="${r}">
         ${inlineIcon("brand", 32)}
         <span>pi-roam-plugins</span>
@@ -781,14 +821,16 @@ function renderShell(opts: {
         <a href="${r}catalog.json">JSON</a>
         <a href="${REPO_URL}">GitHub</a>
       </div>
-    </div>
-  </nav>
+    </nav>
+  </header>
   <main>
 ${opts.body}
   </main>
-  <footer>
-    <span>Community &amp; operator plugins for Pi Roam · <a href="${r}design/">Design</a></span>
-    <span><a href="${REPO_URL}">rcarmo/pi-roam-plugins</a> · MIT License</span>
+  <footer class="site-footer">
+    <div class="site-footer-inner">
+      <span>Community &amp; operator plugins for Pi Roam · <a href="${r}design/">Design</a></span>
+      <span><a href="${REPO_URL}">rcarmo/pi-roam-plugins</a> · MIT License</span>
+    </div>
   </footer>
   <script>
     for (const btn of document.querySelectorAll('[data-copy]')) {
@@ -820,13 +862,11 @@ function renderPluginPage(entry: CatalogEntry): string {
 
 	const rawReadme = readFileSync(join(pluginSrcDir, "README.md"), "utf8")
 		.replace(/^# .+\r?\n+/, "")
-		.replace(/^\[\!\[[^\]]*\]\([^)]+\)\]\([^)]+\)\r?\n+/, "")
-		.replace(/^!\[[^\]]*\]\([^)]+\)\r?\n+/, "")
 		.replace(/^<picture>[\s\S]*?<\/picture>\r?\n+/, "")
 		.replace(/^<p><img[^>]+icon\.svg[^>]*><\/p>\r?\n+/, "");
-	const changelogMd = readFileSync(join(pluginSrcDir, "CHANGELOG.md"), "utf8");
-	const htmlBody = marked.parse(rawReadme) as string;
-	const changelogHtml = marked.parse(changelogMd) as string;
+	const changelogMd = readFileSync(join(pluginSrcDir, "CHANGELOG.md"), "utf8").replace(/^# Changelog\r?\n+/, "");
+	const htmlBody = postProcessMarkdownHtml(marked.parse(rawReadme) as string, "../../");
+	const changelogHtml = postProcessMarkdownHtml(marked.parse(changelogMd) as string, "../../");
 
 	writeFileSync(
 		join(OUT, "assets", "og", `${entry.slug}.svg`),
@@ -834,16 +874,17 @@ function renderPluginPage(entry: CatalogEntry): string {
 	);
 
 	const installCmd = `pi-roam plugin install ${entry.install.source} --yes && ${entry.install.enable}`;
+	const installCmdDisplay = `pi-roam plugin install ${entry.install.source} --yes\n${entry.install.enable}`;
 	const metaItem = iconBySlug.get(entry.slug);
 	const tierToken = metaItem ? TIER_COLOR_TOKEN[metaItem.tier] : "blue";
 	const tierVar = `var(--pmw-${tierToken})`;
 	const tierLabel = metaItem?.tierLabel ?? "PLUGIN";
 
-	const body = `    <p class="back-nav"><a href="../../">← All plugins</a></p>
-    <section class="blueprint-frame hero">
+	const body = `    <p class="back-nav col-prose"><a href="../../">← All plugins</a></p>
+    <section class="hero col-prose">
       <div class="hero-head">
-        ${inlineIcon(entry.slug, 68)}
-        <div style="flex:1">
+        ${inlineIcon(entry.slug, 64)}
+        <div style="flex:1;min-width:0">
           <div class="topical">${esc(tierLabel)} · ${esc(entry.pluginName)}</div>
           <div class="card-title-row">
             <h1>${esc(entry.title)}</h1>
@@ -861,13 +902,13 @@ function renderPluginPage(entry: CatalogEntry): string {
       </div>
       <div class="cmd-row">
         <div class="cmd-box">
-          <span>${esc(installCmd)}</span>
+          <span>${esc(installCmdDisplay)}</span>
           <button class="copy-btn" type="button" data-copy="${esc(installCmd)}">Copy</button>
         </div>
       </div>
     </section>
-    <article class="prose" style="margin-top:2.2rem">${htmlBody}</article>
-    <section class="prose" style="margin-top:2.2rem">
+    <article class="prose" style="margin-top:2rem">${htmlBody}</article>
+    <section class="prose" style="margin-top:2rem">
       <h2>Changelog</h2>
       ${changelogHtml}
     </section>`;
@@ -888,7 +929,9 @@ for (const plugin of catalog.plugins) {
 
 // Render Design System page (`docs/design/index.html`)
 const designMd = readFileSync(join(ROOT, "DESIGN.md"), "utf8");
-const designHtml = marked.parse(designMd) as string;
+const rawDesignHtml = postProcessMarkdownHtml(marked.parse(designMd) as string, "../");
+const sheetImgHtml = `<img class="sheet-preview" src="../assets/icons/contact-sheet.svg" alt="Pi Mosaic &amp; Wire icon sheet"/>`;
+const designHtml = rawDesignHtml.replace(/(<\/p>)/, `$1\n${sheetImgHtml}`);
 writeFileSync(
 	join(OUT, "design", "index.html"),
 	renderShell({
@@ -897,9 +940,8 @@ writeFileSync(
 		ogImage: "assets/og/design.svg",
 		rootRel: "../",
 		activeNav: "design",
-		body: `    <div class="topical">Visual Specification</div>
-    <img class="sheet-preview" src="../assets/icons/contact-sheet.svg" alt="Pi Mosaic & Wire icon sheet"/>
-    <article class="prose wide-tables">${designHtml}</article>`,
+		body: `    <div class="col-prose"><div class="topical">Visual Specification</div></div>
+    <article class="prose">${designHtml}</article>`,
 	}),
 );
 
@@ -917,7 +959,7 @@ const shippedCardsHtml = catalog.plugins
 		return `      <article class="card" data-status="shipped" data-tier="${esc(tierLabel)}" data-search="${esc(searchBlob)}">
         <div class="card-top">
           <a href="plugins/${esc(p.slug)}/" aria-label="${esc(p.title)}">${inlineIcon(p.slug, 50)}</a>
-          <div>
+          <div style="min-width:0">
             <div class="card-title-row">
               <a class="card-title" href="plugins/${esc(p.slug)}/">${esc(p.title)}</a>
               <span class="version-pill">v${esc(p.version)}</span>
@@ -945,7 +987,7 @@ const roadmapCardsHtml = plannedItems
 		return `      <article class="card roadmap-card" data-status="roadmap" data-tier="${esc(item.tierLabel)}" data-search="${esc(searchBlob)}">
         <div class="card-top">
           ${inlineIcon(item.slug, 48)}
-          <div>
+          <div style="min-width:0">
             <div class="card-title-row">
               <a class="card-title" href="${esc(issueHref)}">${esc(item.title)}</a>
               <span class="tier-badge" style="background:color-mix(in srgb, ${tierVar} 14%, transparent);color:${tierVar}">${esc(item.tierLabel)}</span>
@@ -961,10 +1003,10 @@ const roadmapCardsHtml = plannedItems
 
 const installRootCmd = `pi-roam plugin install ${catalog.source} --yes`;
 
-const indexBody = `    <header class="blueprint-frame hero">
+const indexBody = `    <section class="hero col-prose">
       <div class="hero-head">
-        ${inlineIcon("brand", 68)}
-        <div>
+        ${inlineIcon("brand", 64)}
+        <div style="min-width:0">
           <div class="topical">
             <span class="mosaic-pips" aria-hidden="true">
               <span style="background:var(--pmw-coral)"></span>
@@ -988,9 +1030,9 @@ const indexBody = `    <header class="blueprint-frame hero">
         <span class="stat-pill">${catalog.plugins.length} Available</span>
         <span class="stat-pill">${plannedItems.length} Planned</span>
       </div>
-    </header>
+    </section>
 
-    <div class="toolbar">
+    <div class="toolbar col-wide">
       <input class="search" id="q" type="search" placeholder="Filter plugins by name, capability, maintainer, or tier…"/>
       <div class="filter-pills" id="filters">
         <button class="filter-pill active" type="button" data-filter="ALL">All (${catalog.plugins.length + plannedItems.length})</button>
@@ -1003,7 +1045,7 @@ const indexBody = `    <header class="blueprint-frame hero">
       </div>
     </div>
 
-    <section id="available-section">
+    <section class="col-wide" id="available-section">
       <div class="section-head">
         <h2>Available Plugins</h2>
         <span class="section-note">Ready to install</span>
@@ -1013,7 +1055,7 @@ ${shippedCardsHtml}
       </div>
     </section>
 
-    <section id="roadmap">
+    <section class="col-wide" id="roadmap">
       <div class="section-head">
         <h2>Planned Roadmap</h2>
         <span class="section-note">Tracked in GitHub Issues</span>

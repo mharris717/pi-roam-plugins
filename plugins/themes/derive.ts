@@ -1,4 +1,4 @@
-// Derives Pi Roam semantic custom properties (`--semantic-color-*`) from a PiClaw ThemePalette,
+// Derives Pi Roam semantic custom properties (`--semantic-color-*`) from a ThemePalette,
 // preserving WCAG 4.5:1 UI text contrast guards and authored syntax roles without runtime external assets.
 
 import { normaliseHexTint, type ThemeMode, type ThemePalette } from "./catalogue.ts";
@@ -148,7 +148,7 @@ function normaliseSyntaxColor(value: string | undefined): string | null {
 	return null;
 }
 
-/** Completes partial syntax role definitions against PiClaw's fallback chain without contrast remapping. */
+/** Completes partial syntax role definitions against the standard syntax fallback chain without contrast remapping. */
 export function completeSyntaxPalette(partial: Record<string, string> | undefined, foreground: string): SyntaxPalette {
 	const out = {} as SyntaxPalette;
 	const resolving = new Set<SyntaxRole>();

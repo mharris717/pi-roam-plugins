@@ -1,5 +1,5 @@
-// Upstream subscription and credit usage adapters adapted from Kintsugi & `rcarmo/piclaw`
-// (see `KINTSUGI-LICENSE.txt`), validated with Pi Roam's built-in `@earendil-works/pi-roam/v1` schemas.
+// Upstream subscription and credit usage adapters (see `KINTSUGI-LICENSE.txt`),
+// validated with Pi Roam's built-in `@earendil-works/pi-roam/v1` schemas.
 
 import {
 	arr,

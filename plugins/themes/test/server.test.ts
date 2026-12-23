@@ -27,7 +27,7 @@ const preferencesStub = defineFacet((host) => {
 	});
 });
 
-it("includes all 56 PiClaw presets with contrast-safe UI foregrounds and authored syntax roles", () => {
+it("includes all 56 presets with contrast-safe UI foregrounds and authored syntax roles", () => {
 	assert.equal(WEB_THEME_PRESETS.length, 56);
 	assert.equal(THEME_IDS.length, 56);
 	assert.equal(resolveThemePreset("catpuccin").id, "catppuccin");

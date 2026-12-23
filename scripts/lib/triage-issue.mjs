@@ -41,7 +41,7 @@ function escapeRegExp(value) {
 }
 
 /**
- * Deterministic 6-hex label color from a plugin slug (matches piclaw-addons).
+ * Deterministic 6-hex label color from a plugin slug.
  * @param {string} slug
  * @returns {string}
  */
@@ -100,7 +100,7 @@ export function buildTriageTargets(catalog, iconManifest = null) {
 /**
  * Scores a single plugin candidate against an issue's title, body, and existing labels.
  *
- * Weights (aligned with `piclaw-addons`):
+ * Weights:
  *  - Explicit `plugin:<slug>` label already on issue: +100
  *  - Exact `pluginName` (`rcarmo.<slug>`) in text: +60
  *  - Exact `slug` word/path boundary match in text: +50

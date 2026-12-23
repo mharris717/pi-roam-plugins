@@ -89,11 +89,17 @@ it("renders the PowerToys preference section checkboxes, updates document.title,
 	const field = document.querySelector<HTMLElement>("[data-composer-field]")!;
 	const handle = field.querySelector<HTMLElement>("[data-powertoys-composer-handle]")!;
 
-	// Drag upward by 120px from y=400 to y=280 -> 68 + 120 = 188px
+	// Drag upward by 120px from y=400 to y=280 -> 34 + 120 = 154px
 	fireEvent.mouseDown(handle, { button: 0, clientY: 400 });
 	fireEvent.mouseMove(document, { clientY: 280 });
 	fireEvent.mouseUp(document);
-	assert.equal(field.style.getPropertyValue("--powertoys-composer-height"), "188px");
+	assert.equal(field.style.getPropertyValue("--powertoys-composer-height"), "154px");
+
+	// Drag downward past minimum -> clamps cleanly to compact 34px single-line height
+	fireEvent.mouseDown(handle, { button: 0, clientY: 280 });
+	fireEvent.mouseMove(document, { clientY: 500 });
+	fireEvent.mouseUp(document);
+	assert.equal(field.style.getPropertyValue("--powertoys-composer-height"), "34px");
 
 	const findCheck = (attr: string) =>
 		document.querySelector<HTMLElement>(`[${attr}][role="checkbox"], [${attr}] [role="checkbox"]`);

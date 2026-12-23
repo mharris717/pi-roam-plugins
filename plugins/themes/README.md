@@ -1,6 +1,6 @@
 # Themes
 
-Fifty-six UI, syntax, and terminal colour palettes adapted from PiClaw for Pi Roam, with custom accent tinting for the default appearance.
+Fifty-six UI, syntax, and terminal colour palettes for Pi Roam, with custom accent tinting for the default appearance.
 
 [![Themes settings dialog](https://rcarmo.github.io/pi-roam-plugins/assets/screenshots/themes-dialog.png)](https://rcarmo.github.io/pi-roam-plugins/assets/screenshots/themes-dialog.png)
 

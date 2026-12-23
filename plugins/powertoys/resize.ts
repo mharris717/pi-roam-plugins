@@ -1,11 +1,11 @@
-// Responsive height clamping, browser-storage persistence, and DOM thumb-dragger attachment
-// for Pi Roam `[data-composer-field]` elements, modelled on `rcarmo/piclaw` (`compose-box.ts` & `chat.css`).
+// Responsive height clamping, browser-storage persistence, and thumb-dragger attachment
+// for Pi Roam `[data-composer-field]` elements.
 
 import { powertoysPlugin } from "./plugin.ts";
 
 export const COMPOSER_HEIGHT_STORAGE_KEY = powertoysPlugin.id("composer-height");
-export const COMPOSER_MIN_HEIGHT_MOBILE = 52;
-export const COMPOSER_MIN_HEIGHT_DESKTOP = 68;
+export const COMPOSER_MIN_HEIGHT_MOBILE = 32;
+export const COMPOSER_MIN_HEIGHT_DESKTOP = 34;
 export const COMPOSER_MAX_HEIGHT_CAP = 520;
 const KEYBOARD_STEP_PX = 24;
 
@@ -99,7 +99,7 @@ export interface HandleLabels {
 }
 
 /**
- * Observes `root` for Pi Roam `[data-composer-field]` elements, attaches the `piclaw`-style
+ * Observes `root` for Pi Roam `[data-composer-field]` elements, attaches the bottom-right
  * top thumb dragger, syncs manual height across composers and tabs, and tears everything down cleanly on abort.
  */
 export function mountComposerResizeController(root: ParentNode, labels: HandleLabels): () => void {

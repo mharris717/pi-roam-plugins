@@ -1,4 +1,4 @@
-// Shared 56-preset palette catalogue adapted from rcarmo/piclaw (see THIRD_PARTY_LICENSES.txt).
+// Shared 56-preset palette catalogue (see THIRD_PARTY_LICENSES.txt).
 
 export const THEME_IDS = [
 	"default",
@@ -56,7 +56,7 @@ export const THEME_IDS = [
 	"catppuccin-frappe",
 	"catppuccin-macchiato",
 	"synthwave-84-full",
-	"piclaw-classic",
+	"classic-dark",
 ] as const;
 
 export type ThemeId = (typeof THEME_IDS)[number];
@@ -3083,8 +3083,8 @@ for (const family of ["solarized", "github"]) {
 }
 // Preserve the explicit black Classic palette, distinct from the adaptive Default.
 WEB_THEME_PRESETS.push({
-	id: "piclaw-classic",
-	label: "PiClaw Classic",
+	id: "classic-dark",
+	label: "Classic Dark",
 	mode: "dark",
 	dark: { ...WEB_THEME_PRESETS[0].dark! },
 });

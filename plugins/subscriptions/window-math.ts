@@ -1,9 +1,9 @@
 // Linear window pacing, exhaustion estimates, and calendar-month duration calculations
-// adapted from Kintsugi & `rcarmo/piclaw` (see `KINTSUGI-LICENSE.txt`).
+// (see `KINTSUGI-LICENSE.txt`).
 
 import type { UsageWindow } from "./contract.ts";
 
-/** Expected provider or authentication failures safe to surface in the Allowances UI. */
+/** Expected provider or authentication failures safe to surface in the Subscriptions UI. */
 export class SubscriptionUsageError extends Error {
 	readonly retryAfterSeconds: number | null;
 	constructor(message: string, retryAfterSeconds: number | null = null) {

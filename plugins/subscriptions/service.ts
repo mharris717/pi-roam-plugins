@@ -1,5 +1,4 @@
-// Per-account subscription caching, in-flight deduplication, Retry-After backoff, and secret redaction
-// adapted from `rcarmo/piclaw` (`runtime/src/agent-pool/subscription-allowances/index.ts`).
+// Per-account subscription caching, in-flight deduplication, Retry-After backoff, and secret redaction.
 
 import { createHash } from "node:crypto";
 import type { KindName } from "@earendil-works/pi-roam/v1";

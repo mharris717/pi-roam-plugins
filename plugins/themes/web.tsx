@@ -1,4 +1,4 @@
-// Web facet for `rcarmo.themes`: applies the person's chosen PiClaw palette and Default accent tint
+// Web facet for `rcarmo.themes`: applies the person's chosen palette and Default accent tint
 // across UI, Shiki code tokens, and Ghostty terminals, and exposes the Themes preference section and ⌘K commands.
 
 import "./effects.css";

@@ -1,4 +1,4 @@
-// Web facet for `rcarmo.powertoys`: mounts the `piclaw`-style compose-box thumb dragger,
+// Web facet for `rcarmo.powertoys`: mounts the compose-box thumb dragger,
 // solo Invite-chip filter, and contextual browser-title follower, and exposes `Your preferences -> PowerToys`.
 
 import "./powertoys.css";

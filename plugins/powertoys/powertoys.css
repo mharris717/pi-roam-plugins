@@ -45,13 +45,22 @@
 	box-shadow: 0 0 0 var(--semantic-dimension-border-width-focus-halo) var(--semantic-color-focus-halo);
 }
 
+[data-composer-field][data-powertoys-resized] {
+	gap: 2px;
+}
+
 [data-composer-field][data-powertoys-resized] > :has([data-message]) {
 	block-size: var(--powertoys-composer-height);
+	min-block-size: 0;
 	max-block-size: min(50dvh, 520px);
 }
 
 [data-composer-field][data-powertoys-resized] [data-message] {
 	min-block-size: var(--powertoys-composer-height);
+	padding-block: min(
+		var(--composer-prompt-padding, 8px),
+		max(2px, calc((var(--powertoys-composer-height) - 1lh) / 2))
+	);
 }
 
 @media (pointer: coarse) {

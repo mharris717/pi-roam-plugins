@@ -1,7 +1,7 @@
 {
 	"name": "@rcarmo/pi-roam-plugin-subscriptions",
-	"version": "0.1.1",
-	"description": "Kintsugi and PiClaw subscription and credit meters for Pi Roam with a fixed bottom sidebar pane, permanent footer gauge, and session split pane.",
+	"version": "0.1.2",
+	"description": "Provider subscription window, pacing, and prepaid credit meters for Pi Roam with a sidebar dock, footer gauge, and session split pane.",
 	"type": "module",
 	"license": "MIT",
 	"homepage": "https://rcarmo.github.io/pi-roam-plugins/plugins/subscriptions/",

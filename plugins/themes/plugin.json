@@ -1,9 +1,9 @@
 {
 	"$schema": "https://pi.dev/schemas/pi-roam-plugin.schema.json",
 	"name": "rcarmo.themes",
-	"version": "0.1.2",
+	"version": "0.1.3",
 	"title": "Themes",
-	"description": "Fifty-six UI, syntax, and terminal colour palettes adapted from PiClaw with custom Default accent tinting.",
+	"description": "Fifty-six UI, syntax, and terminal colour palettes for Pi Roam with custom Default accent tinting.",
 	"icon": "visibility",
 	"requires": ["pi.chrome", "pi.commands", "pi.preferences"],
 	"default": "off"
