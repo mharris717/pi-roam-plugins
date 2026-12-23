@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { afterEach, it } from "node:test";
 import { EditorView } from "@codemirror/view";
-import { allow, constant, BACKGROUND_CONTEXT as context } from "@earendil-works/pi-roam/v1";
+import { allow, constant, BACKGROUND_CONTEXT as context, deny as denied, forbidden } from "@earendil-works/pi-roam/v1";
 import { ids } from "@earendil-works/pi-roam/v1/testing";
 import { type PageStandIns, pageStandIns } from "@earendil-works/pi-roam/v1/testing/page";
 import { useRegistry } from "@earendil-works/pi-roam/v1/web";
@@ -10,6 +10,7 @@ import { PageRoot } from "@earendil-works/pi-roam/v1/web/kit";
 import { fireEvent, waitFor } from "@testing-library/dom";
 import { FontSizePreference, TabSizePreference, VimPreference, WhitespacePreference } from "../contract.ts";
 import { EDIT_VIEWER } from "../edit-viewer.tsx";
+import { messages } from "../messages.ts";
 import { EditedFile, type EditorAccess, type OnDisk, type Saved } from "../own.ts";
 import editorWeb from "../web.tsx";
 
@@ -35,10 +36,16 @@ async function start({
 	disk: first,
 	access = "use",
 	address = "/",
+	refuse,
+	deny = false,
 }: {
 	readonly disk: OnDisk;
 	readonly access?: EditorAccess;
 	readonly address?: string;
+	/** What the server throws at every save. */
+	readonly refuse?: () => Error;
+	/** Whether the server lets the person hold the file at all. */
+	readonly deny?: boolean;
 }) {
 	const saves: { readonly text: string; readonly base?: string | undefined }[] = [];
 	const statuses: ViewerStatus[] = [];
@@ -65,6 +72,7 @@ async function start({
 									disk: self.derive([cell], ([now]) => now),
 									save: async ({ text, base }): Promise<Saved> => {
 										saves.push({ text, base });
+										if (refuse !== undefined) throw refuse();
 										if (disk.kind === "text" ? disk.version !== base : base !== undefined)
 											return { kind: "conflict", disk };
 										const saved = onDisk(text);
@@ -73,7 +81,10 @@ async function start({
 									},
 								};
 							},
-							{ admit: () => constant(allow({ access })) },
+							{
+								admit: () =>
+									constant(deny ? denied("no Use here", messages.message("needsUse")) : allow({ access })),
+							},
 						);
 					},
 				},
@@ -248,6 +259,30 @@ it("says why a file can't be opened", async () => {
 		}),
 	);
 	assert.ok(!find("text")?.shadowRoot);
+});
+
+it("shows a refused save in the person's words, and keeps their text", async () => {
+	const { saves, show } = await start({
+		disk: onDisk("one\n"),
+		refuse: () => forbidden("editor: no Use", { message: messages.message("needsUse") }),
+	});
+	show();
+	const view = await editorView();
+	type(view, "mine\n");
+	await waitFor(() => assert.equal(status(), "unsaved"));
+	press("save");
+	await waitFor(() => assert.ok(find("pane")?.textContent?.includes("Saving needs Use on the machine.")));
+	assert.equal(saves.length, 1);
+	assert.equal(status(), "unsaved");
+	assert.equal(view.state.doc.toString(), "one\nmine\n");
+	assert.equal(find<HTMLButtonElement>("save")?.disabled, false, "can be tried again");
+});
+
+it("says why a person who may not reach the file sees nothing of it", async () => {
+	const { show, statuses } = await start({ disk: onDisk("secret\n"), deny: true });
+	show();
+	await waitFor(() => assert.deepEqual(statuses.at(-1), { kind: "failed", text: "Saving needs Use on the machine." }));
+	assert.ok(!shown("pane"));
 });
 
 it("keeps unsaved text, and its undo, while the file's view is closed", async () => {

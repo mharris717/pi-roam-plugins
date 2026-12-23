@@ -43,7 +43,7 @@ A program that writes the file in the instant between that comparison and the wr
 
 ## Who can save
 
-Saving needs **Use** on the machine, as uploading does. With Read alone you can open the files of the session's folders, marked **Read only**.
+Saving needs **Use** on the machine, as uploading does. With **See** alone you can open the files of the session's folders, marked **Read only**.
 
 ## Settings
 
