@@ -27,7 +27,7 @@ it("runs what came due meanwhile once, late, and keeps the run log", async () =>
 	assert.deepEqual(await p.runs(kept, () => true), before);
 });
 
-it("says it does not know how a run it cut off ended, and sends it no second time", async () => {
+it("sends no second time a run cut off as it began, and says so when it can't tell how that ended", async () => {
 	p = await place([slow(8), "Survived."]);
 	const session = await p.session("Restarted");
 	const task = await p.task(p.owner, "Long", { session });
@@ -35,6 +35,21 @@ it("says it does not know how a run it cut off ended, and sends it no second tim
 	await p.runs(task, (newest) => newest?.status === "running");
 	await p.restart();
 	const [run] = await p.runs(task, (newest) => newest?.endedAt !== null);
-	assert.deepEqual([run!.status, run!.reason], ["uncertain", "noReport"]);
+	// Whether the session had begun on it when the server stopped is a race: it answers later, or nobody can tell.
+	assert.ok(run!.status === "done" || run!.reason === "noReport", `${run!.status} ${run!.reason}`);
+	assert.deepEqual(await p.prompts(session), [run!.run]);
+});
+
+it("carries on with a run its session was in the middle of, on the same prompt", async () => {
+	p = await place([slow(30), "Done after all."]);
+	const session = await p.session("Resumed");
+	const task = await p.task(p.owner, "Resumed", { session });
+	await p.runNow(task);
+	await p.runs(task, (newest) => newest?.status === "running");
+	// The model has asked for its command by then.
+	await new Promise((resolve) => setTimeout(resolve, 4000));
+	await p.restart();
+	const [run] = await p.runs(task, (newest) => newest?.endedAt !== null);
+	assert.deepEqual([run!.status, run!.reason], ["done", null]);
 	assert.deepEqual(await p.prompts(session), [run!.run]);
 });

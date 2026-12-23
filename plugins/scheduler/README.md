@@ -16,7 +16,7 @@ Sends prompts to Pi Roam sessions on a schedule: a cron expression, an interval,
 
 The server keeps tasks and runs in SQLite and wakes when the next one is due. Each occurrence is written as a run before anything is sent, and a run is handed out under a lease with a fence, so a restart or a slow send can't send it twice. The prompt arrives in the session as an input from the plugin (`<sender kind="plugin">`), and the session's worker reports how the run ended.
 
-If the server stops while a prompt is being sent, or a session's worker stops mid-run, the outcome can't be known. That run is logged as unknown and is never sent again by itself. Runs that came due while the server was down are sent once, late.
+A run cut off by a crash or a restart carries on when its session does, on the prompt it already has. When it can't be told whether a prompt arrived, or how its run ended, the run is logged as unknown and is never sent again by itself. Runs that came due while the server was down are sent once, late.
 
 ```mermaid
 ---
@@ -36,11 +36,11 @@ SQLite · lease and fence`"]
   Session["`**Target session**
 Prompt · answer`"]
   Log["`**Run log**
-Status and reason`"]
+Status · why`"]
   People --> Store
   Agents --> Store
   Store -->|"When due"| Session
-  Session -->|"How it ended"| Log
+  Session -->|"Outcome"| Log
 ```
 
 ## Roles
