@@ -1,0 +1,75 @@
+# Scheduler
+
+Sends prompts to Pi Roam sessions on a schedule: a cron expression, an interval, or once at a set time, with quiet hours, a mute, a model of its own for each task, and a log of every run. Make a task from **New thing → Scheduled task**, from the **Schedules** pane beside a session, or by asking an agent.
+
+## Features
+
+- **Three kinds of schedule:** Five-field cron (`30 9 * * mon-fri`, or `@hourly`, `@daily`, `@weekly`, `@monthly`, `@yearly`), every so many minutes, or once, each on an IANA time zone's clock through its daylight-saving changes. The form shows the next run as you type.
+- **Quiet hours:** A run due inside them waits for their end, one run however many came due, or is skipped.
+- **Pause, mute and Run now:** Pause stops the schedule. Mute keeps it and logs each run without sending. **Run now** sends at once, whatever the schedule.
+- **A model of its own:** A task can run on another model its session is offered. The session switches to it once nothing runs there, and back afterwards.
+- **A run log:** The newest 50 runs of each task, with what became of each and why: done, failed, stopped, skipped, or unknown.
+- **Agent tools:** Agents list, make, update, pause, resume, run and remove tasks through Code Mode, within their role.
+- **Limits for work nobody watches:** A task runs once at a time, stops by itself after five failed runs in a row, and a session at work on a scheduled run can't make more tasks.
+
+## How it works
+
+The server keeps tasks and runs in SQLite and wakes when the next one is due. Each occurrence is written as a run before anything is sent, and a run is handed out under a lease with a fence, so a restart or a slow send can't send it twice. The prompt arrives in the session as an input from the plugin (`<sender kind="plugin">`), and the session's worker reports how the run ended.
+
+If the server stops while a prompt is being sent, or a session's worker stops mid-run, the outcome can't be known. That run is logged as unknown and is never sent again by itself. Runs that came due while the server was down are sent once, late.
+
+```mermaid
+---
+config:
+  flowchart:
+    curve: step
+---
+flowchart LR
+  subgraph Make["Who sets tasks"]
+    People["`**People**
+Form · Schedules pane`"]
+    Agents["`**Agents**
+Code Mode tools`"]
+  end
+  Store["`**Pi Roam server**
+SQLite · lease and fence`"]
+  Session["`**Target session**
+Prompt · answer`"]
+  Log["`**Run log**
+Status and reason`"]
+  People --> Store
+  Agents --> Store
+  Store -->|"When due"| Session
+  Session -->|"How it ended"| Log
+```
+
+## Roles
+
+A task is a thing: it lives in a session, a project or at the top, and its place's roles apply to it.
+
+| Tick | Role | What it allows |
+| --- | --- | --- |
+| Read | Viewer | See the task and its runs |
+| Pause and run | Participant | Pause, resume, and run now |
+| Edit | Editor | Change what it sends, where and when |
+
+Whoever makes or edits a task answers for it and must be allowed to send to its session. That is checked again before every run, and the task stops once it no longer holds. An agent may schedule for its own session, and for another only where it is Admin.
+
+## Agent tools
+
+| Tool | What it does |
+| --- | --- |
+| `rcarmo__scheduler__task__list` | Lists the tasks here and above, each with its next run |
+| `rcarmo__scheduler__task__make` | Makes a task; a one-time task also takes `+45m`, `+2h` or `+3d` |
+| `rcarmo__scheduler__task__update` | Changes the prompt, session, schedule, quiet hours, model or mute |
+| `rcarmo__scheduler__task__pause` / `rcarmo__scheduler__task__resume` | Stops the schedule, and starts it again from now |
+| `rcarmo__scheduler__task__run-now` | Runs a task at once |
+| `rcarmo__scheduler__task__runs` | Answers a task's newest runs |
+| `rcarmo__scheduler__task__remove` | Removes a task and its log |
+
+## Installation
+
+```sh
+pi-roam plugin install git:github.com/rcarmo/pi-roam-plugins --yes
+pi-roam plugin on rcarmo.scheduler
+```
