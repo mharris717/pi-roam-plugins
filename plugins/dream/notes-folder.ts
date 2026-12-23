@@ -121,6 +121,12 @@ export class NotesFolder {
 		unwrap(await this.#env.writeFile(await this.#join(parts, context), text, context));
 	}
 
+	/** The text of the note at `path` as backup `stamp` has it. */
+	async backedUp(path: string, stamp: string, context: Context): Promise<string> {
+		const file = await this.#join([DREAM_FOLDER, "backups", stamp, ...path.split("/")], context);
+		return unwrap(await this.#env.readTextFile(file, context));
+	}
+
 	/** Removes the note at `path` while it is still at revision `expected`. Back it up first. */
 	async remove(path: string, expected: string, context: Context): Promise<void> {
 		const target = await this.#join(path.split("/"), context);

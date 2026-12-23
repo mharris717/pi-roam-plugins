@@ -28,6 +28,7 @@ const IDLE: DreamStatus = {
 	last: null,
 	lastDreamAt: NO_TIME,
 	nextDreamAt: NO_TIME,
+	undoAt: NO_TIME,
 };
 const DONE: DreamResult = {
 	outcome: "done",
@@ -70,6 +71,7 @@ beforeEach(async () => {
 				standIn(NotesKind, ({ self }) => ({
 					config: () => config.watch(self),
 					status: () => status.watch(self),
+					map: () => standInValue("").watch(self),
 					query: async ({ query }) => {
 						calls.push(`query ${query}`);
 						const text = "Run `make rollback`.\n<b>raw</b>";
@@ -104,6 +106,10 @@ beforeEach(async () => {
 					stop: async () => {
 						calls.push("stop");
 						return null;
+					},
+					undo: async () => {
+						calls.push("undo");
+						return { kept: ["a.md"] };
 					},
 					rebuild: async () => {
 						calls.push("rebuild");
@@ -160,6 +166,19 @@ it("shows what a Dream wrote, pruned and left out, and why one failed", async ()
 	status.set({ ...IDLE, last: { ...DONE, outcome: "failed", cause: "failed", detail: "disk full" } });
 	await page.screen.findByText(/Something went wrong\. disk full/);
 	assert.ok(document.querySelector("[data-dream-session]") !== null);
+});
+
+it("takes the last Dream back once that is confirmed, and says what stayed", async () => {
+	status.set({ ...IDLE, last: DONE, lastDreamAt: AT, undoAt: AT });
+	await page.user.click(await page.screen.findByRole("button", { name: "Undo" }));
+	await page.screen.findByText("Undo the last Dream's changes?");
+	assert.deepEqual(calls, []);
+	await page.user.click(document.querySelector("[data-dream-undo-ask]")!.querySelector("button:last-of-type")!);
+	await page.screen.findByText("Changed since, so left as they are: a.md");
+	assert.deepEqual(calls, ["undo"]);
+	status.set({ ...IDLE, last: { ...DONE, undone: true } });
+	await page.screen.findByText(/^Undone: the Dream of/);
+	assert.ok(button("Undo") === null);
 });
 
 it("shows Read alone the status and the search, and no action", async () => {

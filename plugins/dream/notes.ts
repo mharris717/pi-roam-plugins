@@ -143,6 +143,23 @@ export function titleOf(text: string): string {
 	return cutTo(first, 120);
 }
 
+/** The most characters of a note's gist: one line of a list. */
+const MAX_GIST = 140;
+
+/** The first line of a note's own words, below its title, without its Markdown marks; empty when it has none. */
+export function gistOf(text: string): string {
+	let fenced = false;
+	for (const line of linesOf(text)) {
+		const bare = line.trim();
+		if (/^(```|~~~)/.test(bare)) fenced = !fenced;
+		else if (!fenced && bare !== "" && headingOf(line) === undefined && !/^(<!--|---|===|[|]|\w+:\s*$)/.test(bare)) {
+			const words = bare.replace(/^(?:[-*+>]|\d+[.)])\s+/, "").replace(/\s+/g, " ");
+			return words.length > MAX_GIST ? `${cutTo(words, MAX_GIST - 1).trimEnd()}…` : words;
+		}
+	}
+	return "";
+}
+
 /** The start of `text`, at most `max` characters, never half a character. */
 export function cutTo(text: string, max: number): string {
 	if (text.length <= max) return text;

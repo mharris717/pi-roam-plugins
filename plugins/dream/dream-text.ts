@@ -166,14 +166,16 @@ const INDEX_END = "<!-- /dream:index -->";
  */
 export function indexText(
 	before: string | undefined,
-	notes: readonly { readonly path: string; readonly title: string }[],
+	notes: readonly { readonly path: string; readonly title: string; readonly gist: string }[],
 ): string {
 	const list = [
 		INDEX_START,
 		"",
 		...notes.map(
-			({ path, title }) =>
-				`- [${escapeLabel(title === "" ? path : title)}](<${path.replace(/[<>]/g, encodeURIComponent)}>)`,
+			({ path, title, gist }) =>
+				`- [${escapeLabel(title === "" ? path : title)}](<${path.replace(/[<>]/g, encodeURIComponent)}>)${
+					gist === "" || gist === title ? "" : `: ${gist.replaceAll("<", "\\<")}`
+				}`,
 		),
 		...(notes.length === 0 ? ["No notes yet."] : []),
 		"",

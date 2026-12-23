@@ -24,6 +24,11 @@
 	gap: var(--semantic-dimension-space-gap-small);
 }
 
+.actions {
+	display: flex;
+	gap: var(--semantic-dimension-space-gap-small);
+}
+
 .progress {
 	display: flex;
 	flex-direction: column;

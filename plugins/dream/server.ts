@@ -76,6 +76,7 @@ export default defineFacet((host) => {
 					}
 				};
 				await once("telling of interrupted Dreams", (root) => service.recover(root));
+				await once("reading the notes", (root) => service.warm(root));
 				while (ctx.abortSignal?.aborted !== true) {
 					await once("the nightly round", (root) => service.round(new Date(), root));
 					await sleep(ROUND_MS, ctx);
@@ -107,13 +108,26 @@ export default defineFacet((host) => {
 			const at = { notes: thing, workspace };
 			const config = Config.at(self, thing);
 			const record = Record.at(self, thing);
-			const live = self.writable<{ readonly coverage: Coverage; readonly running: Running | null }>({
+			const live = self.writable<{
+				readonly coverage: Coverage;
+				readonly running: Running | null;
+				readonly map: string;
+			}>({
 				coverage: { files: 0, chunks: 0, bytes: 0, skipped: 0, checkedAt: NO_TIME, error: null },
 				running: null,
+				map: "",
 			});
 			self.onLive(async (ctx) => {
 				const service = await theService(ctx);
-				const show = () => live.set({ coverage: service.coverage(thing), running: service.running(thing) });
+				const show = () => {
+					// Its last reader may have left while a Dream goes on.
+					if (ctx.abortSignal?.aborted === true) return;
+					live.set({
+						coverage: service.coverage(thing),
+						running: service.running(thing),
+						map: service.map(thing),
+					});
+				};
 				const end = service.listen(thing, show);
 				try {
 					show();
@@ -126,12 +140,14 @@ export default defineFacet((host) => {
 			});
 			return {
 				config: () => config.value,
+				map: () => self.derive([live], ([now]) => now.map),
 				status: () =>
-					self.derive([config.value, record.value, live], ([settings, { last, lastDreamAt }, now]) => ({
+					self.derive([config.value, record.value, live], ([settings, { last, lastDreamAt, changes }, now]) => ({
 						index: now.coverage,
 						running: now.running,
 						last,
 						lastDreamAt,
+						undoAt: changes?.at ?? NO_TIME,
 						nextDreamAt: settings.nightly ? epochOf(nextSlot(new Date(), settings.nightlyAt)) : NO_TIME,
 					})),
 				query: async ({ query, limit }, ctx) => ({
@@ -149,6 +165,7 @@ export default defineFacet((host) => {
 					await (await theService(ctx)).stop(thing);
 					return null;
 				},
+				undo: async (_args, ctx) => ({ kept: await (await theService(ctx)).undo(at, ctx) }),
 				rebuild: async (ctx) => {
 					await (await theService(ctx)).sync(at, true, ctx);
 					return null;

@@ -38,6 +38,10 @@ export const messages = dreamPlugin.messages({
 		// The view
 		dreamNow: "Dream now",
 		stop: "Stop",
+		undo: "Undo",
+		undoTitle: "Undo the last Dream's changes?",
+		undoText: "Notes go back to what they were before it. A note changed since stays as it is.",
+		kept: (paths: string) => `Changed since, so left as they are: ${paths}`,
 		rebuild: "Rebuild index",
 		openSession: "Open the Dream session",
 		phaseOrient: "Reading the notes",
@@ -47,6 +51,7 @@ export const messages = dreamPlugin.messages({
 		idle: "No Dream yet",
 		idleNote: "Dream now, or turn on nightly Dreams in the settings.",
 		done: (at: number) => `Dreamed ${formatTime(at, WHEN)}`,
+		undone: (at: number) => `Undone: the Dream of ${formatTime(at, WHEN)}`,
 		skipped: (at: number) => `Skipped ${formatTime(at, WHEN)}`,
 		failed: (at: number) => `Failed ${formatTime(at, WHEN)}`,
 		stoppedAt: (at: number) => `Stopped ${formatTime(at, WHEN)}`,

@@ -8,7 +8,17 @@ import { describe, it } from "node:test";
 import { indexText, journalText, parsePlan, promptOf, refusalOf } from "../dream-text.ts";
 import { matchOf, NotesIndex } from "../index-store.ts";
 import { dueSlot, nextSlot } from "../nightly.ts";
-import { chunkIdOf, chunksOf, cutTo, isNotePath, linesOf, parseChunkId, revisionOf, titleOf } from "../notes.ts";
+import {
+	chunkIdOf,
+	chunksOf,
+	cutTo,
+	gistOf,
+	isNotePath,
+	linesOf,
+	parseChunkId,
+	revisionOf,
+	titleOf,
+} from "../notes.ts";
 
 describe("passages", () => {
 	it("have the exact lines of the file they are from", () => {
@@ -140,14 +150,21 @@ describe("the model's answer", () => {
 
 describe("Dream's own files", () => {
 	it("keep what a person wrote around the list", () => {
-		const first = indexText(undefined, [{ path: "topics/a.md", title: "A [x]" }]);
-		assert.match(first, /- \[A \\\[x\\\]\]\(<topics\/a\.md>\)/);
+		const first = indexText(undefined, [{ path: "topics/a.md", title: "A [x]", gist: "Why <x>." }]);
+		assert.match(first, /- \[A \\\[x\\\]\]\(<topics\/a\.md>\): Why \\<x>\./);
 		const edited = `Mine.\n\n${first}\nAlso mine.\n`;
-		const second = indexText(edited, [{ path: "b.md", title: "B" }]);
+		const second = indexText(edited, [{ path: "b.md", title: "B", gist: "" }]);
 		assert.ok(second.startsWith("Mine.\n"));
 		assert.ok(second.endsWith("\nAlso mine.\n"));
 		assert.ok(!second.includes("topics/a.md"));
-		assert.equal(indexText(second, [{ path: "b.md", title: "B" }]), second);
+		assert.equal(indexText(second, [{ path: "b.md", title: "B", gist: "" }]), second);
+	});
+
+	it("tell each note's gist: its first words below the title", () => {
+		assert.equal(gistOf("# A\n\n## B\n\n- One  thing.\n- Two."), "One thing.");
+		assert.equal(gistOf("# A\n\n```sh\nmake\n```\n\nRun it."), "Run it.");
+		assert.equal(gistOf("# A\n"), "");
+		assert.equal(gistOf(`${"long ".repeat(60)}`).length, 140);
 	});
 
 	it("add each Dream to its day", () => {

@@ -29,12 +29,13 @@ import type { Location } from "@earendil-works/pi-roam/v1/harness";
 import { makeWorkspace, Things } from "@earendil-works/pi-roam/v1/server";
 import { type MachineKeep, reachMachine } from "@earendil-works/pi-roam/v1/server/environments";
 import { SessionControl, type SessionSummary, SessionWorkspace } from "@earendil-works/pi-roam/v1/sessions";
-import { DreamBook, DreamSessions } from "./book.ts";
+import { type Changes, DreamBook, DreamSessions } from "./book.ts";
 import {
 	type Cause,
 	type Coverage,
 	type DreamConfig,
 	type DreamResult,
+	MAX_MAP,
 	MAX_PASSAGE,
 	type NotesId,
 	type Passage,
@@ -59,10 +60,21 @@ import type { Hit, NotesIndex } from "./index-store.ts";
 import { messages } from "./messages.ts";
 import { startModel } from "./model.ts";
 import { dueSlot } from "./nightly.ts";
-import { chunkIdOf, cutTo, INDEX_FILE, JOURNAL_FOLDER, linesOf, parseChunkId, titleOf } from "./notes.ts";
+import {
+	chunkIdOf,
+	cutTo,
+	gistOf,
+	INDEX_FILE,
+	JOURNAL_FOLDER,
+	linesOf,
+	parseChunkId,
+	revisionOf,
+	titleOf,
+} from "./notes.ts";
 import { NoteChanged, NotesFolder, type NoteText } from "./notes-folder.ts";
 import { dreamPlugin } from "./plugin.ts";
 import { everyNotes, readableSessions, saidSince } from "./sessions.ts";
+import { takeBack } from "./undo.ts";
 
 type ServerCtx = Ctx<PiRoamPrincipal>;
 
@@ -90,6 +102,8 @@ export interface ServiceDeps {
 /** What of a notes thing lives in memory only. */
 interface Live {
 	coverage: Coverage;
+	/** The start of the index file, as it was when last checked. */
+	map: string;
 	running: Running | null;
 	cancel: ((reason: Error) => void) | undefined;
 	/** The end of the last use of its index: uses run one after another. */
@@ -130,11 +144,15 @@ export class DreamService {
 		return this.#of(notes).coverage;
 	}
 
+	map(notes: NotesId): string {
+		return this.#of(notes).map;
+	}
+
 	running(notes: NotesId): Running | null {
 		return this.#of(notes).running;
 	}
 
-	/** Calls `changed` at each change of `coverage` or `running`; answers its end. */
+	/** Calls `changed` at each change of `coverage`, `map` or `running`; answers its end. */
 	listen(notes: NotesId, changed: () => void): () => void {
 		const { listeners } = this.#of(notes);
 		listeners.add(changed);
@@ -145,13 +163,13 @@ export class DreamService {
 		let live = this.#live.get(notes);
 		if (live === undefined) {
 			const coverage = { ...NOT_CHECKED, ...this.#deps.index.counts(notes) };
-			live = { coverage, running: null, cancel: undefined, turn: Promise.resolve(), listeners: new Set() };
+			live = { coverage, map: "", running: null, cancel: undefined, turn: Promise.resolve(), listeners: new Set() };
 			this.#live.set(notes, live);
 		}
 		return live;
 	}
 
-	#set(notes: NotesId, change: Partial<Pick<Live, "coverage" | "running">>): void {
+	#set(notes: NotesId, change: Partial<Pick<Live, "coverage" | "map" | "running">>): void {
 		const live = this.#of(notes);
 		Object.assign(live, change);
 		for (const changed of live.listeners) changed();
@@ -265,7 +283,10 @@ export class DreamService {
 			} else index.put(notes, file, note.text);
 		}
 		for (const path of known.keys()) index.remove(notes, path);
+		const map = await folder.read(INDEX_FILE, ctx).catch(() => undefined);
+		ctx.abortSignal?.throwIfAborted();
 		this.#set(notes, {
+			map: cutTo(map?.text.trim() ?? "", MAX_MAP),
 			coverage: { ...index.counts(notes), skipped: left, checkedAt: epochNow(), error: null },
 		});
 	}
@@ -302,9 +323,7 @@ export class DreamService {
 	async start(at: At, person: PersonId, trigger: Trigger, days: number, ctx: ServerCtx): Promise<void> {
 		const live = this.#of(at.notes);
 		if (live.running !== null) {
-			throw new PluginError(dreamPlugin.id("dreaming"), "dream: a Dream is under way already", {
-				message: messages.message("alreadyDreaming"),
-			});
+			throw dreaming();
 		}
 		const startedAt = epochNow();
 		const { context, cancel } = withCancel(this.#context);
@@ -317,8 +336,17 @@ export class DreamService {
 			this.#set(at.notes, { running: null });
 			throw error;
 		}
+		let dreamed: Promise<void> | undefined;
 		void this.#deps.host
-			.root((root) => this.#dream(at, person, { trigger, startedAt, days }, root), context)
+			.root((root) => {
+				dreamed = this.#dream(at, person, { trigger, startedAt, days }, root);
+				return dreamed;
+			}, context)
+			// A stop rejects at once: the Dream is over once its end is written.
+			.catch((error: unknown) => {
+				if (dreamed === undefined) throw error;
+				return dreamed;
+			})
 			.catch((error: unknown) => {
 				// The server is stopping: its next start says the Dream was interrupted.
 				if (this.#context.abortSignal?.aborted !== true) {
@@ -346,6 +374,18 @@ export class DreamService {
 		}
 	}
 
+	/** Takes back the files the last Dream that changed any wrote; answers those left, changed since. */
+	async undo(at: At, ctx: ServerCtx): Promise<string[]> {
+		if (this.running(at.notes) !== null) throw dreaming();
+		const book = await ctx.get(DreamBook, { notes: at.notes });
+		const { changes } = book.record.value;
+		if (changes === null) return [];
+		const kept = await this.#inTurn(at.notes, async () => takeBack(await this.#folder(at, ctx), changes, ctx));
+		await book.undone(ctx);
+		await this.sync(at, false, ctx);
+		return kept;
+	}
+
 	/** Runs one Dream to its end and records how it ended. */
 	async #dream(
 		at: At,
@@ -354,9 +394,10 @@ export class DreamService {
 		ctx: ServerCtx,
 	): Promise<void> {
 		const tally: Tally = { sessions: 0, written: [], pruned: [], refused: [], session: null };
+		const changed: Changed = { stamp: stampOf(run.startedAt), files: [] };
 		let end: DreamEnd | undefined;
 		try {
-			await this.#phases(at, person, run, tally, ctx);
+			await this.#phases(at, person, run, tally, changed, ctx);
 		} catch (error) {
 			if (this.#context.abortSignal?.aborted === true) throw error;
 			const reason: unknown = ctx.abortSignal?.reason;
@@ -379,9 +420,10 @@ export class DreamService {
 			pruned: tally.pruned.slice(0, 100),
 			refused: tally.refused.slice(0, 100).map((line) => cutTo(line, 300)),
 		};
+		const changes = changed.files.length === 0 ? null : { ...changed, at: result.endedAt };
 		// A stopped Dream's own context has ended: its end is written in the service's.
 		await this.#deps.host.root(
-			async (root) => (await root.get(DreamBook, { notes: at.notes })).end(result, root),
+			async (root) => (await root.get(DreamBook, { notes: at.notes })).end({ result, changes }, root),
 			this.#context,
 		);
 	}
@@ -391,6 +433,7 @@ export class DreamService {
 		person: PersonId,
 		run: { readonly trigger: Trigger; readonly startedAt: EpochMs; readonly days: number },
 		tally: Tally,
+		changed: Changed,
 		ctx: ServerCtx,
 	): Promise<void> {
 		const book = await ctx.get(DreamBook, { notes: at.notes });
@@ -457,7 +500,7 @@ export class DreamService {
 
 		// Prune and index
 		phase("prune");
-		await this.#write(at, plan, orient.shown, now, signals, tally, ctx);
+		await this.#write(at, plan, orient.shown, now, signals, tally, changed, ctx);
 		for (const row of through) await sessions.advance({ notes: at.notes, ...row }, ctx);
 		if (tally.session !== null) await this.#archive(at.workspace, tally.session, ctx);
 	}
@@ -571,10 +614,10 @@ export class DreamService {
 		now: Date,
 		signals: readonly SessionSignal[],
 		tally: Tally,
+		{ stamp, files }: Changed,
 		ctx: ServerCtx,
 	): Promise<void> {
 		const folder = await this.#folder(at, ctx);
-		const stamp = `${now.toISOString().slice(0, 19).replace(/[-:]/g, "")}Z`;
 		/** Runs one change; one that is refused or no longer fits leaves its note alone and is told. */
 		const change = async (path: string, text: string | undefined, act: () => Promise<void>) => {
 			const refusal = refusalOf(path, text);
@@ -595,6 +638,7 @@ export class DreamService {
 				if (before?.text === text) return;
 				if (before !== undefined) await folder.backUp(path, before.text, stamp, ctx);
 				await folder.write(path, text, before?.revision ?? null, ctx);
+				files.push({ path, revision: revisionOf(text), before: before !== undefined });
 				tally.written.push(path);
 			});
 		}
@@ -604,6 +648,7 @@ export class DreamService {
 				if (before === undefined) throw new NoteChanged();
 				await folder.backUp(path, before.text, stamp, ctx);
 				await folder.remove(path, before.revision, ctx);
+				files.push({ path, revision: null, before: true });
 				tally.pruned.push(path);
 			});
 		}
@@ -612,7 +657,7 @@ export class DreamService {
 
 		const journal = `${JOURNAL_FOLDER}/${dayOf(now)}.md`;
 		const names = signals.map(({ name }) => name);
-		await rewrite(folder, journal, tally, ctx, (before) =>
+		await rewrite(folder, journal, tally, { stamp, files }, ctx, (before) =>
 			journalText(before, { day: dayOf(now), time: timeOf(now), journal: plan.journal, sessions: names }),
 		);
 		const listed: ShownNote[] = [];
@@ -620,8 +665,8 @@ export class DreamService {
 			if (isDreams(path)) continue;
 			listed.push({ path, text: (await folder.read(path, ctx))?.text ?? "" });
 		}
-		const titles = listed.map(({ path, text }) => ({ path, title: titleOf(text) }));
-		await rewrite(folder, INDEX_FILE, tally, ctx, (before) => indexText(before, titles));
+		const titles = listed.map(({ path, text }) => ({ path, title: titleOf(text), gist: gistOf(text) }));
+		await rewrite(folder, INDEX_FILE, tally, { stamp, files }, ctx, (before) => indexText(before, titles));
 		await folder.trimBackups(ctx);
 		await this.sync(at, false, ctx);
 	}
@@ -663,17 +708,20 @@ export class DreamService {
 			if (started === null || this.running(notes) !== null) continue;
 			await book.end(
 				{
-					outcome: "failed",
-					cause: "interrupted",
-					detail: "",
-					trigger: started.trigger,
-					startedAt: started.at,
-					endedAt: epochNow(),
-					sessions: 0,
-					written: [],
-					pruned: [],
-					refused: [],
-					session: started.session,
+					changes: null,
+					result: {
+						outcome: "failed",
+						cause: "interrupted",
+						detail: "",
+						trigger: started.trigger,
+						startedAt: started.at,
+						endedAt: epochNow(),
+						sessions: 0,
+						written: [],
+						pruned: [],
+						refused: [],
+						session: started.session,
+					},
 				},
 				ctx,
 			);
@@ -699,9 +747,28 @@ export class DreamService {
 		}
 	}
 
+	/** Reads every notes folder once, so that the first session after a start already has the notes' list. */
+	async warm(ctx: ServerCtx): Promise<void> {
+		for (const at of await this.#every(ctx)) {
+			// A folder that can't be read says so in its status.
+			await this.sync(at, false, ctx).catch(() => ctx.abortSignal?.throwIfAborted());
+		}
+	}
+
 	async #every(ctx: ServerCtx): Promise<At[]> {
 		return everyNotes(this.#deps.host, await (await ctx.get(Things, {})).pi({}, ctx), ctx);
 	}
+}
+
+/** What a Dream did to the files so far. */
+interface Changed {
+	readonly stamp: string;
+	readonly files: Changes["files"][number][];
+}
+
+/** The name of the backups of a Dream started at `at`. */
+function stampOf(at: EpochMs): string {
+	return `${new Date(at).toISOString().slice(0, 19).replace(/[-:]/g, "")}Z`;
 }
 
 interface Tally {
@@ -722,6 +789,7 @@ async function rewrite(
 	folder: NotesFolder,
 	path: string,
 	tally: Tally,
+	{ stamp, files }: Changed,
 	ctx: ServerCtx,
 	next: (before: string | undefined) => string,
 ): Promise<void> {
@@ -729,8 +797,10 @@ async function rewrite(
 		const before = await folder.read(path, ctx);
 		const text = next(before?.text);
 		if (before?.text === text) return;
+		if (before !== undefined) await folder.backUp(path, before.text, stamp, ctx);
 		try {
 			await folder.write(path, text, before?.revision ?? null, ctx);
+			files.push({ path, revision: revisionOf(text), before: before !== undefined });
 			tally.written.push(path);
 			return;
 		} catch (error) {
@@ -755,6 +825,12 @@ function passageOf(
 		text: shown,
 		...(shown.length < text.length ? { cut: true } : {}),
 	};
+}
+
+function dreaming(): PluginError {
+	return new PluginError(dreamPlugin.id("dreaming"), "dream: a Dream is under way already", {
+		message: messages.message("alreadyDreaming"),
+	});
 }
 
 function sourceStale(path: string): PluginError {

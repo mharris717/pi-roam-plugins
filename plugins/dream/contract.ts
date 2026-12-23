@@ -74,6 +74,9 @@ export type Trigger = Static<typeof Trigger>;
 export const Phase = oneOf("orient", "signal", "consolidate", "prune");
 export type Phase = Static<typeof Phase>;
 
+/** The most characters of the index file a session starts with. */
+export const MAX_MAP = 8_000;
+
 /** Why a Dream was skipped or failed; each has its words in `messages`. */
 export const Cause = oneOf(
 	"quiet",
@@ -108,6 +111,8 @@ export const DreamResult = obj({
 	refused: arr(str(), { max: 100 }),
 	/** The Dream session, once it was made. */
 	session: union([SessionId, nul()]),
+	/** Its changes were taken back since. */
+	undone: opt(bool()),
 });
 export type DreamResult = Static<typeof DreamResult>;
 
@@ -127,6 +132,8 @@ export const DreamStatus = obj({
 	lastDreamAt: EpochMs,
 	/** When the next nightly Dream is due; 0: nightly is off. */
 	nextDreamAt: EpochMs,
+	/** When the Dream whose changes `undo` takes back ended; 0: there is none. */
+	undoAt: EpochMs,
 });
 export type DreamStatus = Static<typeof DreamStatus>;
 
@@ -171,7 +178,12 @@ export const NotesKind = dreamPlugin.thing("notes", {
 	make: { atLeast: editor, for: "people" },
 	// Dream reads the sessions below its place, so a session, which holds none, is no place for it.
 	appliesOnlyBelow: true,
-	state: { config: DreamConfig, status: DreamStatus },
+	state: {
+		config: DreamConfig,
+		status: DreamStatus,
+		/** The index file (`MEMORY.md`), at most its first `MAX_MAP` characters: what every session here starts with. */
+		map: str(),
+	},
 	methods: {
 		/** The notes' passages that match best, each checked against its file as it is now. */
 		query: method(QueryArgs, obj({ results: arr(Passage) })),
@@ -181,16 +193,22 @@ export const NotesKind = dreamPlugin.thing("notes", {
 		dream: method(obj({ days: opt(Days) })),
 		/** Stops the Dream under way. */
 		stop: method(),
+		/** Takes back what the last Dream that wrote notes changed; answers the notes left as they are, changed since. */
+		undo: method(obj({}), obj({ kept: arr(str()) })),
 		/** Drops the index and reads every note again. */
 		rebuild: method(),
 		configure: method(ConfigPatch),
 	},
 	ticks: {
-		read: { label: messages.message("tickRead"), gives: ["config", "status", "query", "get"], atLeast: viewer },
+		read: {
+			label: messages.message("tickRead"),
+			gives: ["config", "status", "map", "query", "get"],
+			atLeast: viewer,
+		},
 		run: {
 			label: messages.message("tickRun"),
 			for: "people",
-			gives: ["read", "dream", "stop", "rebuild"],
+			gives: ["read", "dream", "stop", "undo", "rebuild"],
 			atLeast: editor,
 		},
 		edit: { label: messages.message("tickEdit"), for: "people", gives: ["read", "configure"], atLeast: editor },

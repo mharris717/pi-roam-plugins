@@ -2,6 +2,7 @@
 // sessions Dream made, and how far each session was consolidated. Server code of this plugin only: it checks no caller.
 
 import {
+	arr,
 	bool,
 	EpochMs,
 	eq,
@@ -15,12 +16,31 @@ import {
 	type PiRoamPrincipal,
 	SessionId,
 	type Static,
+	str,
 	union,
 } from "@earendil-works/pi-roam/v1";
 import { DEFAULT_DAYS, DEFAULT_NIGHTLY_AT, DreamConfig, DreamResult, NotesId, NotesKind, Trigger } from "./contract.ts";
 import { dreamPlugin } from "./plugin.ts";
 
 const Started = obj({ at: EpochMs, trigger: Trigger, session: union([SessionId, nul()]) });
+
+/** What one Dream did to the files, for taking it back. */
+export const Changes = obj({
+	/** The folder of backups its notes' former text is in. */
+	stamp: str(),
+	/** When it ended. */
+	at: EpochMs,
+	files: arr(
+		obj({
+			path: str(),
+			/** What it wrote; `null`: it removed the note. */
+			revision: union([str(), nul()]),
+			/** Whether there was a note before, now in the backup. */
+			before: bool(),
+		}),
+	),
+});
+export type Changes = Static<typeof Changes>;
 
 /** What happened to a notes thing's Dreams, for the next one. */
 export const DreamRecord = obj({
@@ -32,6 +52,8 @@ export const DreamRecord = obj({
 	started: union([Started, nul()]),
 	last: union([DreamResult, nul()]),
 	lastDreamAt: EpochMs,
+	/** The last Dream's that changed any file. */
+	changes: union([Changes, nul()]),
 });
 export type DreamRecord = Static<typeof DreamRecord>;
 
@@ -53,6 +75,7 @@ export const NEW_RECORD: DreamRecord = {
 	started: null,
 	last: null,
 	lastDreamAt: NO_TIME,
+	changes: null,
 };
 
 export const Record = dreamPlugin.thingValue(NotesKind, "record", {
@@ -70,8 +93,10 @@ export const DreamBook = dreamPlugin.local("book", {
 		record: DreamRecord,
 		/** A Dream started, or made its session. */
 		begin: method(Started),
-		/** The Dream under way ended. */
-		end: method(DreamResult),
+		/** The Dream under way ended, with what it changed (`null`: nothing). */
+		end: method(obj({ result: DreamResult, changes: union([Changes, nul()]) })),
+		/** Its changes were taken back. */
+		undone: method(),
 		/** The nightly Dream of `slot` was started: it runs no second time. */
 		ran: method(obj({ slot: EpochMs })),
 	},
@@ -114,13 +139,23 @@ export function serveBook(host: FacetHost<PiRoamPrincipal>): void {
 			config: config.value,
 			record: record.value,
 			begin: (started, ctx) => record.update((now) => ({ ...now, started }), ctx),
-			end: (last, ctx) =>
+			undone: (ctx) =>
+				record.update(
+					({ changes, last, ...now }) => ({
+						...now,
+						last: last === null || last.endedAt !== changes?.at ? last : { ...last, undone: true },
+						changes: null,
+					}),
+					ctx,
+				),
+			end: ({ result, changes }, ctx) =>
 				record.update(
 					(now) => ({
 						...now,
 						started: null,
-						last,
-						lastDreamAt: last.outcome === "done" ? last.endedAt : now.lastDreamAt,
+						last: result,
+						lastDreamAt: result.outcome === "done" ? result.endedAt : now.lastDreamAt,
+						changes: changes ?? now.changes,
 					}),
 					ctx,
 				),

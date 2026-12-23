@@ -3,6 +3,7 @@
 
 import { Button, Heading, Search, Text } from "@earendil-works/elanor-react";
 import {
+	ConfirmPopover,
 	ErrorLine,
 	RowList,
 	RowNote,
@@ -57,6 +58,8 @@ function Dreams({ held, status }: { readonly held: Props["held"]; readonly statu
 	const run = held.can.run;
 	const action = useAction(held);
 	const { running, last } = status;
+	/** The notes the last undo here left as they are. */
+	const [kept, setKept] = useState<readonly string[]>([]);
 	return (
 		<section className={styles.section}>
 			<div className={styles.head}>
@@ -64,15 +67,31 @@ function Dreams({ held, status }: { readonly held: Props["held"]; readonly statu
 					{t("dreamsHeading")}
 				</Heading>
 				{run !== undefined && running === null && (
-					<Button
-						data-dream-now=""
-						disabled={status.index.error !== null}
-						hierarchy="primary"
-						onClick={() => void action.run((ctx) => run.dream({}, ctx))}
-						pending={action.pending}
-					>
-						{t("dreamNow")}
-					</Button>
+					<div className={styles.actions}>
+						{status.undoAt !== 0 && (
+							<ConfirmPopover
+								act={t("undo")}
+								data={{ "data-dream-undo-ask": "" }}
+								onConfirm={async (ctx) => setKept((await run.undo({}, ctx)).kept)}
+								text={t("undoText")}
+								title={t("undoTitle")}
+								trigger={
+									<Button data-dream-undo="" hierarchy="secondary">
+										{t("undo")}
+									</Button>
+								}
+							/>
+						)}
+						<Button
+							data-dream-now=""
+							disabled={status.index.error !== null}
+							hierarchy="primary"
+							onClick={() => void action.run((ctx) => run.dream({}, ctx))}
+							pending={action.pending}
+						>
+							{t("dreamNow")}
+						</Button>
+					</div>
 				)}
 				{run !== undefined && running !== null && (
 					<Button
@@ -86,6 +105,7 @@ function Dreams({ held, status }: { readonly held: Props["held"]; readonly statu
 				)}
 			</div>
 			<ErrorLine text={action.error} />
+			{kept.length > 0 && running === null && <RowNote>{t("kept", kept.join(", "))}</RowNote>}
 			{running !== null && <Progress running={running} />}
 			{running === null && last === null && (
 				<div data-dream-last="none">
@@ -93,7 +113,7 @@ function Dreams({ held, status }: { readonly held: Props["held"]; readonly statu
 					{run !== undefined && <RowNote>{t("idleNote")}</RowNote>}
 				</div>
 			)}
-			{running === null && last !== null && <Last last={last} />}
+			{running === null && last !== null && <Last last={last} opens={run !== undefined} />}
 			<RowList>
 				{running === null && last !== null && <LastRows last={last} />}
 				{/* A finished Dream's own line says when. */}
@@ -144,13 +164,14 @@ function SessionLink({ session }: { readonly session: NonNullable<DreamResult["s
 	);
 }
 
-function Last({ last }: { readonly last: DreamResult }) {
+/** How the last Dream ended; `opens`: the session of a failed one is offered (who can't Dream can't see it). */
+function Last({ last, opens }: { readonly last: DreamResult; readonly opens: boolean }) {
 	const { t } = useMessages(messages);
 	const stopped = last.cause === "stopped";
 	return (
 		<div data-dream-last={last.cause ?? last.outcome}>
 			<Text className={last.outcome === "failed" && !stopped ? `${styles.state} ${styles.failed}` : styles.state}>
-				{t(stopped ? "stoppedAt" : last.outcome, last.endedAt)}
+				{t(last.undone === true ? "undone" : stopped ? "stoppedAt" : last.outcome, last.endedAt)}
 			</Text>
 			{last.cause !== null && (
 				<RowNote>
@@ -159,7 +180,7 @@ function Last({ last }: { readonly last: DreamResult }) {
 				</RowNote>
 			)}
 			{/* A finished Dream's session is archived; one that failed stays, to see why. */}
-			{last.outcome === "failed" && last.session !== null && <SessionLink session={last.session} />}
+			{opens && last.outcome === "failed" && last.session !== null && <SessionLink session={last.session} />}
 		</div>
 	);
 }
