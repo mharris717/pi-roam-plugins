@@ -1,0 +1,160 @@
+import assert from "node:assert/strict";
+import { afterEach, beforeEach, it } from "node:test";
+import { allow, constant, BACKGROUND_CONTEXT as context, defineFacet, invalid } from "@earendil-works/pi-roam/v1";
+import type { ConversationKey } from "@earendil-works/pi-roam/v1/harness";
+import { ids } from "@earendil-works/pi-roam/v1/testing";
+import { type PageStandIns, pageStandIns, standInValue } from "@earendil-works/pi-roam/v1/testing/page";
+import { waitFor } from "@testing-library/dom";
+import { changed, NEW_PLAN, planOf, type StoredPlan } from "../changes.ts";
+import { type Plan, type PlanChange, SessionPlan } from "../contract.ts";
+import { PlanIcon } from "../icon.tsx";
+import { PlanSidePane } from "../plan-pane.tsx";
+
+const pi = ids.workspace("pi");
+const session = ids.session("s1");
+
+let page: PageStandIns;
+let stored: StoredPlan;
+let plan: ReturnType<typeof standInValue<Plan>>;
+let sent: PlanChange[];
+let refusing: boolean;
+
+/** The plan changed, by the pane, the agent or somebody else. */
+function change(made: PlanChange) {
+	stored = changed(stored, made);
+	plan.set(planOf(stored));
+}
+const write = (markdown: string) => change({ kind: "write", markdown });
+
+async function open({ markdown = "# Ship\n\nWhy.\n\n- [ ] a\n- [ ] b\n- [ ] c\n", edit = true } = {}) {
+	stored = changed(NEW_PLAN, { kind: "write", markdown });
+	plan = standInValue<Plan>(planOf(stored));
+	page = await pageStandIns(
+		{
+			tree: { workspace: pi, kind: ids.kind("pi.things.pi"), name: "Root" },
+			serve: [
+				{
+					serve: (host) => {
+						host.serve(
+							SessionPlan,
+							(_params, _principal, _admitted, self) => ({
+								plan: plan.watch(self),
+								change: async (asked) => {
+									sent.push(asked);
+									if (refusing) throw invalid("args", "refused");
+									change(asked);
+									return planOf(stored);
+								},
+							}),
+							{ admit: () => constant(edit ? allow({ granted: ["edit"] }) : allow({})) },
+						);
+					},
+				},
+			],
+			builtIns: ["things", "preferences"],
+			facets: [{ name: "rcarmo.plan", facet: defineFacet(() => {}) }],
+			address: "/",
+		},
+		context,
+	);
+	page.render(<PlanSidePane conversation={"1" as ConversationKey} route={undefined as never} session={session} />);
+	await waitFor(() => assert.ok(document.querySelector("[data-plan-pane]") !== null));
+}
+
+const texts = () =>
+	[...document.querySelectorAll<HTMLElement>("[data-plan-step]")].map((row) => row.textContent?.trim());
+const glyphs = () =>
+	[...document.querySelectorAll("[data-plan-glyph]")].map((glyph) => glyph.getAttribute("data-plan-glyph"));
+const button = (name: string) => page.screen.getByRole("button", { name });
+const editor = () => page.screen.getByRole<HTMLTextAreaElement>("textbox", { name: "Plan as Markdown" });
+
+beforeEach(() => {
+	sent = [];
+	refusing = false;
+});
+afterEach(() => page.close(context));
+
+it("takes a step through its three marks, and shows how far the plan is", async () => {
+	await open();
+	const bar = page.screen.getByRole("progressbar", { name: "Steps done" });
+	assert.equal(bar.getAttribute("aria-valuenow"), "0");
+	await page.user.click(button("a: Pending. Mark as In progress"));
+	await page.user.click(await page.screen.findByRole("button", { name: "a: In progress. Mark as Completed" }));
+	await page.screen.findByText("1 of 3 done · 33%");
+	assert.equal(bar.getAttribute("aria-valuenow"), "33");
+	await page.user.click(button("b: Pending. Mark as In progress"));
+	await waitFor(() => assert.deepEqual(glyphs(), ["completed", "in_progress", "pending"]));
+	await page.user.click(button("a: Completed. Mark as Pending"));
+	await page.screen.findByText("0 of 3 done · 0%");
+	assert.deepEqual(page.errors, []);
+});
+
+it("shows the plan's text as Markdown around its steps", async () => {
+	await open({ markdown: "# Ship\n\nWhy `now`.\n\n- [ ] run `x`\n\nThen\n\n- [ ] b" });
+	page.screen.getByRole("heading", { name: "Ship" });
+	assert.equal(page.screen.getByText("now").tagName, "CODE");
+	assert.deepEqual(texts(), ["run x", "b"]);
+	page.screen.getByText("Then");
+	write("- [ ] a\n\n# Plan");
+	await page.screen.findByRole("heading", { name: "Plan" });
+	write("# Plan\n\n- [ ] a");
+	await waitFor(() => assert.equal(page.screen.queryAllByRole("heading").length, 0));
+});
+
+it("adds a step, and gives the words back when it was refused", async () => {
+	await open();
+	const field = page.screen.getByRole<HTMLInputElement>("textbox", { name: "Add a step" });
+	await page.user.type(field, "d{Enter}");
+	await waitFor(() => assert.deepEqual(texts(), ["a", "b", "c", "d"]));
+	assert.equal(field.value, "");
+	refusing = true;
+	await page.user.type(field, "e{Enter}");
+	await waitFor(() => assert.ok(document.querySelector("[data-error-line]") !== null));
+	assert.equal(field.value, "e");
+});
+
+it("saves the Markdown a person edits, from the revision they opened", async () => {
+	await open({ markdown: "- [ ] a" });
+	await page.user.click(button("Edit Markdown"));
+	await page.user.type(editor(), "- [[x] b");
+	await page.user.click(button("Save"));
+	await waitFor(() => assert.deepEqual(texts(), ["a", "b"]));
+	assert.deepEqual(sent, [{ kind: "write", markdown: "- [ ] a\n- [x] b", revision: 1 }]);
+});
+
+it("keeps a draft while the plan changes, and writes it over the plan only when told", async () => {
+	await open({ markdown: "- [ ] a" });
+	await page.user.click(button("Edit Markdown"));
+	await page.user.type(editor(), "- [[ ] mine");
+	write("- [x] a\n- [ ] theirs");
+	await page.screen.findByText(/changed while you were editing/);
+	assert.equal(editor().value, "- [ ] a\n- [ ] mine");
+	assert.equal(page.screen.queryAllByRole("button", { name: "Save" }).length, 0);
+	assert.equal(sent.length, 0);
+	await page.user.click(button("Save mine anyway"));
+	await waitFor(() => assert.deepEqual(texts(), ["a", "mine"]));
+
+	await page.user.click(button("Edit Markdown"));
+	write("- [ ] latest");
+	await page.user.click(await page.screen.findByRole("button", { name: "Discard my draft" }));
+	assert.deepEqual(texts(), ["latest"]);
+});
+
+it("shows a reader the plan with nothing to press", async () => {
+	await open({ edit: false });
+	assert.deepEqual(texts(), ["a", "b", "c"]);
+	assert.equal(page.screen.queryAllByRole("button").length, 0);
+	assert.equal(page.screen.queryAllByRole("textbox").length, 0);
+	assert.equal(page.screen.getAllByRole("img", { name: "Pending" }).length, 3);
+});
+
+it("has an icon that takes the text's color", async () => {
+	await open();
+	page.render(
+		<span data-testid="icon">
+			<PlanIcon />
+		</span>,
+	);
+	const icon = await page.screen.findByTestId("icon");
+	assert.match(icon.innerHTML, /^<svg.*currentColor/i);
+});

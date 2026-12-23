@@ -1,0 +1,89 @@
+# Plan
+
+Gives every session one live checklist that you and the agent keep together. The agent writes its steps and marks them as it works. You follow and change them in a pane beside the chat.
+
+## The plan pane
+
+Open **Plan** from the **+** menu of a session's tabs, or run **Open plan** from `Cmd+K` / `Ctrl+K`.
+
+- **Follow it:** the top shows how many steps are completed, with a progress bar. Text around the steps is shown as Markdown.
+- **Mark a step:** press its mark to go from *Pending* (a ring) to *In progress* (a half-filled circle) to *Completed* (a check), and back.
+- **Add a step:** type it into **Add a step** and press `Enter`.
+- **Change anything else:** press the pencil to edit the plan's Markdown.
+- **Hand it to the agent:** press **Submit plan**, or **Continue** once work has begun. This sends the agent a message, as you, naming the step to work on next. If the agent is busy, it gets the message when it finishes.
+
+Changes appear at once for everyone in the session. If the plan changes while you edit its Markdown, your draft stays as it is. You then choose whether to save it over the new plan or discard it.
+
+Anyone who can read the session sees the plan. Changing it needs permission to message the agent (Participant or higher).
+
+## How a plan is written
+
+A plan is Markdown of up to 64 KB. Its steps are task list lines, and every other line is kept as you wrote it:
+
+```md
+# Move billing to the new queue
+
+Keep the old cron entry until the last step.
+
+- [x] Read the current job
+- [-] Add the queue consumer
+- [ ] Switch the flag on
+```
+
+`[ ]` is pending, `[-]` in progress and `[x]` completed. One step is in progress at a time: starting another puts the earlier one back to pending.
+
+The plan is kept with its session through restarts and conversation resets, and deleted with the session. To clear it, save it with no text.
+
+## The agent's tools
+
+The session's main agent gets five tools in the `rcarmo__plan__tools` namespace. Subagents do not get them.
+
+| Tool | What it does |
+| --- | --- |
+| `read` | Reads the plan as Markdown and as a list of steps |
+| `patch` | Adds, changes and removes single steps, named by number or text |
+| `update` | Replaces all steps, and the explanation above them if given |
+| `edit` | Edits the Markdown by exact text |
+| `write` | Writes the whole plan as Markdown |
+
+Each change is made whole or not at all. The agent can pass the `revision` it read, and the change is refused if the plan changed since.
+
+Switch each tool off under **Agent tools** in a place's Settings. With `read` off, the agent is not told the plan either.
+
+## How the agent follows your changes
+
+The plan is part of what the agent is told. When it changes, by your hand or the agent's, the new text is added after the conversation so far on the agent's next request. Earlier messages are never rewritten, so the provider's prompt cache for them stays valid. An unchanged plan is not sent again, and an empty one is not sent at all. Of a plan longer than 8,000 characters, the agent is told the start and reads the rest with `read`.
+
+```mermaid
+---
+config:
+  flowchart:
+    curve: step
+---
+flowchart LR
+  Pane["`**Plan pane**
+Mark, add, edit`"]
+  Tools["`**Agent tools**
+Write, patch, update`"]
+  Plan["`**Session plan**
+On the Pi Roam server`"]
+  Everyone["`**Everyone's pane**
+Live`"]
+  Next["`**Next request**
+Added at the end`"]
+  Pane --> Plan
+  Tools --> Plan
+  Plan --> Everyone
+  Plan -->|"If changed"| Next
+```
+
+## For other plugins
+
+`@rcarmo/pi-roam-plugin-plan/contract` has `SessionPlan`, a session's live plan. Server code can read it once with `readSessionPlan` from `@rcarmo/pi-roam-plugin-plan/contract.server`.
+
+## Installation
+
+```sh
+pi-roam plugin install git:github.com/rcarmo/pi-roam-plugins --yes
+pi-roam plugin on rcarmo.plan
+```
