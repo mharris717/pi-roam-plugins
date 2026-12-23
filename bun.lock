@@ -16,9 +16,29 @@
         "typescript": "7.1.1-rc",
       },
     },
+    "plugins/powertoys": {
+      "name": "@rcarmo/pi-roam-plugin-powertoys",
+      "version": "0.2.0",
+      "devDependencies": {
+        "@earendil-works/pi-roam": "^1.11.0",
+      },
+      "peerDependencies": {
+        "@earendil-works/pi-roam": "^1.10.0",
+      },
+    },
     "plugins/sample": {
       "name": "@rcarmo/pi-roam-plugin-sample",
       "version": "0.1.5",
+      "devDependencies": {
+        "@earendil-works/pi-roam": "^1.11.0",
+      },
+      "peerDependencies": {
+        "@earendil-works/pi-roam": "^1.10.0",
+      },
+    },
+    "plugins/themes": {
+      "name": "@rcarmo/pi-roam-plugin-themes",
+      "version": "0.1.1",
       "devDependencies": {
         "@earendil-works/pi-roam": "^1.11.0",
       },
@@ -248,7 +268,11 @@
 
     "@protobufjs/utf8": ["@protobufjs/utf8@1.1.2", "", {}, "sha512-b1UQwcEZ4yCnMCD8DAL1VlbvBJE9/IX4FTIp7BG1xYpf29SLazLSrqUkj4w7Y5y7cCVP6E5tcqqcI0xemPkHug=="],
 
+    "@rcarmo/pi-roam-plugin-powertoys": ["@rcarmo/pi-roam-plugin-powertoys@workspace:plugins/powertoys"],
+
     "@rcarmo/pi-roam-plugin-sample": ["@rcarmo/pi-roam-plugin-sample@workspace:plugins/sample"],
+
+    "@rcarmo/pi-roam-plugin-themes": ["@rcarmo/pi-roam-plugin-themes@workspace:plugins/themes"],
 
     "@shikijs/core": ["@shikijs/core@4.4.3", "", { "dependencies": { "@shikijs/primitive": "4.4.3", "@shikijs/types": "4.4.3", "@shikijs/vscode-textmate": "^10.0.2", "@types/hast": "^3.0.5", "hast-util-to-html": "^9.0.5" } }, "sha512-QCR4q2ZO/ILJEuwiBMel4wdcTDb1JGwfjKTxPDF6x8ixOaluPrVqIn06C99AcRPhmYlBR56d/Fb+GN58GzExpg=="],
 
