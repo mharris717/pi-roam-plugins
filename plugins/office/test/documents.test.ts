@@ -1,11 +1,30 @@
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
+import { columnName, rangeOf } from "../cells.ts";
+import { stackedValues, ticksFrom } from "../chart-scale.ts";
 import { inspect, PART_CHARACTERS, readCells, readText } from "../extract.ts";
 import { partsOf } from "../markdown.ts";
+import { openOpenSheet } from "../ods.ts";
 import { openPackage } from "../package-file.ts";
 import { openDeck } from "../pptx.ts";
-import { columnName, rangeOf, shifted } from "../xlsx.ts";
-import { deck, office, paragraph, pdf, relations, shape, text, word, wordPart, workbook } from "./fixtures.ts";
+import { filteredRows, hasHead, type Sorting, sortedRows } from "../table-order.ts";
+import { shifted } from "../xlsx.ts";
+import {
+	CHART_FRAME,
+	chartPart,
+	deck,
+	office,
+	openSheet,
+	paragraph,
+	pdf,
+	relations,
+	series,
+	shape,
+	text,
+	word,
+	wordPart,
+	workbook,
+} from "./fixtures.ts";
 
 const markdown = async (bytes: Uint8Array, options = {}) => (await readText(bytes, options)).markdown;
 
@@ -172,6 +191,147 @@ describe("workbooks", () => {
 	});
 });
 
+describe("OpenDocument spreadsheets", () => {
+	it("reads values with the text they show, formulas as Excel writes them, repeats, merges and hidden sheets", async () => {
+		const cell = (type: string, value: string, shown: string, more = "") =>
+			`<table:table-cell office:value-type="${type}" ${value} ${more}><text:p>${shown}</text:p></table:table-cell>`;
+		const rows =
+			`<table:table-column table:style-name="wide"/><table:table-row>${cell("string", "", "Name")}` +
+			`<table:table-cell table:number-columns-repeated="2"/>${cell("percentage", 'office:value="0.25"', "25%")}</table:table-row>` +
+			'<table:table-row table:number-rows-repeated="3"><table:table-cell table:number-columns-repeated="1024"/></table:table-row>' +
+			`<table:table-row table:number-rows-repeated="2">${cell("float", 'office:value="7"', "7.00", 'table:number-columns-repeated="2"')}</table:table-row>` +
+			`<table:table-row>${cell("date", 'office:date-value="2026-01-31"', "31 Jan", 'table:number-columns-spanned="2"')}<table:covered-table-cell/>` +
+			`${cell("time", 'office:time-value="PT09H30M00S"', "09:30")}${cell("boolean", 'office:boolean-value="true"', "TRUE")}` +
+			`${cell("float", 'office:value="14"', "14", 'table:formula="of:=SUM([.A5:.A6])+[$Costs.B2]&amp;&quot;[.A1]&quot;"')}` +
+			'<table:table-cell office:value-type="string"><office:annotation><text:p>a comment</text:p></office:annotation><text:p>a<text:s text:c="2"/>b</text:p><text:p>c</text:p></table:table-cell></table:table-row>';
+		const bytes = openSheet(
+			`<table:table table:name="One">${rows}</table:table><table:table table:name="Two" table:style-name="off"/>`,
+			'<style:style style:name="wide"><style:table-column-properties style:column-width="5cm"/></style:style>' +
+				'<style:style style:name="off"><style:table-properties table:display="false"/></style:style>',
+			{ "meta.xml": "<m><meta><title>Costs</title><initial-creator>Ann</initial-creator></meta></m>" },
+		);
+		assert.deepEqual(await inspect(bytes), {
+			format: "ods",
+			title: "Costs",
+			author: "Ann",
+			sheets: [
+				{ name: "One", hidden: false, range: "A1:F7", formulas: 1 },
+				{ name: "Two", hidden: true, range: null, formulas: 0 },
+			],
+		});
+		const { rows: values, formulas } = await readCells(bytes, {});
+		assert.deepEqual(values[0], ["Name", null, null, 0.25, null, null]);
+		assert.deepEqual(values.slice(4, 6), [
+			[7, 7, null, null, null, null],
+			[7, 7, null, null, null, null],
+		]);
+		assert.deepEqual(values[6], ["2026-01-31", null, "09:30:00", true, 14, "a  b\nc"]);
+		assert.deepEqual(formulas, [{ cell: "E7", formula: 'SUM(A5:A6)+Costs!B2&"[.A1]"' }]);
+		assert.match(await markdown(bytes, { sheet: "one" }), /\| 1 \| Name \| {2}\| {2}\| 25% \|/);
+		const window = openOpenSheet(openPackage(bytes));
+		const { merges, widths } = window.read(window.sheets[0]!);
+		assert.deepEqual(merges, [{ top: 6, left: 0, bottom: 6, right: 1 }]);
+		assert.equal(Math.round(widths.get(0) ?? 0), 27);
+	});
+});
+
+describe("tables as text", () => {
+	const cells = async (text: string | Uint8Array, name = "t.csv") =>
+		(await readCells(typeof text === "string" ? new TextEncoder().encode(text) : text, {}, name)).rows;
+
+	it("finds the separator, and reads quotes, line ends and encodings", async () => {
+		assert.deepEqual(await cells('a,b\r\n1,"x, ""y""\nz"\r\n\r\n2,'), [
+			["a", "b"],
+			[1, 'x, "y"\nz'],
+			[2, null],
+		]);
+		assert.deepEqual(await cells("a;b\n1,5;2\n2,5;3"), [
+			["a", "b"],
+			["1,5", 2],
+			["2,5", 3],
+		]);
+		assert.deepEqual(await cells("\uFEFFa\tb\n1\t2", "t.TSV"), [
+			["a", "b"],
+			[1, 2],
+		]);
+		assert.deepEqual(await cells("sep=|\na|b\n1|2"), [
+			["a", "b"],
+			[1, 2],
+		]);
+		assert.deepEqual(await cells(Uint8Array.of(0xe9, 44, 98)), [["é", "b"]]);
+	});
+
+	it("keeps codes and long ids as they are written", async () => {
+		assert.deepEqual(await cells("007,12345678901234567890,-2.5e3,1.50"), [
+			["007", "12345678901234567890", -2500, 1.5],
+		]);
+	});
+
+	it("is a workbook of one sheet to the tools, and nothing without its name", async () => {
+		const bytes = new TextEncoder().encode("a,b\n1,2");
+		assert.deepEqual(await inspect(bytes, "/x/prices.csv"), {
+			format: "csv",
+			sheets: [{ name: "prices", hidden: false, range: "A1:B2", formulas: 0 }],
+		});
+		assert.match((await readText(bytes, {}, "prices.csv")).markdown, /^## prices\n\nA1:B2/);
+		await assert.rejects(readText(bytes, {}, "prices"), /the file is no/);
+		await assert.rejects(readText(Uint8Array.of(1, 0, 2), {}, "x.csv"), /no text/);
+	});
+});
+
+describe("the rows of a table's grid", () => {
+	const rows = [
+		["b", "10"],
+		["a", "$9.50"],
+		["", ""],
+		["C", "(1,200)"],
+		["a", "n/a"],
+	].map((cells, at) => ({ at, cells }));
+	const order = (sorting?: Sorting) => sortedRows(rows, sorting).map(({ at }) => at);
+	const kept = (search: string, ...filters: [number, string][]) =>
+		filteredRows(rows, search, new Map(filters)).map(({ at }) => at);
+
+	it("sort by size and by the alphabet, empty cells last either way", () => {
+		assert.deepEqual(order(), [0, 1, 2, 3, 4]);
+		assert.deepEqual(order({ column: 0, down: false }), [1, 4, 0, 3, 2]);
+		assert.deepEqual(order({ column: 1, down: false }), [3, 1, 0, 4, 2]);
+		assert.deepEqual(order({ column: 1, down: true }), [4, 0, 1, 3, 2]);
+	});
+
+	it("filter by what any cell or a column's holds, and by comparing", () => {
+		assert.deepEqual(kept("A"), [1, 4]);
+		assert.deepEqual(kept("", [1, ">=9.5"]), [0, 1]);
+		assert.deepEqual(kept("", [1, "<0"]), [3]);
+		assert.deepEqual(kept("", [0, "=c"]), [3]);
+		assert.deepEqual(kept("", [0, "!=a"], [1, "1"]), [0, 3]);
+		assert.deepEqual(kept("", [1, ">"]), [0, 1, 2, 3, 4]);
+	});
+
+	it("know a head of names from a first row of values", () => {
+		assert.equal(
+			hasHead([
+				["Name", "Cost"],
+				["Pen", "2"],
+			]),
+			true,
+		);
+		assert.equal(
+			hasHead([
+				["Pen", "2"],
+				["Ink", "3"],
+			]),
+			false,
+		);
+		assert.equal(
+			hasHead([
+				["a", "a"],
+				["b", "c"],
+			]),
+			false,
+		);
+	});
+});
+
 describe("decks", () => {
 	const title = shape('<p:ph type="title"/>', text("Plan"));
 
@@ -224,6 +384,51 @@ describe("decks", () => {
 	});
 });
 
+describe("charts", () => {
+	const drawn = (plot: string) => {
+		const file = openPackage(deck([{ shapes: CHART_FRAME }], { "ppt/charts/chart.xml": chartPart(plot, "Sales") }));
+		const [shape] = openDeck(file).slide(1).shapes;
+		assert.ok(shape?.content.kind === "table");
+		assert.equal(shape.content.table.caption, "Chart: Sales");
+		return shape.content.table.chart;
+	};
+	const two = series(0, "A", ["x", "y"], [1, 3]) + series(1, "B", ["x", "y"], [2, -1]);
+
+	it("are read as what they draw, in the theme's colours", () => {
+		const chart = drawn(
+			`<c:barChart><c:barDir val="bar"/><c:grouping val="stacked"/>${two}</c:barChart><c:valAx><c:scaling><c:max val="9"/></c:scaling></c:valAx>`,
+		);
+		assert.equal(chart?.lying, true);
+		assert.equal(chart.stacked, "sum");
+		assert.equal(chart.max, 9);
+		assert.deepEqual(chart.categories, ["x", "y"]);
+		assert.deepEqual(chart.series[0], { form: "bar", color: "#4472c4", values: [1, 3], name: "A" });
+		assert.deepEqual(stackedValues(chart), [
+			[
+				{ from: 0, to: 1 },
+				{ from: 0, to: 3 },
+			],
+			[
+				{ from: 1, to: 3 },
+				{ from: 0, to: -1 },
+			],
+		]);
+	});
+
+	it("stay a table where their form isn't drawn", () => {
+		assert.equal(drawn(`<c:radarChart>${two}</c:radarChart>`), undefined);
+		assert.equal(drawn(`<c:barChart>${two}</c:barChart><c:valAx/><c:valAx/>`), undefined);
+	});
+
+	it("have an axis a person reads", () => {
+		assert.deepEqual(ticksFrom(0, 8.2), [0, 2, 4, 6, 8, 10]);
+		assert.deepEqual(ticksFrom(-3, 4), [-4, -2, 0, 2, 4]);
+		assert.deepEqual(ticksFrom(0, 0.3), [0, 0.1, 0.2, 0.3]);
+		assert.deepEqual(ticksFrom(0, 90, 0, 100), [0, 20, 40, 60, 80, 100]);
+		assert.equal(ticksFrom(0, 0).length > 1, true);
+	});
+});
+
 describe("PDFs", () => {
 	it("puts lines and columns back, by page, and says which pages hold no text", async () => {
 		const bytes = pdf(
@@ -260,11 +465,22 @@ describe("files that can't be read", () => {
 			Uint8Array.of(0xd0, 0xcf, 0x11, 0xe0, ...encoded("EncryptedPackage")),
 			/protected by a password/,
 		],
-		["another file", new TextEncoder().encode("hello"), /no DOCX, XLSX, PPTX or PDF/],
-		["an empty one", new Uint8Array(), /no DOCX, XLSX, PPTX or PDF/],
+		["another file", new TextEncoder().encode("hello"), /no DOCX, XLSX, PPTX, ODS or PDF/],
+		["an empty one", new Uint8Array(), /no DOCX, XLSX, PPTX, ODS or PDF/],
 		["another ZIP", office("a.xml", { "a.xml": "<other/>" }), /no DOCX, XLSX or PPTX/],
 		["a cut one", word(paragraph("x")).slice(0, 60), /damaged/],
 		["broken XML", office("a.xml", { "a.xml": "<document><p>" }), /damaged/],
+		[
+			"an OpenDocument text",
+			openSheet("", "", { mimetype: "application/vnd.oasis.opendocument.text" }),
+			/only spreadsheets \(\.ods\)/,
+		],
+		[
+			"an encrypted OpenDocument spreadsheet",
+			openSheet("", "", { "META-INF/manifest.xml": "<manifest><encryption-data/></manifest>" }),
+			/protected by a password/,
+		],
+		["one that would fill the memory", word("<w:p/>".repeat(1_600_000)), /too many elements/],
 		["a cut PDF", new TextEncoder().encode("%PDF-1.7\n"), /damaged/],
 	];
 	for (const [name, bytes, reason] of cases)

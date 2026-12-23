@@ -180,3 +180,37 @@ export function pdf(
 	file += `trailer\n<< /Size ${objects.length + 1} /Root 1 0 R /Info 4 0 R >>\nstartxref\n${start}\n%%EOF\n`;
 	return strToU8(file);
 }
+
+/** An OpenDocument spreadsheet with `body` as its sheets, after its automatic styles `styles`. */
+export function openSheet(body: string, styles = "", parts: Readonly<Record<string, string>> = {}): Uint8Array {
+	const spaces = ["office", "table", "text", "style"].map((name) => `xmlns:${name}="${name}"`).join(" ");
+	const files: Record<string, string> = {
+		mimetype: "application/vnd.oasis.opendocument.spreadsheet",
+		"content.xml":
+			`<office:document-content ${spaces}><office:automatic-styles>${styles}</office:automatic-styles>` +
+			`<office:body><office:spreadsheet>${body}</office:spreadsheet></office:body></office:document-content>`,
+		...parts,
+	};
+	return zipSync(Object.fromEntries(Object.entries(files).map(([name, content]) => [name, strToU8(content)])));
+}
+
+/** The chart part of a deck or a document: `plot` its plot area, after a title when it has one. */
+export function chartPart(plot: string, title = ""): string {
+	const said =
+		title === "" ? "" : `<c:title><c:tx><c:rich><a:p><a:r><a:t>${title}</a:t></a:r></a:p></c:rich></c:tx></c:title>`;
+	return `<c:chartSpace xmlns:c="c" ${SPACES}><c:chart>${said}<c:plotArea>${plot}</c:plotArea><c:legend/></c:chart></c:chartSpace>`;
+}
+
+/** A chart's series `name` of `values` by `categories`. */
+export function series(index: number, name: string, categories: readonly string[], values: readonly number[]): string {
+	const points = (all: readonly (string | number)[]) =>
+		all.map((value, at) => `<c:pt idx="${at}"><c:v>${value}</c:v></c:pt>`).join("");
+	return (
+		`<c:ser><c:idx val="${index}"/><c:tx><c:v>${name}</c:v></c:tx><c:cat><c:strCache>${points(categories)}</c:strCache></c:cat>` +
+		`<c:val><c:numCache><c:formatCode>General</c:formatCode>${points(values)}</c:numCache></c:val></c:ser>`
+	);
+}
+
+/** The frame that places a slide's chart. */
+export const CHART_FRAME =
+	'<p:graphicFrame><p:xfrm><a:off x="0" y="0"/><a:ext cx="5080000" cy="2540000"/></p:xfrm><a:graphic><a:graphicData><c:chart xmlns:c="c" r:id="chart"/></a:graphicData></a:graphic></p:graphicFrame>';

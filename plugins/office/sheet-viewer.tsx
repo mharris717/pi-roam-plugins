@@ -1,29 +1,24 @@
-// The Excel viewer: a workbook's sheets, the one chosen as a grid of its cells as Excel shows them, its first rows and
+// The spreadsheet viewer, for Excel's files and OpenDocument's: a workbook's sheets, the one chosen as a grid of its cells as Excel shows them, its first rows and
 // columns first. A cell's formula is its tooltip.
 
 import { Button, SegmentedControl, Text } from "@earendil-works/elanor-react";
 import { useMessages } from "@earendil-works/pi-roam/v1/web";
 import type { FileViewer, FileViewerProps } from "@earendil-works/pi-roam/v1/web/files";
 import { useMemo, useState } from "react";
+import { columnName, type Range, type Sheet, type SheetCell, type SheetWindow, type Workbook } from "./cells.ts";
 import { extensionsOf } from "./formats.ts";
 import { messages } from "./messages.ts";
+import { openOpenSheet } from "./ods.ts";
 import styles from "./office.module.css";
+import type { PackageFile } from "./package-file.ts";
 import { officePlugin } from "./plugin.ts";
 import { useDocument } from "./viewer-load.ts";
-import {
-	columnName,
-	openWorkbook,
-	type Range,
-	type Sheet,
-	type SheetCell,
-	type SheetWindow,
-	type Workbook,
-} from "./xlsx.ts";
+import { openWorkbook } from "./xlsx.ts";
 
 export const SHEET_VIEWER: FileViewer = {
 	viewer: officePlugin.id("sheet"),
 	title: messages.message("viewerSheet"),
-	extensions: extensionsOf("xlsx"),
+	extensions: extensionsOf("xlsx", "ods"),
 	holds: "bytes",
 	component: SheetViewer,
 };
@@ -32,9 +27,13 @@ export const SHEET_VIEWER: FileViewer = {
 const ROWS = 200;
 const COLUMNS = 50;
 
+function openSheets(file: PackageFile): Workbook {
+	return file.format === "ods" ? openOpenSheet(file) : openWorkbook(file);
+}
+
 function SheetViewer(props: FileViewerProps) {
 	const { t } = useMessages(messages);
-	const open = useDocument(props, openWorkbook);
+	const open = useDocument(props, openSheets);
 	const [chosen, setChosen] = useState<string>();
 	if (open === undefined) return null;
 	const { sheets } = open.value;

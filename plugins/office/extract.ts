@@ -11,28 +11,24 @@ import {
 	nul,
 	num,
 	obj,
+	oneOf,
 	opt,
 	type Static,
 	str,
 	union,
 } from "@earendil-works/pi-roam/v1";
+import { columnName, type Range, rangeName, rangeOf, type Sheet, type SheetWindow, type Workbook } from "./cells.ts";
+import { openTable } from "./csv.ts";
 import { readWord } from "./docx.ts";
 import { DocumentFailure, failureOf } from "./failure.ts";
+import { extensionsOf } from "./formats.ts";
 import { cellText, gridMarkdown, markdownOf, notesMarkdown, partsOf, tableMarkdown } from "./markdown.ts";
 import { blocksText, runsText } from "./model.ts";
-import { openPackage, type PackageFile } from "./package-file.ts";
+import { openOpenSheet } from "./ods.ts";
+import { openPackage, type PackageFile, type Properties } from "./package-file.ts";
 import { openPdf, type PdfFile } from "./pdf.ts";
 import { openDeck, type Shape, type Slide } from "./pptx.ts";
-import {
-	columnName,
-	openWorkbook,
-	type Range,
-	rangeName,
-	rangeOf,
-	type Sheet,
-	type SheetWindow,
-	type Workbook,
-} from "./xlsx.ts";
+import { openWorkbook } from "./xlsx.ts";
 
 /** The most characters one part of a text holds: a script's answer is cut past 40,000. */
 export const PART_CHARACTERS = 30_000;
@@ -65,7 +61,7 @@ export const Inspected = union([
 		margins: described(arr(str()), "The texts of its page headers and footers."),
 	}),
 	obj({
-		format: lit("xlsx"),
+		format: oneOf("xlsx", "ods", "csv"),
 		...About,
 		sheets: arr(
 			obj({
@@ -129,18 +125,33 @@ export type SheetCells = Static<typeof SheetCells>;
 
 export type CellsOptions = { readonly sheet?: string; readonly range?: string };
 
-/** What `file` is: an Office package, or a PDF. */
-type Opened = { readonly office: PackageFile } | { readonly pdf: PdfFile };
+/** What a file is: a document or a deck in its package, a workbook of any format, or a PDF. */
+type Opened =
+	| { readonly format: "docx" | "pptx"; readonly office: PackageFile }
+	| { readonly format: "xlsx" | "ods" | "csv"; readonly workbook: Workbook; readonly about: Properties }
+	| { readonly format: "pdf"; readonly pdf: PdfFile };
 
-/** Opens document `bytes`, gives it to `use` and closes it; what can't be read is a `DocumentFailure`. */
-async function withDocument<T>(bytes: Uint8Array, use: (opened: Opened) => T | Promise<T>): Promise<T> {
+/** The Office file or table `bytes` named `name`; nothing in a table as text says that it is one, but its name. */
+function openedFrom(bytes: Uint8Array, name: string): Opened {
+	const [, base = "", extension = ""] = /([^\\/]*?)(?:\.([^.\\/]*))?$/.exec(name) ?? [];
+	if (extensionsOf("csv").includes(extension.toLowerCase()))
+		return { format: "csv", workbook: openTable(bytes, base || "Table"), about: {} };
+	const office = openPackage(bytes);
+	const { format } = office;
+	if (format === "docx" || format === "pptx") return { format, office };
+	const workbook = format === "ods" ? openOpenSheet(office) : openWorkbook(office);
+	return { format: format === "ods" ? "ods" : "xlsx", workbook, about: office.properties() };
+}
+
+/** Opens document `bytes` of file `name`, gives it to `use` and closes it; what can't be read is a `DocumentFailure`. */
+async function withDocument<T>(bytes: Uint8Array, name: string, use: (opened: Opened) => T | Promise<T>): Promise<T> {
 	try {
 		// A PDF's header may stand after some other bytes.
 		const head = new TextDecoder("latin1").decode(bytes.subarray(0, 1024));
-		if (!head.includes("%PDF-")) return await use({ office: openPackage(bytes) });
+		if (!head.includes("%PDF-")) return await use(openedFrom(bytes, name));
 		const pdf = await openPdf(bytes);
 		try {
-			return await use({ pdf });
+			return await use({ format: "pdf", pdf });
 		} finally {
 			await pdf.close();
 		}
@@ -155,9 +166,9 @@ async function withDocument<T>(bytes: Uint8Array, use: (opened: Opened) => T | P
 class AskedWrong extends Error {}
 
 /** The outline of document `bytes`. */
-export function inspect(bytes: Uint8Array): Promise<Inspected> {
-	return withDocument(bytes, async (opened): Promise<Inspected> => {
-		if ("pdf" in opened) {
+export function inspect(bytes: Uint8Array, name = ""): Promise<Inspected> {
+	return withDocument(bytes, name, async (opened): Promise<Inspected> => {
+		if (opened.format === "pdf") {
 			const { pdf } = opened;
 			return {
 				format: "pdf",
@@ -167,9 +178,25 @@ export function inspect(bytes: Uint8Array): Promise<Inspected> {
 				form: (await pdf.form()).slice(0, LISTED_MAX),
 			};
 		}
+		if ("workbook" in opened) {
+			const { format, workbook, about } = opened;
+			return {
+				format,
+				...about,
+				sheets: workbook.sheets.map((sheet) => {
+					const { used, formulas } = workbook.read(sheet, { rows: 0 });
+					return {
+						name: sheet.name,
+						hidden: sheet.hidden,
+						range: used === undefined ? null : rangeName(used),
+						formulas,
+					};
+				}),
+			};
+		}
 		const { office } = opened;
 		const about = office.properties();
-		if (office.format === "docx") {
+		if (opened.format === "docx") {
 			const { blocks, comments, notes, margins } = readWord(office);
 			const paragraphs = blocks.flatMap((block) => (block.kind === "paragraph" ? [block] : []));
 			return {
@@ -189,25 +216,6 @@ export function inspect(bytes: Uint8Array): Promise<Inspected> {
 				margins: [...margins],
 			};
 		}
-		if (office.format === "xlsx") {
-			const workbook = openWorkbook(office);
-			return {
-				format: "xlsx",
-				...about,
-				sheets: workbook.sheets.map((sheet) => {
-					const { used, rows } = workbook.read(sheet);
-					return {
-						name: sheet.name,
-						hidden: sheet.hidden,
-						range: used === undefined ? null : rangeName(used),
-						formulas: rows.reduce(
-							(count, { cells }) => count + cells.filter((cell) => cell.formula !== undefined).length,
-							0,
-						),
-					};
-				}),
-			};
-		}
 		const deck = openDeck(office);
 		return {
 			format: "pptx",
@@ -221,19 +229,19 @@ export function inspect(bytes: Uint8Array): Promise<Inspected> {
 }
 
 /** The text of document `bytes` as Markdown, the part asked for. */
-export function readText(bytes: Uint8Array, { from, to, sheet, part = 1 }: ReadOptions): Promise<ReadText> {
-	return withDocument(bytes, async (opened) => {
-		const format = "pdf" in opened ? "pdf" : opened.office.format;
-		if (sheet !== undefined && format !== "xlsx") throw new AskedWrong("`sheet` is a workbook's");
+export function readText(bytes: Uint8Array, { from, to, sheet, part = 1 }: ReadOptions, name = ""): Promise<ReadText> {
+	return withDocument(bytes, name, async (opened) => {
+		const { format } = opened;
+		if (sheet !== undefined && !("workbook" in opened)) throw new AskedWrong("`sheet` is a workbook's");
 		if ((from !== undefined || to !== undefined) && format !== "pdf" && format !== "pptx")
 			throw new AskedWrong("`from` and `to` are a PDF's pages or a deck's slides");
 		const { markdown, note } =
 			"pdf" in opened
 				? await pdfText(opened.pdf, from, to)
-				: format === "docx"
-					? wordText(opened.office)
-					: format === "xlsx"
-						? workbookText(opened.office, sheet)
+				: "workbook" in opened
+					? workbookText(opened.workbook, sheet)
+					: format === "docx"
+						? wordText(opened.office)
 						: deckText(opened.office, from, to);
 		const parts = partsOf(markdown, PART_CHARACTERS);
 		const text = parts[part - 1];
@@ -300,16 +308,15 @@ function shapeMarkdown({ content }: Shape): string {
 	return "";
 }
 
-function workbookText(file: PackageFile, name: string | undefined): Written {
-	const workbook = openWorkbook(file);
+function workbookText(workbook: Workbook, name: string | undefined): Written {
 	const sheets = name === undefined ? workbook.sheets : [sheetNamed(workbook, name)];
 	const cut: string[] = [];
 	const texts = sheets.map((sheet) => {
-		const window = workbook.read(sheet);
+		const window = workbook.read(sheet, { rows: READ_ROWS });
 		const { used } = window;
 		const head = `## ${sheet.name}${sheet.hidden ? " (hidden)" : ""}`;
 		if (used === undefined) return `${head}\n\n(empty)`;
-		if (window.rows.length > READ_ROWS) cut.push(sheet.name);
+		if (window.filled > READ_ROWS) cut.push(sheet.name);
 		return `${head}\n\n${rangeName(used)}\n\n${sheetMarkdown(window, used)}`;
 	});
 	return {
@@ -322,12 +329,11 @@ function workbookText(file: PackageFile, name: string | undefined): Written {
 
 /** The rows of a sheet that hold cells, with their numbers, under the columns' letters that do. */
 function sheetMarkdown({ rows }: SheetWindow, used: Range): string {
-	const shown = rows.slice(0, READ_ROWS);
-	const holding = new Set(shown.flatMap(({ cells }) => cells.map(({ column }) => column)));
+	const holding = new Set(rows.flatMap(({ cells }) => cells.map(({ column }) => column)));
 	const columns = [...holding].filter((column) => column >= used.left).sort((a, b) => a - b);
 	return gridMarkdown([
 		["", ...columns.map(columnName)],
-		...shown.map(({ row, cells }) => {
+		...rows.map(({ row, cells }) => {
 			const texts = new Map(
 				cells.map(({ column, text, formula }) => [column, text || (formula ? `=${formula}` : "")]),
 			);
@@ -346,10 +352,10 @@ function sheetNamed({ sheets }: Workbook, name: string): Sheet {
 }
 
 /** The cells of a sheet of workbook `bytes` as values: a range of it, or all it uses. */
-export function readCells(bytes: Uint8Array, { sheet: name, range }: CellsOptions): Promise<SheetCells> {
-	return withDocument(bytes, (opened) => {
-		if ("pdf" in opened || opened.office.format !== "xlsx") throw new AskedWrong("only a workbook has cells");
-		const workbook = openWorkbook(opened.office);
+export function readCells(bytes: Uint8Array, { sheet: name, range }: CellsOptions, file = ""): Promise<SheetCells> {
+	return withDocument(bytes, file, (opened) => {
+		if (!("workbook" in opened)) throw new AskedWrong("only a workbook or a table has cells");
+		const { workbook } = opened;
 		const sheet =
 			name === undefined
 				? (workbook.sheets.find(({ hidden }) => !hidden) ?? workbook.sheets[0])
@@ -357,7 +363,7 @@ export function readCells(bytes: Uint8Array, { sheet: name, range }: CellsOption
 		if (sheet === undefined) throw new DocumentFailure("unsupported", "the workbook has no sheet of cells");
 		const asked = range === undefined ? undefined : rangeOf(range);
 		if (range !== undefined && asked === undefined) throw new AskedWrong(`“${range}” is no range such as A1:C20`);
-		const wanted = asked ?? workbook.read(sheet, { bottom: -1 }).used;
+		const wanted = asked ?? workbook.read(sheet, { rows: 0 }).used;
 		if (wanted === undefined) return { sheet: sheet.name, range: "A1", rows: [], formulas: [] };
 
 		const width = wanted.right - wanted.left + 1;

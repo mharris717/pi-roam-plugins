@@ -8,7 +8,7 @@
       "packageName": "@rcarmo/pi-roam-plugin-office",
       "title": "Office",
       "version": "0.1.0",
-      "description": "Word, Excel, and PowerPoint viewers in the File pane, plus agent tools that extract text, tables, and cells from DOCX, XLSX, PPTX, and PDF files.",
+      "description": "DOCX, XLSX, ODS, PPTX, and CSV viewers in the File pane, plus agent tools that read Office documents and PDFs and write Excel and Word files.",
       "icon": "description",
       "iconSvg": "plugins/office/icon.svg",
       "default": "off",
@@ -24,8 +24,10 @@
         "pi.transcript"
       ],
       "tags": [
+        "csv",
         "documents",
         "docx",
+        "ods",
         "office",
         "pdf",
         "pptx",

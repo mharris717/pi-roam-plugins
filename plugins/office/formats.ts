@@ -1,12 +1,12 @@
 // The document formats the plugin reads, by a file name's extension. Macro-enabled files and templates have the same
 // parts as plain ones; a macro is never read or run.
 
-/** A format: Word, Excel, PowerPoint or PDF. */
-export type Format = "docx" | "xlsx" | "pptx" | "pdf";
+/** A format: Word, Excel, PowerPoint, an OpenDocument spreadsheet, a table as text (CSV, TSV), or PDF. */
+export type Format = "docx" | "xlsx" | "pptx" | "ods" | "csv" | "pdf";
 
 const OOXML = "application/vnd.openxmlformats-officedocument";
 
-/** The Office extensions with their format and MIME type (`pi.files` knows PDF's already). */
+/** The extensions read, with their format and MIME type (`pi.files` knows PDF's already). */
 export const OFFICE_TYPES: readonly { readonly extension: string; readonly format: Format; readonly type: string }[] = [
 	{ extension: "docx", format: "docx", type: `${OOXML}.wordprocessingml.document` },
 	{ extension: "docm", format: "docx", type: "application/vnd.ms-word.document.macroEnabled.12" },
@@ -22,11 +22,21 @@ export const OFFICE_TYPES: readonly { readonly extension: string; readonly forma
 	{ extension: "ppsm", format: "pptx", type: "application/vnd.ms-powerpoint.slideshow.macroEnabled.12" },
 	{ extension: "potx", format: "pptx", type: `${OOXML}.presentationml.template` },
 	{ extension: "potm", format: "pptx", type: "application/vnd.ms-powerpoint.template.macroEnabled.12" },
+	{ extension: "ods", format: "ods", type: "application/vnd.oasis.opendocument.spreadsheet" },
+	{ extension: "ots", format: "ods", type: "application/vnd.oasis.opendocument.spreadsheet-template" },
+	{ extension: "csv", format: "csv", type: "text/csv" },
+	{ extension: "tsv", format: "csv", type: "text/tab-separated-values" },
+	{ extension: "tab", format: "csv", type: "text/tab-separated-values" },
 ];
 
-/** The extensions of `format`. */
-export function extensionsOf(format: Format): readonly string[] {
-	return OFFICE_TYPES.flatMap((known) => (known.format === format ? [known.extension] : []));
+/** The types the plugin adds to the files' own, which know CSV: a second of one name is refused. */
+export const ADDED_TYPES = OFFICE_TYPES.flatMap(({ extension, type }) =>
+	extension === "csv" ? [] : [{ extension, type }],
+);
+
+/** The extensions of `formats`. */
+export function extensionsOf(...formats: readonly Format[]): readonly string[] {
+	return OFFICE_TYPES.flatMap((known) => (formats.includes(known.format) ? [known.extension] : []));
 }
 
 /** The largest file read, in bytes. */

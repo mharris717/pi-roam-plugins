@@ -10,8 +10,23 @@ import { DECK_VIEWER } from "../deck-viewer.tsx";
 import { DOCUMENT_VIEWER } from "../document-viewer.tsx";
 import { FILE_MAX } from "../formats.ts";
 import { SHEET_VIEWER } from "../sheet-viewer.tsx";
+import { TABLE_VIEWER } from "../table-viewer.tsx";
 import officeWeb from "../web.tsx";
-import { deck, PNG, paragraph, relations, shape, text, word, wordPart, workbook } from "./fixtures.ts";
+import {
+	CHART_FRAME,
+	chartPart,
+	deck,
+	openSheet,
+	PNG,
+	paragraph,
+	relations,
+	series,
+	shape,
+	text,
+	word,
+	wordPart,
+	workbook,
+} from "./fixtures.ts";
 
 /** The plugins the web facet contributes to, and theirs. */
 const BUILT_INS = [
@@ -105,6 +120,85 @@ it("shows a workbook's sheets, more of a long one when asked, and a formula in a
 	assert.equal(one("[data-office-more-rows]"), null);
 	await page.user.click(one('[data-office-sheet="Bare"]')!);
 	assert.match(one("[data-office-workbook]")?.textContent ?? "", /This sheet is empty/);
+	assert.deepEqual(page.errors, []);
+});
+
+it("shows an OpenDocument spreadsheet as it shows Excel's", async () => {
+	const cell =
+		'<table:table-cell office:value-type="float" office:value="2.5" table:formula="of:=[.B1]*2"><text:p>2,50 €</text:p></table:table-cell>';
+	show(
+		SHEET_VIEWER,
+		openSheet(`<table:table table:name="Kosten"><table:table-row>${cell}</table:table-row></table:table>`),
+	);
+	await shown();
+	assert.equal(one("tbody td")?.textContent, "2,50 €");
+	assert.equal(one("tbody td")?.title, "=B1*2");
+	assert.deepEqual(page.errors, []);
+});
+
+it("sorts and filters a table, and puts it back as it is in the file", async () => {
+	show(TABLE_VIEWER, new TextEncoder().encode("Item,Cost\nPen,10\nInk,9\nPaper,\nBook,1200"));
+	await shown();
+	const items = () =>
+		[...document.querySelectorAll("[data-office-table] tbody td:nth-child(2)")].map((at) => at.textContent);
+	const status = () => one('[data-office-table] [role="status"]')?.textContent;
+	assert.deepEqual(items(), ["Pen", "Ink", "Paper", "Book"]);
+	assert.equal(status(), "4 rows");
+	const cost = one('[data-office-sort="1"]')!;
+	assert.match(cost.textContent ?? "", /^Cost/);
+	await page.user.click(cost);
+	assert.deepEqual(items(), ["Ink", "Pen", "Book", "Paper"]);
+	assert.equal(cost.closest("th")?.getAttribute("aria-sort"), "ascending");
+	await page.user.click(cost);
+	assert.deepEqual(items(), ["Book", "Pen", "Ink", "Paper"]);
+	await page.user.type(one('[data-office-filter="1"]')!, ">=10");
+	await waitFor(() => assert.deepEqual(items(), ["Book", "Pen"]));
+	assert.equal(status(), "2 of 4 rows");
+	await page.user.type(one("[data-office-search]")!, "zzz");
+	await waitFor(() => assert.match(one("[data-office-table]")?.textContent ?? "", /No rows match/));
+	await page.user.click(one("[data-office-reset]")!);
+	await waitFor(() => assert.deepEqual(items(), ["Pen", "Ink", "Paper", "Book"]));
+	await page.user.click(one("[data-office-headed]")!);
+	assert.deepEqual(items()[0], "Item");
+	assert.match(one('[data-office-sort="1"]')?.textContent ?? "", /^B/);
+	assert.deepEqual(page.errors, []);
+});
+
+it("draws a chart with its marks, legend and values, and keeps its data for a screen reader", async (t) => {
+	t.mock.getter(globalThis, "IntersectionObserver", () => undefined as never);
+	const plot = `<c:barChart><c:barDir val="col"/>${series(0, "Plan", ["Jan", "Feb"], [3, 5])}${series(1, "Real", ["Jan", "Feb"], [2, 4])}</c:barChart>`;
+	show(DECK_VIEWER, deck([{ shapes: CHART_FRAME }], { "ppt/charts/chart.xml": chartPart(plot, "Sales") }));
+	await shown();
+	await waitFor(() => assert.ok(one("[data-office-chart]")));
+	const chart = one("[data-office-chart]")!;
+	assert.equal(chart.getAttribute("aria-label"), "Chart: Sales");
+	const tips = [...chart.querySelectorAll("rect title")].map(({ textContent }) => textContent);
+	assert.deepEqual(tips, ["Jan\nPlan: 3", "Feb\nPlan: 5", "Jan\nReal: 2", "Feb\nReal: 4"]);
+	assert.match(chart.textContent ?? "", /Sales.*Plan.*Real/s);
+	assert.match(one(`[data-office-slide="1"] table`)?.textContent ?? "", /Plan.*Jan.*3/s);
+	assert.deepEqual(page.errors, []);
+});
+
+it("makes nothing a document holds run, load from elsewhere or style the page", async () => {
+	const body =
+		`${paragraph("&lt;img src=x onerror=alert(1)&gt;&lt;script&gt;alert(1)&lt;/script&gt;")}` +
+		'<w:p><w:hyperlink r:id="bad"><w:r><w:t>press</w:t></w:r></w:hyperlink></w:p>' +
+		'<w:p><w:r><w:rPr><w:color w:val="red;background:url(https://example.com/x)"/></w:rPr><w:t>styled</w:t></w:r></w:p>' +
+		'<w:p><w:r><w:drawing><pic:pic xmlns:pic="pic"><pic:blipFill><a:blip r:link="far"/></pic:blipFill></pic:pic></w:drawing></w:r></w:p>';
+	show(
+		DOCUMENT_VIEWER,
+		word(body, {
+			"word/_rels/document.xml.rels": relations(
+				["bad", "hyperlink", "javascript:alert(1)"],
+				["far", "image", "https://example.com/x.png"],
+			),
+		}),
+	);
+	await shown();
+	const document = one("[data-office-document]")!;
+	assert.match(document.textContent ?? "", /<script>alert\(1\)<\/script>/);
+	assert.equal(document.querySelectorAll("script, style, iframe, object, a, [src]").length, 0);
+	assert.doesNotMatch(document.innerHTML, /url\(|javascript:/);
 	assert.deepEqual(page.errors, []);
 });
 

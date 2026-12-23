@@ -133,7 +133,7 @@ function ShapeView({ file, shape }: { readonly file: PackageFile; readonly shape
 		<div className={styles.shape} style={frame}>
 			<FillView file={file} fill={fill} />
 			{content.kind === "picture" ? <SlidePicture alt={content.alt} file={file} picture={content.picture} /> : null}
-			{content.kind === "table" ? <TableView file={file} sizing={scaled} table={content.table} /> : null}
+			{content.kind === "table" ? <TableView file={file} size={box} sizing={scaled} table={content.table} /> : null}
 			{content.kind === "text" ? (
 				<div
 					className={styles.shapeText}

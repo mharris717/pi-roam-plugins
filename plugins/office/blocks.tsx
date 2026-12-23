@@ -3,6 +3,7 @@
 
 import { useMessages } from "@earendil-works/pi-roam/v1/web";
 import { type CSSProperties, createElement, type ReactNode } from "react";
+import { ChartView } from "./chart-view.tsx";
 import { messages } from "./messages.ts";
 import { type Block, keyed, type Paragraph, type PlacedPicture, type Run, type Table } from "./model.ts";
 import styles from "./office.module.css";
@@ -110,18 +111,24 @@ function PictureView({ file, picture }: { readonly file: PackageFile; readonly p
 	);
 }
 
-/** `table` with its spans; a chart's data under its title. */
+/** How large a chart is drawn where its place says nothing, in points. */
+const CHART_SIZE = { width: 460, height: 270 };
+
+/** `table` with its spans; a chart drawn at `size`, its data kept for who reads by ear. */
 export function TableView({
 	file,
-	table: { rows, caption },
+	table: { rows, caption, chart },
 	sizing,
+	size = CHART_SIZE,
 }: {
 	readonly file: PackageFile;
 	readonly table: Table;
 	readonly sizing: Sizing;
+	readonly size?: { readonly width: number; readonly height: number };
 }) {
 	return (
-		<div className={styles.tableFrame}>
+		<div className={styles.tableFrame} data-chart={chart === undefined ? undefined : ""}>
+			{chart === undefined ? null : <ChartView chart={chart} label={caption ?? ""} size={size} />}
 			<table className={styles.table}>
 				{caption === undefined ? null : <caption>{caption}</caption>}
 				<tbody>

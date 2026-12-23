@@ -4,7 +4,7 @@
 import { type Context, withAbortSignal } from "@earendil-works/pi-roam/v1";
 import { useAction, useMessages } from "@earendil-works/pi-roam/v1/web";
 import type { FileViewerProps, ViewedFile } from "@earendil-works/pi-roam/v1/web/files";
-import { useEffect, useEffectEvent, useState } from "react";
+import { useCallback, useEffect, useEffectEvent, useState } from "react";
 import { DocumentFailure, type FailureCode, failureOf } from "./failure.ts";
 import { FILE_MAX } from "./formats.ts";
 import { messages } from "./messages.ts";
@@ -21,16 +21,25 @@ const FAILURES = {
 /** A document opened: its package, and what the viewer made of it. */
 export type Open<T> = { readonly file: PackageFile; readonly value: T };
 
-type Outcome<T> = Open<T> | { readonly failure: FailureCode | "load" };
+type Outcome<T> = { readonly value: T } | { readonly failure: FailureCode | "load" };
+
+/** Viewed file `file` opened as an Office package and read by `read`, as `useBytes` reads it. */
+export function useDocument<T>(props: FileViewerProps, read: (file: PackageFile) => T): Open<T> | undefined {
+	const open = useCallback(
+		(bytes: Uint8Array): Open<T> => {
+			const file = openPackage(bytes);
+			return { file, value: read(file) };
+		},
+		[read],
+	);
+	return useBytes(props, open);
+}
 
 /**
- * Viewed file `file` opened and read by `read` (a function of the viewer's module), `undefined` while it loads or after
- * it failed; how it stands goes to `onStatus`.
+ * The bytes of viewed file `file` read by `read` (a function that stays the same), `undefined` while they load or after
+ * that failed; how it stands goes to `onStatus`.
  */
-export function useDocument<T>(
-	{ file, onStatus }: FileViewerProps,
-	read: (file: PackageFile) => T,
-): Open<T> | undefined {
+export function useBytes<T>({ file, onStatus }: FileViewerProps, read: (bytes: Uint8Array) => T): T | undefined {
 	const { t } = useMessages(messages);
 	const action = useAction();
 	const [loaded, setLoaded] = useState<{ readonly file: ViewedFile; readonly outcome: Outcome<T> }>();
@@ -51,18 +60,17 @@ export function useDocument<T>(
 			onStatus({ kind: "failed", text: t(failure === "load" ? "failedLoad" : FAILURES[failure]) });
 		else if (shown) onStatus({ kind: "shown" });
 	}, [failure, shown, onStatus, t]);
-	return outcome === undefined || "failure" in outcome ? undefined : outcome;
+	return outcome === undefined || "failure" in outcome ? undefined : outcome.value;
 }
 
-async function opened<T>(file: ViewedFile, read: (file: PackageFile) => T, ctx: Context): Promise<Outcome<T>> {
+async function opened<T>(file: ViewedFile, read: (bytes: Uint8Array) => T, ctx: Context): Promise<Outcome<T>> {
 	try {
 		if (file.size > FILE_MAX) throw new DocumentFailure("too-large", "the file is too large");
 		const response = await fetch(await file.url("once", ctx), { signal: ctx.abortSignal ?? null });
 		if (!response.ok) return { failure: "load" };
 		const bytes = new Uint8Array(await response.arrayBuffer());
 		try {
-			const document = openPackage(bytes);
-			return { file: document, value: read(document) };
+			return { value: read(bytes) };
 		} catch (error) {
 			return { failure: failureOf(error).code };
 		}

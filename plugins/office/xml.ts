@@ -2,6 +2,7 @@
 // (writers choose their own prefixes: `w:p`, `x:row`). `saxes` never expands a document's own entities.
 
 import { SaxesParser } from "saxes";
+import { DocumentFailure } from "./failure.ts";
 
 /** An element: its local name, its attributes as written, and its children (texts among them). */
 export type Element = {
@@ -19,8 +20,9 @@ export function localName(name: string): string {
 export function scanXml(
 	text: string,
 	handlers: {
-		readonly open: (name: string, attributes: Readonly<Record<string, string>>) => void;
-		readonly close: (name: string) => void;
+		/** `end`: where in the text the tag ends. */
+		readonly open: (name: string, attributes: Readonly<Record<string, string>>, end: number) => void;
+		readonly close: (name: string, end: number) => void;
 		readonly text: (text: string) => void;
 	},
 ): void {
@@ -28,19 +30,37 @@ export function scanXml(
 	parser.on("error", (error) => {
 		throw error;
 	});
-	parser.on("opentag", (tag) => handlers.open(localName(tag.name), tag.attributes as Record<string, string>));
-	parser.on("closetag", (tag) => handlers.close(localName(tag.name)));
+	parser.on("opentag", (tag) =>
+		handlers.open(localName(tag.name), tag.attributes as Record<string, string>, parser.position),
+	);
+	parser.on("closetag", (tag) => handlers.close(localName(tag.name), parser.position));
 	parser.on("text", handlers.text);
 	parser.on("cdata", handlers.text);
 	parser.write(text).close();
 }
 
-/** Parses `text` into its root element. */
-export function parseXml(text: string): Element {
+/** How much a document's parsed parts may hold together: its elements, attributes and texts, and their characters. */
+export type XmlBudget = { nodes: number; characters: number };
+
+/** The budget of one document: far past a thousand pages, and well below what fills a worker's memory. */
+export function xmlBudget(): XmlBudget {
+	return { nodes: 1_500_000, characters: 64 * 1024 * 1024 };
+}
+
+/** Parses `text` into its root element, at the expense of `budget`; a document past it is refused as too large. */
+export function parseXml(text: string, budget: XmlBudget = xmlBudget()): Element {
+	const spend = (nodes: number) => {
+		budget.nodes -= nodes;
+		if (budget.nodes < 0)
+			throw new DocumentFailure("too-large", "the document is too large: it has too many elements");
+	};
+	budget.characters -= text.length;
+	if (budget.characters < 0) throw new DocumentFailure("too-large", "the document is too large: it has too much text");
 	const document: Element = { name: "", attributes: {}, children: [] };
 	const open: Element[] = [document];
 	scanXml(text, {
 		open: (name, attributes) => {
+			spend(1 + Object.keys(attributes).length);
 			const element: Element = { name, attributes, children: [] };
 			open.at(-1)?.children.push(element);
 			open.push(element);
@@ -49,6 +69,7 @@ export function parseXml(text: string): Element {
 			open.pop();
 		},
 		text: (value) => {
+			spend(1);
 			open.at(-1)?.children.push(value);
 		},
 	});

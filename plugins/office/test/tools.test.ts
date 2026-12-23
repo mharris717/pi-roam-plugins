@@ -2,7 +2,7 @@
 // machine the session works on.
 
 import assert from "node:assert/strict";
-import { cp, mkdtemp, rm, truncate, writeFile } from "node:fs/promises";
+import { cp, mkdtemp, readFile, rm, truncate, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { it, type TestContext } from "node:test";
@@ -18,8 +18,9 @@ import {
 	testServer,
 	within,
 } from "@earendil-works/pi-roam/v1/testing";
+import { inspect } from "../extract.ts";
 import { FILE_MAX } from "../formats.ts";
-import { paragraph, pdf, word, workbook } from "./fixtures.ts";
+import { PNG, paragraph, pdf, word, workbook } from "./fixtures.ts";
 
 const ROOT = fileURLToPath(new URL("../", import.meta.url));
 
@@ -33,12 +34,12 @@ async function repository(t: TestContext): Promise<string> {
 	const modules = fileURLToPath(new URL("../../../node_modules/", import.meta.url));
 	await cp(ROOT, root, { recursive: true, filter: (path) => !/[\\/](?:test|node_modules)$/.test(path) });
 	// xmlchars is saxes' own.
-	for (const name of ["fflate", "numfmt", "pdfjs-serverless", "saxes", "xmlchars"])
+	for (const name of ["fflate", "marked", "numfmt", "pdfjs-serverless", "saxes", "xmlchars"])
 		await cp(join(modules, name), join(root, "node_modules", name), { recursive: true });
 	return root;
 }
 
-it("gives agents tools that read the documents where they work, and say why one can't be read", async (t) => {
+it("gives agents tools that read and write documents where they work, and say why one can't be", async (t) => {
 	const plugin = await repository(t);
 	const server = await testServer({ plugins: [plugin, TEST_MODEL_PROVIDER] }, context);
 	t.after(() => server.close(context));
@@ -60,6 +61,8 @@ it("gives agents tools that read the documents where they work, and say why one 
 		join(server.home, "sums.xlsx"),
 		workbook([{ name: "S", xml: '<sheetData><row r="1"><c r="A1"><f>6*7</f><v>42</v></c></row></sheetData>' }]),
 	);
+	await writeFile(join(server.home, "prices.csv"), "name,cost\nPen,2");
+	await writeFile(join(server.home, "a dot.png"), PNG);
 	await writeFile(join(server.home, "huge.docx"), "");
 	await truncate(join(server.home, "huge.docx"), FILE_MAX + 1);
 
@@ -73,7 +76,7 @@ it("gives agents tools that read the documents where they work, and say why one 
 		assert.ok(last);
 		return last.text;
 	};
-	const tool = (name: string, args: object) => `tools.rcarmo__office__tools__${name}(${JSON.stringify(args)})`;
+	const tool = (name: string, args: object) => `tools.rcarmo__office__doc__${name}(${JSON.stringify(args)})`;
 	const said = (call: string) => run(`return await ${call}.then((value) => value, (error) => String(error.message))`);
 
 	assert.match(await said(tool("read", { path: "notes.docx" })), /Hello from Word/);
@@ -85,6 +88,36 @@ it("gives agents tools that read the documents where they work, and say why one 
 	assert.match(await said(tool("read", { path: "missing.docx" })), /missing\.docx can't be read/);
 	assert.match(await said(tool("read", { path: "huge.docx" })), /too large/);
 	assert.match(await said(tool("read", { path: "notes.docx", sheet: "S" })), /`sheet` is a workbook's/);
+	assert.match(await said(tool("cells", { path: "prices.csv" })), /Pen/);
+
+	const sheets = [
+		{
+			name: "Costs",
+			rows: [
+				["Item", "Cost"],
+				["Pen", 2],
+				["All", { formula: "SUM(B2:B2)" }],
+			],
+		},
+	];
+	assert.match(await said(tool("write_xlsx", { path: "out/costs.xlsx", sheets })), /A1:B3/);
+	assert.match(await said(tool("cells", { path: "out/costs.xlsx" })), /SUM\(B2:B2\)/);
+	const file = join(server.home, "report.docx");
+	const markdown = "# Report\n\n![A dot](a%20dot.png) ![Web](https://example.com/x.png)";
+	const wrote = await said(tool("write_docx", { path: "report.docx", markdown, title: "Report" }));
+	assert.ok(wrote.includes(file));
+	assert.match(wrote, /missing.*https:\/\/example\.com\/x\.png/s);
+	const inspected = await inspect(new Uint8Array(await readFile(file)));
+	assert.ok(inspected.format === "docx");
+	assert.deepEqual([inspected.title, inspected.pictures, inspected.headings.length], ["Report", 1, 1]);
+
+	assert.match(await said(tool("write_docx", { path: "report.docx", markdown: "new" })), /already there/);
+	assert.match(await said(tool("read", { path: "report.docx" })), /# Report/);
+	await said(tool("write_docx", { path: "report.docx", markdown: "new", overwrite: true }));
+	assert.match(await said(tool("read", { path: "report.docx" })), /new/);
+	assert.match(await said(tool("write_docx", { path: "report.pdf", markdown: "x" })), /must end in \.docx/);
+	const wrong = [{ name: "a/b", rows: [] }];
+	assert.match(await said(tool("write_xlsx", { path: "wrong.xlsx", sheets: wrong })), /no sheet name/);
 	assert.deepEqual(harness.errors, []);
 	assert.deepEqual(server.errors, []);
 });

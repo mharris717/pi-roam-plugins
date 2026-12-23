@@ -50,6 +50,40 @@ export type Table = {
 	readonly rows: readonly (readonly Cell[])[];
 	/** What the table is when it is a chart's data. */
 	readonly caption?: string;
+	/** The chart itself, where it is of a form that is drawn. */
+	readonly chart?: Chart;
+};
+
+/** A series of a chart: one value per category, `undefined` where it has none; a scatter's `across` its other axis. */
+export type Series = {
+	readonly name: string;
+	readonly form: "bar" | "line" | "area" | "scatter" | "pie";
+	readonly color: string;
+	readonly values: readonly (number | undefined)[];
+	readonly across?: readonly (number | undefined)[];
+	/** Whether a line joins a scatter's points. */
+	readonly joined?: boolean;
+	/** A pie's colours, by category. */
+	readonly colors?: readonly string[];
+};
+
+export type Chart = {
+	readonly title?: string;
+	readonly categories: readonly string[];
+	readonly series: readonly Series[];
+	/** Whether its bars lie down. */
+	readonly lying: boolean;
+	readonly stacked?: "sum" | "share";
+	/** The ends of its value axis, where the chart sets them. */
+	readonly min?: number;
+	readonly max?: number;
+	/** The number format of its values. */
+	readonly pattern: string;
+	readonly legend: boolean;
+	/** What stands at its marks. */
+	readonly labels?: "value" | "share";
+	/** How much of a pie's radius is left open. */
+	readonly hole?: number;
 };
 
 export type Block = Paragraph | Table | { readonly kind: "page-break" };

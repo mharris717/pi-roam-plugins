@@ -2,48 +2,20 @@
 // read a window at a time: its XML is scanned, and only the window's cells are kept.
 
 import { format, getFormatFromId, isDateFormat } from "numfmt";
+import {
+	type CellValue,
+	cellAt,
+	columnName,
+	gathering,
+	ROWS_MAX,
+	rangeOf,
+	type Sheet,
+	type SheetWindow,
+	type Wanted,
+	type Workbook,
+} from "./cells.ts";
 import type { PackageFile } from "./package-file.ts";
 import { attribute, childOf, childrenOf, isOn, numberOf, relationId, scanXml } from "./xml.ts";
-
-/** Excel's own bounds. */
-const ROWS_MAX = 1_048_576;
-const COLUMNS_MAX = 16_384;
-
-export type CellValue = string | number | boolean;
-
-export type SheetCell = {
-	/** From 0. */
-	readonly column: number;
-	/** A date is its ISO text. */
-	readonly value: CellValue;
-	/** The value in the cell's number format. */
-	readonly text: string;
-	readonly formula?: string;
-};
-
-export type SheetRow = { readonly row: number; readonly cells: readonly SheetCell[] };
-
-/** A rectangle of cells, from 0, both ends included. */
-export type Range = { readonly top: number; readonly left: number; readonly bottom: number; readonly right: number };
-
-/** A window of a sheet. */
-export type SheetWindow = {
-	/** The window's rows that hold cells, in order. */
-	readonly rows: readonly SheetRow[];
-	/** Every merged range of the sheet. */
-	readonly merges: readonly Range[];
-	/** The cells the sheet uses; `undefined` for an empty one. */
-	readonly used?: Range;
-	/** The widths of its columns in characters, where set. */
-	readonly widths: ReadonlyMap<number, number>;
-};
-
-export type Sheet = { readonly name: string; readonly hidden: boolean; readonly part: string };
-
-export type Workbook = {
-	readonly sheets: readonly Sheet[];
-	readonly read: (sheet: Sheet, window?: Partial<Range>) => SheetWindow;
-};
 
 /** Opens the workbook `file`. */
 export function openWorkbook(file: PackageFile): Workbook {
@@ -116,18 +88,13 @@ function cellFormats(file: PackageFile): string[] {
 
 type Context = { readonly shared: readonly string[]; readonly formats: readonly string[]; readonly from1904: boolean };
 
-function readSheet(content: string, window: Partial<Range>, context: Context): SheetWindow {
-	const { top = 0, left = 0, bottom = ROWS_MAX - 1, right = COLUMNS_MAX - 1 } = window;
-	const rows: SheetRow[] = [];
-	const merges: Range[] = [];
-	const widths = new Map<number, number>();
+function readSheet(content: string, wanted: Wanted, context: Context): SheetWindow {
+	const sheet = gathering(wanted);
 	/** The formulas other cells share, by their index, with the cell each was written for. */
 	const formulas = new Map<string, { readonly formula: string; readonly row: number; readonly column: number }>();
-	let used: Range | undefined;
 
 	let row = -1;
 	let column = -1;
-	let cells: SheetCell[] = [];
 	let type = "n";
 	let style = 0;
 	let value: string | undefined;
@@ -144,14 +111,12 @@ function readSheet(content: string, window: Partial<Range>, context: Context): S
 			else if (written !== undefined) formula = shifted(written.formula, row - written.row, column - written.column);
 		}
 		if ((value === undefined || value === "") && !formula) return;
-		used = {
-			top: Math.min(used?.top ?? row, row),
-			left: Math.min(used?.left ?? column, column),
-			bottom: Math.max(used?.bottom ?? row, row),
-			right: Math.max(used?.right ?? column, column),
-		};
-		if (row < top || row > bottom || column < left || column > right) return;
-		cells.push({ column, ...shownValue(value ?? "", type, style, context), ...(formula ? { formula } : {}) });
+		if (sheet.wants(row, column, Boolean(formula)))
+			sheet.add(row, {
+				column,
+				...shownValue(value ?? "", type, style, context),
+				...(formula ? { formula: formula.replace(/_xlfn\.(?:_xlws\.)?/g, "") } : {}),
+			});
 	};
 
 	scanXml(content, {
@@ -162,7 +127,6 @@ function readSheet(content: string, window: Partial<Range>, context: Context): S
 					const at = Number(attributes.r);
 					row = Number.isInteger(at) && at > 0 && at <= ROWS_MAX ? at - 1 : row + 1;
 					column = -1;
-					cells = [];
 					break;
 				}
 				case "c": {
@@ -194,7 +158,7 @@ function readSheet(content: string, window: Partial<Range>, context: Context): S
 					break;
 				case "mergeCell": {
 					const range = rangeOf(attributes.ref ?? "");
-					if (range !== undefined) merges.push(range);
+					if (range !== undefined) sheet.merges.push(range);
 					break;
 				}
 				case "col": {
@@ -202,17 +166,14 @@ function readSheet(content: string, window: Partial<Range>, context: Context): S
 					if (!(first >= 1 && width >= 0)) break;
 					const hidden = isOn(attributes.hidden);
 					// A width often runs to the sheet's last column: only the columns a window may show are kept.
-					for (let at = first; at <= Math.min(last, 1_024); at++) widths.set(at - 1, hidden ? 0 : width);
+					for (let at = first; at <= Math.min(last, 1_024); at++) sheet.widths.set(at - 1, hidden ? 0 : width);
 					break;
 				}
 			}
 		},
 		close: (name) => {
 			if (name === "c") endCell();
-			else if (name === "row") {
-				if (cells.length > 0) rows.push({ row, cells });
-				cells = [];
-			} else if (name === "v" || name === "t" || name === "f") into = undefined;
+			else if (name === "v" || name === "t" || name === "f") into = undefined;
 			else if (name === "rPh") phonetic = false;
 		},
 		text: (text) => {
@@ -220,7 +181,7 @@ function readSheet(content: string, window: Partial<Range>, context: Context): S
 			else if (into === "formula") formula = (formula ?? "") + text;
 		},
 	});
-	return { rows, merges, widths, ...(used === undefined ? {} : { used }) };
+	return sheet.window();
 }
 
 /** Stored value `raw` of a cell of type `type` and style `style`: what it is, and its text as shown. */
@@ -276,42 +237,4 @@ export function shifted(formula: string, rows: number, columns: number): string 
 			return `${fixedColumn}${columnName(column)}${fixedRow}${row + 1}`;
 		},
 	);
-}
-
-/** Column `column` (from 0) by its letters. */
-export function columnName(column: number): string {
-	let name = "";
-	for (let left = column + 1; left > 0; left = Math.floor((left - 1) / 26))
-		name = String.fromCharCode(65 + ((left - 1) % 26)) + name;
-	return name;
-}
-
-/** The cell reference `reference` ("B12") names, from 0; `undefined` for none on a sheet. */
-export function cellAt(reference: string): { readonly row: number; readonly column: number } | undefined {
-	const match = /^\$?([A-Z]{1,3})\$?([1-9]\d{0,6})$/i.exec(reference.trim());
-	if (match === null) return undefined;
-	let column = 0;
-	for (const letter of match[1]!.toUpperCase()) column = column * 26 + letter.charCodeAt(0) - 64;
-	const row = Number(match[2]);
-	return column > COLUMNS_MAX || row > ROWS_MAX ? undefined : { row: row - 1, column: column - 1 };
-}
-
-/** The range `text` ("A1:C20", "B2") names; `undefined` for none. */
-export function rangeOf(text: string): Range | undefined {
-	const [first = "", last = first, ...rest] = text.split(":");
-	const [from, to] = [cellAt(first), cellAt(last)];
-	if (from === undefined || to === undefined || rest.length > 0) return undefined;
-	return {
-		top: Math.min(from.row, to.row),
-		left: Math.min(from.column, to.column),
-		bottom: Math.max(from.row, to.row),
-		right: Math.max(from.column, to.column),
-	};
-}
-
-/** `range` as Excel writes it. */
-export function rangeName({ top, left, bottom, right }: Range): string {
-	const first = `${columnName(left)}${top + 1}`;
-	const last = `${columnName(right)}${bottom + 1}`;
-	return first === last ? first : `${first}:${last}`;
 }

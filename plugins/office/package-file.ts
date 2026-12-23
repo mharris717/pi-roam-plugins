@@ -4,9 +4,9 @@
 import { unzipSync } from "fflate";
 import { DocumentFailure } from "./failure.ts";
 import type { Format } from "./formats.ts";
-import { childrenOf, type Element, parseXml, textOf } from "./xml.ts";
+import { childOf, childrenOf, type Element, parseXml, textOf, xmlBudget } from "./xml.ts";
 
-/** The largest part unpacked, and how many parts a file may hold. */
+/** The largest part unpacked, and how many parts a file may hold. What the parsed ones hold has a budget of its own. */
 const PART_MAX = 96 * 1024 * 1024;
 const PARTS_MAX = 20_000;
 
@@ -52,15 +52,17 @@ export function openPackage(bytes: Uint8Array): PackageFile {
 					"the document is in an old binary format (.doc, .xls, .ppt): save it as .docx, .xlsx or .pptx first",
 				);
 	if (!startsWith(bytes, [0x50, 0x4b]))
-		throw new DocumentFailure("unsupported", "the file is no DOCX, XLSX, PPTX or PDF document");
+		throw new DocumentFailure("unsupported", "the file is no DOCX, XLSX, PPTX, ODS or PDF document");
 
 	// Part names are compared without case, and some writers start them with a slash or use backslashes.
-	const names = new Map<string, { readonly entry: string; readonly size: number }>();
-	unpacked(bytes, (entry, size) => {
-		if (names.size >= PARTS_MAX) throw new DocumentFailure("too-large", "the document has too many parts");
-		names.set(partKey(entry), { entry, size });
+	// A name may stand twice (some writers do that); the last entry counts, and only that one is ever unpacked.
+	const names = new Map<string, { readonly entry: string; readonly at: number; readonly size: number }>();
+	unpacked(bytes, (entry, size, at) => {
+		if (at >= PARTS_MAX) throw new DocumentFailure("too-large", "the document has too many parts");
+		names.set(partKey(entry), { entry, at, size });
 		return false;
 	});
+	const budget = xmlBudget();
 	const parsed = new Map<string, Element | undefined>();
 
 	const read = (part: string): Uint8Array | undefined => {
@@ -68,7 +70,7 @@ export function openPackage(bytes: Uint8Array): PackageFile {
 		if (found === undefined) return undefined;
 		if (found.size > PART_MAX)
 			throw new DocumentFailure("too-large", `the document is too large: ${part} unpacks to ${found.size} bytes`);
-		return unpacked(bytes, (entry) => entry === found.entry)[found.entry];
+		return unpacked(bytes, (_entry, _size, at) => at === found.at)[found.entry];
 	};
 	const text = (part: string) => {
 		const content = read(part);
@@ -78,7 +80,7 @@ export function openPackage(bytes: Uint8Array): PackageFile {
 		const key = partKey(part);
 		if (!parsed.has(key)) {
 			const content = text(part);
-			parsed.set(key, content === undefined ? undefined : parseXml(content));
+			parsed.set(key, content === undefined ? undefined : parseXml(content, budget));
 		}
 		return parsed.get(key);
 	};
@@ -104,6 +106,26 @@ export function openPackage(bytes: Uint8Array): PackageFile {
 		return undefined;
 	};
 
+	const mimetype = names.has("mimetype") ? text("mimetype")?.trim() : undefined;
+	if (mimetype?.startsWith(OPEN_DOCUMENT)) {
+		if (!/^spreadsheet(?:-template)?$/.test(mimetype.slice(OPEN_DOCUMENT.length)))
+			throw new DocumentFailure("unsupported", "of the OpenDocument files, only spreadsheets (.ods) can be read");
+		if (text("META-INF/manifest.xml")?.includes("encryption-data"))
+			throw new DocumentFailure("protected", "the document is protected by a password");
+		const meta = () => childOf(xml("meta.xml"), "meta");
+		return {
+			main: "content.xml",
+			format: "ods",
+			has: (part) => names.has(partKey(part)),
+			bytes: read,
+			text,
+			xml,
+			relations: () => new Map(),
+			related: () => undefined,
+			properties: () => propertiesIn(meta(), OPEN_PROPERTIES),
+		};
+	}
+
 	const main = related("", "officeDocument");
 	const format = main === undefined ? undefined : FORMATS.get(xml(main)?.name ?? "");
 	if (main === undefined || format === undefined)
@@ -117,7 +139,7 @@ export function openPackage(bytes: Uint8Array): PackageFile {
 		xml,
 		relations,
 		related,
-		properties: () => propertiesIn(xml(related("", "core-properties") ?? "docProps/core.xml")),
+		properties: () => propertiesIn(xml(related("", "core-properties") ?? "docProps/core.xml"), PROPERTIES),
 	};
 }
 
@@ -153,10 +175,10 @@ export function safeLink(address: string | undefined): string | undefined {
 }
 
 /** `properties`' texts, those left empty left out. */
-function propertiesIn(properties: Element | undefined): Properties {
+function propertiesIn(properties: Element | undefined, names: ReadonlyMap<string, keyof Properties>): Properties {
 	const found: { -readonly [Key in keyof Properties]: Properties[Key] } = {};
 	for (const element of childrenOf(properties)) {
-		const key = PROPERTIES.get(element.name);
+		const key = names.get(element.name);
 		const text = textOf(element).trim();
 		if (key !== undefined && text !== "") found[key] = text;
 	}
@@ -170,10 +192,23 @@ const PROPERTIES: ReadonlyMap<string, keyof Properties> = new Map([
 	["modified", "modified"],
 ]);
 
-/** The ZIP entries of `bytes` that `wanted` takes, unpacked; a ZIP that can't be read is damaged. */
-function unpacked(bytes: Uint8Array, wanted: (entry: string, size: number) => boolean): Record<string, Uint8Array> {
+/** What an OpenDocument file's MIME type starts with, and its own names of the properties. */
+const OPEN_DOCUMENT = "application/vnd.oasis.opendocument.";
+const OPEN_PROPERTIES: ReadonlyMap<string, keyof Properties> = new Map([
+	["title", "title"],
+	["initial-creator", "author"],
+	["creation-date", "created"],
+	["date", "modified"],
+]);
+
+/** The ZIP entries of `bytes` that `wanted` takes by name, size and place, unpacked; a ZIP that can't be read is damaged. */
+function unpacked(
+	bytes: Uint8Array,
+	wanted: (entry: string, size: number, at: number) => boolean,
+): Record<string, Uint8Array> {
+	let at = 0;
 	try {
-		return unzipSync(bytes, { filter: ({ name, originalSize }) => wanted(name, originalSize) });
+		return unzipSync(bytes, { filter: ({ name, originalSize }) => wanted(name, originalSize, at++) });
 	} catch (error) {
 		if (error instanceof DocumentFailure) throw error;
 		throw new DocumentFailure("damaged", "the document is damaged: its ZIP container can't be read");

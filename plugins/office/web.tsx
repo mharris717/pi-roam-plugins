@@ -10,25 +10,25 @@ import { type CardCall, type Label, toolCard } from "@earendil-works/pi-roam/v1/
 import { OFFICE_SWITCHES, OfficeToolsKind } from "./contract.ts";
 import { DECK_VIEWER } from "./deck-viewer.tsx";
 import { DOCUMENT_VIEWER } from "./document-viewer.tsx";
-import { OFFICE_TYPES } from "./formats.ts";
+import { ADDED_TYPES } from "./formats.ts";
 import { OfficeIcon } from "./icon.tsx";
 import { messages } from "./messages.ts";
 import { SHEET_VIEWER } from "./sheet-viewer.tsx";
+import { TABLE_VIEWER } from "./table-viewer.tsx";
 
-/** Each tool's words while it runs and after. */
+/** Each tool's words while it runs and after, and what it does to the file. */
 const CARDS = {
-	inspect: { running: "cardInspecting", done: "cardInspected" },
-	read: { running: "cardReading", done: "cardRead" },
-	cells: { running: "cardReadingCells", done: "cardReadCells" },
+	inspect: { running: "cardInspecting", done: "cardInspected", kind: "read" },
+	read: { running: "cardReading", done: "cardRead", kind: "read" },
+	cells: { running: "cardReadingCells", done: "cardReadCells", kind: "read" },
+	"write-xlsx": { running: "cardWriting", done: "cardWrote", kind: "edit" },
+	"write-docx": { running: "cardWriting", done: "cardWrote", kind: "edit" },
 } as const;
 
 export default defineFacet((_host, self) => {
 	self.contribute(Translations, messages.translations);
-	fileTypes(
-		self,
-		OFFICE_TYPES.map(({ extension, type }) => ({ extension, type })),
-	);
-	for (const viewer of [DOCUMENT_VIEWER, SHEET_VIEWER, DECK_VIEWER]) fileViewer(self, viewer);
+	fileTypes(self, ADDED_TYPES);
+	for (const viewer of [DOCUMENT_VIEWER, SHEET_VIEWER, TABLE_VIEWER, DECK_VIEWER]) fileViewer(self, viewer);
 	switchesPage(self, OfficeToolsKind, {
 		makeRow: CheckRow,
 		title: messages.message("kindTitle"),
@@ -40,12 +40,14 @@ export default defineFacet((_host, self) => {
 			inspect: { label: messages.message("toolInspect"), line: messages.message("toolInspectLine") },
 			read: { label: messages.message("toolRead"), line: messages.message("toolReadLine") },
 			cells: { label: messages.message("toolCells"), line: messages.message("toolCellsLine") },
+			"write-xlsx": { label: messages.message("toolWriteXlsx"), line: messages.message("toolWriteXlsxLine") },
+			"write-docx": { label: messages.message("toolWriteDocx"), line: messages.message("toolWriteDocxLine") },
 		},
 	});
 	for (const tool of OFFICE_SWITCHES)
 		toolCard(self, agentTool(OfficeToolsKind.name, tool), {
-			describe: (call) => labelOf(call, CARDS[tool].done, "cardWorked"),
-			running: (call) => labelOf(call, CARDS[tool].running, "cardWorking"),
+			describe: (call) => labelOf(call, tool, "done"),
+			running: (call) => labelOf(call, tool, "running"),
 			file: pathOf,
 		});
 });
@@ -56,14 +58,16 @@ function pathOf({ args }: CardCall): string | undefined {
 	return typeof path === "string" ? path : undefined;
 }
 
-/** A call's words `named` with its file's name, or `unnamed` without one. */
-function labelOf(
-	call: CardCall,
-	named: (typeof CARDS)[keyof typeof CARDS]["running" | "done"],
-	unnamed: "cardWorking" | "cardWorked",
-): Label {
+/** The words of a call of `tool` with its file's name, or without one what the tool does. */
+function labelOf(call: CardCall, tool: keyof typeof CARDS, stage: "running" | "done"): Label {
+	const { kind, [stage]: named } = CARDS[tool];
 	const name = pathOf(call)?.split(/[\\/]/).at(-1);
 	return name === undefined || name === ""
-		? { kind: "read", verb: messages.message(unnamed) }
-		: { kind: "read", verb: messages.message(named, name), object: name };
+		? { kind, verb: messages.message(UNNAMED[kind][stage]) }
+		: { kind, verb: messages.message(named, name), object: name };
 }
+
+const UNNAMED = {
+	read: { running: "cardWorking", done: "cardWorked" },
+	edit: { running: "cardMaking", done: "cardMade" },
+} as const;

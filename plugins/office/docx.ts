@@ -6,6 +6,7 @@ import type { Align, Block, Cell, Comment, Note, Paragraph, PlacedPicture, Run }
 import { blocksText } from "./model.ts";
 import { numberingOf } from "./numbering.ts";
 import { type PackageFile, pictureOf, type Relation, safeLink } from "./package-file.ts";
+import { colorsOf } from "./pptx.ts";
 import {
 	attribute,
 	childOf,
@@ -156,7 +157,7 @@ export function readWord(file: PackageFile): WordDocument {
 				if (picture !== undefined) runs.push({ ...linked, text: "", picture });
 				for (const chart of descendantsOf(drawing, "chart")) {
 					const relation = relations.get(relationId(chart) ?? "");
-					const table = relation === undefined ? undefined : chartTable(file, relation.target);
+					const table = relation === undefined ? undefined : chartTable(file, relation.target, themeColors(file));
 					if (table !== undefined) beside.push(table);
 				}
 				for (const box of boxesIn(drawing)) beside.push(...blocksIn(box));
@@ -490,3 +491,9 @@ const HIGHLIGHTS: ReadonlyMap<string, string> = new Map([
 	["black", "#000000"],
 	["white", "#ffffff"],
 ]);
+
+/** The colours of the document's theme, which its charts use. */
+function themeColors(file: PackageFile): ReturnType<typeof colorsOf> {
+	const theme = file.xml(file.related(file.main, "theme") ?? "");
+	return colorsOf(childOf(theme, "themeElements", "clrScheme"), undefined);
+}

@@ -227,6 +227,85 @@
 	z-index: 2;
 }
 
+.tableBar {
+	display: flex;
+	flex-wrap: wrap;
+	align-items: center;
+	gap: var(--semantic-dimension-space-gap-small);
+}
+
+.tableSearch {
+	flex: 1 1 12rem;
+	max-inline-size: 22rem;
+}
+
+.tableCount {
+	margin-inline-start: auto;
+	color: var(--semantic-color-text-secondary);
+	font: var(--semantic-typography-ui-secondary);
+}
+
+.grid[data-office-sortable] :is(td, th) {
+	min-inline-size: 8ch;
+	max-inline-size: 40ch;
+}
+
+.grid[data-office-sortable] tr > :first-child {
+	min-inline-size: 6ch;
+}
+
+.grid[data-office-sortable] thead th {
+	padding: 0;
+	text-align: start;
+}
+
+.sortButton {
+	display: flex;
+	gap: 0.5ch;
+	justify-content: space-between;
+	box-sizing: border-box;
+	inline-size: 100%;
+	block-size: 100%;
+	padding: 0.2em 0.5em;
+	border: 0;
+	background: none;
+	color: var(--semantic-color-text-primary);
+	cursor: pointer;
+	font: inherit;
+	font-weight: 600;
+	text-align: start;
+}
+
+.sortButton:hover {
+	text-decoration: underline;
+}
+
+.columnTitle {
+	overflow: hidden;
+	text-overflow: ellipsis;
+}
+
+/* The filters stay in sight under the names. */
+.grid thead tr.filters :is(th, td) {
+	inset-block-start: 1.75em;
+}
+
+.filters input {
+	box-sizing: border-box;
+	inline-size: 100%;
+	min-inline-size: 0;
+	padding: 0.1em 0.5em;
+	border: 0;
+	background: none;
+	color: var(--semantic-color-text-primary);
+	font: inherit;
+}
+
+.filters input::placeholder {
+	color: var(--semantic-color-text-secondary);
+	opacity: 0.7;
+}
+
 .more {
 	display: flex;
 	flex-wrap: wrap;
@@ -313,9 +392,75 @@
 	overflow: visible;
 }
 
-/* A chart's data stays in the chart's place, scrolling there when it is longer. */
+/* A chart that isn't drawn stays in its place as its data, scrolling there when it is longer. */
 .slide .tableFrame:has(caption) {
 	overflow: auto;
+}
+
+/* A drawn chart fills its place; its data stays for a screen reader. */
+.tableFrame[data-chart] {
+	position: relative;
+	overflow: hidden;
+}
+
+.tableFrame[data-chart] table {
+	position: absolute;
+	inline-size: 1px;
+	block-size: 1px;
+	overflow: hidden;
+	clip-path: inset(50%);
+}
+
+.chart {
+	display: block;
+	inline-size: 100%;
+	max-inline-size: 40rem;
+	font-size: 10px;
+	fill: #404040;
+}
+
+.slide .chart {
+	max-inline-size: none;
+	block-size: 100%;
+}
+
+.chartTitle {
+	font-size: 13px;
+	font-weight: 600;
+}
+
+.chartGrid {
+	stroke: #e1e1e1;
+	stroke-width: 0.75;
+}
+
+.chartAxis {
+	stroke: #9a9a9a;
+	stroke-width: 0.75;
+}
+
+.chartLine {
+	fill: none;
+	stroke-width: 2;
+	stroke-linejoin: round;
+	stroke-linecap: round;
+}
+
+/* Marks that touch keep a line of the paper between them. */
+.chartFill {
+	stroke: #ffffff;
+	stroke-width: 0.75;
+}
+
+.chartPoint:hover circle:first-child {
+	r: 4.5px;
+}
+
+.sliceLabel {
+	fill: #ffffff;
+	paint-order: stroke;
+	stroke: rgb(0 0 0 / 45%);
+	stroke-width: 2px;
 }
 
 .slide .table {

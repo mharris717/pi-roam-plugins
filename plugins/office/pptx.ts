@@ -376,7 +376,7 @@ function frameShapes(element: Element, sheet: Sheet, look: Look, frame: Frame): 
 	if (table !== undefined) return [{ box, content: { kind: "table", table: tableOf(table, sheet, look) } }];
 	const chart = sheet.relations.get(relationId(childOf(data, "chart")) ?? "");
 	if (chart !== undefined) {
-		const values = chartTable(look.file, chart.target);
+		const values = chartTable(look.file, chart.target, look.color);
 		return values === undefined ? [] : [{ box, content: { kind: "table", table: values } }];
 	}
 	const diagram = sheet.relations.get(relationId(childOf(data, "relIds"), "dm") ?? "");
@@ -562,7 +562,7 @@ function fillOf(
 }
 
 /** Reads the colour a container holds as CSS, through the theme's scheme `scheme` and the master's `map`. */
-function colorsOf(scheme: Element | undefined, map: Element | undefined): Look["color"] {
+export function colorsOf(scheme: Element | undefined, map: Element | undefined): Look["color"] {
 	return (container) => {
 		for (const element of childrenOf(container)) {
 			const base = baseColor(element, scheme, map);

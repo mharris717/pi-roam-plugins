@@ -3,7 +3,7 @@
 	"name": "rcarmo.office",
 	"version": "0.1.0",
 	"title": "Office",
-	"description": "Word, Excel, and PowerPoint viewers in the File pane, plus agent tools that extract text, tables, and cells from DOCX, XLSX, PPTX, and PDF files.",
+	"description": "DOCX, XLSX, ODS, PPTX, and CSV viewers in the File pane, plus agent tools that read Office documents and PDFs and write Excel and Word files.",
 	"icon": "description",
 	"requires": ["pi.files", "pi.harness", "pi.transcript"],
 	"default": "off"
