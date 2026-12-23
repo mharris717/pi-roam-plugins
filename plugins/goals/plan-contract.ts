@@ -6,6 +6,7 @@ import {
 	int,
 	lit,
 	method,
+	nullable,
 	obj,
 	oneOf,
 	opt,
@@ -17,10 +18,25 @@ import {
 	union,
 } from "@earendil-works/pi-roam/v1";
 
+/** The starter plan of a session nobody planned in, and of one whose plan was reset. */
+export const DEFAULT_PLAN = `- [ ] Update this plan thoroughly with ongoing work
+- [ ] Clarify the current objective
+- [ ] Do the next concrete step
+- [ ] Verify the result
+- [ ] Report progress and next step
+`;
+
 const StepStatus = oneOf("pending", "in_progress", "completed");
 const PlanStep = obj({ step: str(), status: StepStatus });
 export type PlanStep = Static<typeof PlanStep>;
-export const Plan = obj({ revision: int({ min: 0 }), markdown: str(), explanation: str(), plan: arr(PlanStep) });
+const PlanUpdate = obj({ at: int(), by: oneOf("agent", "person") });
+export const Plan = obj({
+	revision: int({ min: 0 }),
+	markdown: str(),
+	explanation: str(),
+	plan: arr(PlanStep),
+	updated: nullable(PlanUpdate),
+});
 export type Plan = Static<typeof Plan>;
 
 const Text = str({ max: 64 * 1024 });
@@ -48,8 +64,9 @@ const PlanPatch = union([
 ]);
 
 const PlanEdit = union([
-	obj({ operation: oneOf("replace", "insert_after", "insert_before"), target: str({ min: 1 }), text: Text }),
-	obj({ operation: lit("delete"), target: str({ min: 1 }) }),
+	obj({ operation: opt(lit("replace")), oldText: str({ min: 1 }), newText: Text }),
+	obj({ operation: lit("delete"), oldText: str({ min: 1 }) }),
+	obj({ operation: oneOf("insert_after", "insert_before"), anchorText: str({ min: 1 }), text: Text }),
 	obj({ operation: oneOf("append", "prepend"), text: Text }),
 ]);
 

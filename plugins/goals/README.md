@@ -8,7 +8,7 @@ Gives a session an objective and keeps its agent working on it, turn after turn,
 - **A no-progress stop:** After three turns in a row that report no new result, the goal is blocked and waits for you. Repeating the last checkpoint's words doesn't count as progress, and turns that fail count against it too, with the reason shown.
 - **Pause, Resume, Stop and Edit:** The Goal pane shows what is used of each limit as it happens. Pause lets the turn under way finish. Stop ends it at once and for good. Edit changes the objective, how to tell it is done, and the limits while the goal waits or runs. The stop button of the session's composer pauses the goal.
 - **Completion with evidence:** The agent ends a goal by saying what it checked and what that showed, and the pane keeps it. When only a person can unblock the work, the agent says what it needs.
-- **Works with Plan:** With [Plan](https://rcarmo.github.io/pi-roam-plugins/plugins/plan/) on, each turn names the plan's open steps, a finished step counts as progress, and a goal can't be completed while steps are open. Goals reads the session's plan and keeps no copy of it.
+- **Works with Plan:** With [Plan](https://rcarmo.github.io/pi-roam-plugins/plugins/plan/) on, each turn names the plan's open steps, a finished step counts as progress, and a goal can't be completed while steps are open. Goals reads the session's plan and keeps no copy of it. Plan's untouched starter steps don't count.
 - **Nobody has to watch:** A goal goes on with the page closed and after a server restart.
 
 ## How it works

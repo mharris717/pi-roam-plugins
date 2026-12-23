@@ -382,6 +382,14 @@ describe("with a plan", () => {
 		assert.match(turns[0]!.text, /Plan: 0 of 2 steps done/);
 		assert.match(turns[1]!.text, /Plan: 1 of 2 steps done. Open:.*Write the docs/);
 	});
+
+	it("takes the starter plan for no plan", async () => {
+		h.respond([calls("complete", { evidence: "Shipped" }), says("Done.")]);
+		const goal = await goalOf({ objective: "Ship it" });
+		const view = await goalWhen(goal, "complete", (now) => now.status === "complete");
+		assert.equal(view.turns, 1);
+		assert.doesNotMatch((await turnsPlaced())[0]!.text, /Plan:/);
+	});
 });
 
 describe("a worker that restarts", () => {

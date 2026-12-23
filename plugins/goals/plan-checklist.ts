@@ -9,7 +9,7 @@ import {
 	type SessionId,
 	withCancel,
 } from "@earendil-works/pi-roam/v1";
-import { type PlanStep, SessionPlan } from "./plan-contract.ts";
+import { DEFAULT_PLAN, type PlanStep, SessionPlan } from "./plan-contract.ts";
 
 /** How long the first look waits for the plan to load. */
 const LOAD_MS = 2_000;
@@ -29,9 +29,11 @@ export class PlanChecklist {
 		};
 	}
 
-	/** The plan's steps now; `undefined` without a plan to read. */
+	/** The plan's steps now, none while it is still the starter plan; `undefined` without a plan to read. */
 	get steps(): readonly PlanStep[] | undefined {
-		return this.#plan?.state.value.kind === "live" ? this.#plan.plan.value.plan : undefined;
+		if (this.#plan?.state.value.kind !== "live") return undefined;
+		const { markdown, plan } = this.#plan.plan.value;
+		return markdown === DEFAULT_PLAN ? [] : plan;
 	}
 
 	/** Holds the plan; the first time, waits a moment at most while it loads. */
