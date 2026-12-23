@@ -95,6 +95,18 @@ export const ICON_ITEMS: readonly IconManifestItem[] = [
 		...itemPaths("brand"),
 	},
 	{
+		slug: "catalog",
+		title: "Catalog icons",
+		pluginName: "rcarmo.catalog",
+		issueNumber: null,
+		tier: "starter",
+		tierLabel: "SEED",
+		roamManifestIcon: "apps",
+		subtitle: "Suite Icon CSP Bridge",
+		summary: "Enables rich Pi Mosaic & Wire SVG icons inside Pi Roam’s Plugins page descriptions via Http img-src.",
+		...itemPaths("catalog"),
+	},
+	{
 		slug: "sample",
 		title: "Sample counter",
 		pluginName: "rcarmo.sample",
@@ -370,6 +382,20 @@ export const ICON_SPECS: Record<string, IconGeometrySpec> = {
 					[3, 3, "yellow"],
 				],
 			},
+		],
+	},
+	catalog: {
+		wire: [
+			`<rect x="14" y="14" width="16" height="16" rx="3.5"/>`,
+			`<rect x="34" y="14" width="16" height="16" rx="3.5"/>`,
+			`<rect x="14" y="34" width="16" height="16" rx="3.5"/>`,
+			`<rect x="34" y="34" width="16" height="16" rx="3.5"/>`,
+		],
+		groups: [
+			{ originX: 19, originY: 19, cellSize: 6, cells: [[0, 0, "coral"]] },
+			{ originX: 39, originY: 19, cellSize: 6, cells: [[0, 0, "yellow"]] },
+			{ originX: 19, originY: 39, cellSize: 6, cells: [[0, 0, "blue"]] },
+			{ originX: 39, originY: 39, cellSize: 6, cells: [[0, 0, "cyan"]] },
 		],
 	},
 	sample: {
@@ -804,7 +830,7 @@ export function renderMosaicIconInner(slug: string, scheme: IconColorScheme = "a
  */
 export function renderMosaicIcon(slug: string, scheme: IconColorScheme = "adaptive"): string {
 	const styleLine = scheme === "adaptive" ? `  ${ADAPTIVE_SVG_STYLE}\n` : "";
-	return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" fill="none">\n${styleLine}${renderMosaicIconInner(slug, scheme)}\n</svg>\n`;
+	return `<svg xmlns="http://www.w3.org/2000/svg" width="64" height="64" viewBox="0 0 64 64" fill="none">\n${styleLine}${renderMosaicIconInner(slug, scheme)}\n</svg>\n`;
 }
 
 function svgElementToJsx(xml: string, indent: string): string {
@@ -895,7 +921,6 @@ function escapeXml(s: string): string {
  */
 export function renderContactSheet(): string {
 	const W = 1240;
-	const H = 980;
 	const cols = 5;
 	const cardW = 216;
 	const cardH = 178;
@@ -903,6 +928,8 @@ export function renderContactSheet(): string {
 	const gapY = 18;
 	const startX = 40;
 	const startY = 148;
+	const totalRows = Math.ceil(ICON_ITEMS.length / cols);
+	const H = startY + totalRows * cardH + Math.max(0, totalRows - 1) * gapY + 36;
 
 	const sheetStyle = `<style>:root{color-scheme:light dark;--cs-bg:#F6F6F3;--cs-card:#FFFFFF;--cs-border:#E2E2DE;--cs-fg:#171716;--cs-muted:#5E5E5A;--cs-subtle:#787873}@media(prefers-color-scheme:dark){:root{--cs-bg:#141413;--cs-card:#1C1C1B;--cs-border:#2E2E2C;--cs-fg:#F3F3F1;--cs-muted:#A6A6A1;--cs-subtle:#7D7D78}}</style>`;
 
@@ -949,7 +976,7 @@ ${lightInner}
   <rect x="99" y="57" width="9" height="9" rx="1.5" fill="${LIGHT_ICON_THEME.cells.cyan}"/>
   <text x="122" y="67" font-size="24" font-weight="400" fill="var(--cs-fg, #171716)" font-family="Iowan Old Style, Palatino Linotype, Charter, Georgia, serif">Pi Mosaic &amp; Wire — Dark &amp; Light Icon Sheet</text>
   <text x="122" y="94" font-size="12.5" fill="var(--cs-muted, #5E5E5A)" font-family="system-ui, -apple-system, BlinkMacSystemFont, sans-serif">System-adaptive vector assets · Light (#F7F7F5 tile + #1D2330 lines) &amp; Dark (#16181F tile + #B8C4D6 lines)</text>
-  <text x="${W - 64}" y="66" font-size="10.5" font-weight="600" fill="var(--cs-muted, #5E5E5A)" text-anchor="end" letter-spacing="0.07em" font-family="system-ui, -apple-system, BlinkMacSystemFont, sans-serif">20 ICONS · LIGHT &amp; DARK</text>
+  <text x="${W - 64}" y="66" font-size="10.5" font-weight="600" fill="var(--cs-muted, #5E5E5A)" text-anchor="end" letter-spacing="0.07em" font-family="system-ui, -apple-system, BlinkMacSystemFont, sans-serif">${ICON_ITEMS.length} ICONS · LIGHT &amp; DARK</text>
   <text x="${W - 64}" y="92" font-size="11" fill="var(--cs-subtle, #787873)" text-anchor="end" font-family="ui-monospace, SFMono-Regular, Menlo, monospace">rcarmo/pi-roam-plugins</text>
 ${cards}
 </svg>\n`;

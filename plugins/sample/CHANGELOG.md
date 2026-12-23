@@ -1,3 +1,9 @@
+## [0.1.4]
+
+### Added
+
+- Added pure-CommonMark linked **Pi Mosaic & Wire** SVG icon badge to `README.md` (enabled inside Pi Roam’s **Plugins** description via `rcarmo.catalog`’s `img-src` CSP contribution).
+
 ## [0.1.3]
 
 ### Fixed

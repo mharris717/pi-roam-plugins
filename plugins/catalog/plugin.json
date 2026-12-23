@@ -1,0 +1,9 @@
+{
+	"$schema": "https://pi.dev/schemas/pi-roam-plugin.schema.json",
+	"name": "rcarmo.catalog",
+	"version": "0.1.0",
+	"title": "Catalog icons",
+	"description": "Permits loading Pi Mosaic & Wire SVG icons from rcarmo.github.io inside Pi Roam's Plugins page descriptions.",
+	"icon": "apps",
+	"default": "on"
+}

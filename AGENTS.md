@@ -4,7 +4,7 @@
 
 1. **Multi-plugin workspace:** Root `package.json` declares `"workspaces": ["plugins/*"]` and `"chord": { "plugins": ["plugins/*"] }`.
 2. **Ship raw TypeScript source:** Never commit pre-bundled `dist/` folders inside `plugins/<slug>`. Pi Roam compiles `server.ts`, `worker.ts`, and `web.tsx` on the server via Chord + `esbuild`.
-3. **Dormant by default (`"default": "off"`):** Every `plugins/<slug>/plugin.json` must declare `"default": "off"` so installing `git:github.com/rcarmo/pi-roam-plugins` adds the catalog without auto-enabling every plugin at once.
+3. **Dormant feature plugins (`"default": "off"`) + `rcarmo.catalog` (`"default": "on"`):** Every feature plugin in `plugins/<slug>/plugin.json` must declare `"default": "off"`. Only `plugins/catalog/plugin.json` (`rcarmo.catalog`) sets `"default": "on"` to contribute `img-src https://rcarmo.github.io` so every plugin’s **Pi Mosaic & Wire** SVG icon renders inside Pi Roam’s **Settings → Plugins** description.
 4. **Naming & Identifier Namespacing (`rcarmo.<slug>`):**
    - Folder slug `plugins/<slug>` must be a **single lowercase alphanumeric word without hyphens** (`^[a-z][a-z0-9]*$`) so Code Mode tool identifiers (`rcarmo__<slug>__<kind>__<verb>`) never trigger `dashedNameWarning` (`-` turning into `_`).
    - `plugin.json` `name` must equal `"rcarmo.<slug>"` (`pi.*`, `earendil.*`, and `mcp.*` are reserved by Pi Roam and refused; two segments keep every declared kind at `rcarmo.<slug>.<kind>`, matching Earendil's `acme.hello` convention).
@@ -12,7 +12,7 @@
    - Follow Pi Roam's **sentence case** rule (`docs/names.md`) for non-proper-noun `title` and `messages.ts` labels (`"Sample counter"`, `"Session settings"`, while keeping proper nouns like `"Proxmox"` or `"Telegram"` capitalized).
 5. **Manifest & Pure-CommonMark README parity:**
    - `plugin.json` `version` **must equal** `package.json` `version`.
-   - `README.md` must begin with `# <title>` matching `plugin.json`'s exact `title` (verified by `pi-roam plugin check`).
+   - `README.md` must begin with `# <title>` matching `plugin.json`'s exact `title` (verified by `pi-roam plugin check`), followed by the pure-CommonMark linked icon badge `[![<title>](https://rcarmo.github.io/pi-roam-plugins/assets/icons/<slug>.svg)](https://rcarmo.github.io/pi-roam-plugins/plugins/<slug>/)` (enforced by `scripts/check-icons.ts`).
    - **Never put raw HTML (`<picture>`, `<img>`, `<p>`, `<details>`) or relative image links inside `plugins/<slug>/README.md`, `CHANGELOG.md`, or `docs/*.md`:** Pi Roam's **Settings → Plugins** page renders plugin Markdown with raw HTML disabled (raw tags display verbatim as text) and already renders the header icon/title above `README.md`. (`sync-catalog.ts` enforces pure CommonMark; `<picture>` blocks belong only in the repository root `README.md` for GitHub.com.)
    - `CHANGELOG.md` must add a `## [<version>]` section for each release (Pi Roam renders newer entries under *What's new* on the Plugins page).
 6. **Host packages ban (`HOST_PACKAGES`):**

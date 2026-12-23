@@ -1,5 +1,7 @@
 # Sample counter
 
+[![Sample counter](https://rcarmo.github.io/pi-roam-plugins/assets/icons/sample.svg)](https://rcarmo.github.io/pi-roam-plugins/plugins/sample/)
+
 Starter reference plugin demonstrating a Pi Roam thing kind, live server state, system-adaptive **Pi Mosaic & Wire** icon (`SampleIcon`), React view, and automated tests.
 
 ## What it adds

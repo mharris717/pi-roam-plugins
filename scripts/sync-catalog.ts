@@ -252,8 +252,11 @@ export async function generateCatalog(repoRoot: string): Promise<Catalog> {
 				`plugins/${slug}: plugin.json version (${manifest.version}) !== package.json version (${pkg.version})`,
 			);
 		}
-		if (manifest.default !== "off") {
-			throw new Error(`plugins/${slug}: plugin.json must set "default": "off" so suite installs stay opt-in`);
+		const expectedDefault = slug === "catalog" ? "on" : "off";
+		if (manifest.default !== expectedDefault) {
+			throw new Error(
+				`plugins/${slug}: plugin.json must set "default": "${expectedDefault}"`,
+			);
 		}
 
 		assertPureCommonMark(readme, `plugins/${slug}/README.md`);

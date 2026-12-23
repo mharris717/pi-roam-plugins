@@ -43,7 +43,8 @@ pi-roam plugin on rcarmo.sample
 
 | Icon | Plugin | ID | Version | Maintainer | Facets | Description |
 |---|---|---|---|---|---|---|
-| <picture><source media="(prefers-color-scheme: dark)" srcset="assets/icons/dark/sample.svg" /><img src="assets/icons/light/sample.svg" width="36" height="36" alt="Sample counter" /></picture> | [`sample`](plugins/sample/) | `rcarmo.sample` | `0.1.3` | [`@rcarmo`](https://github.com/rcarmo) | `server`, `web` | Starter reference plugin demonstrating a Pi Roam thing kind, live server state, light/dark-adaptive **Pi Mosaic & Wire** icon (`SampleIcon`), React view, and automated tests. |
+| <picture><source media="(prefers-color-scheme: dark)" srcset="assets/icons/dark/catalog.svg" /><img src="assets/icons/light/catalog.svg" width="36" height="36" alt="Catalog icons" /></picture> | [`catalog`](plugins/catalog/) | `rcarmo.catalog` | `0.1.0` | [`@rcarmo`](https://github.com/rcarmo) | `server` | Enabled by default (`"on"`): contributes `img-src https://rcarmo.github.io` so every plugin displays its **Pi Mosaic & Wire** SVG icon inside Pi Roam’s **Plugins** description. |
+| <picture><source media="(prefers-color-scheme: dark)" srcset="assets/icons/dark/sample.svg" /><img src="assets/icons/light/sample.svg" width="36" height="36" alt="Sample counter" /></picture> | [`sample`](plugins/sample/) | `rcarmo.sample` | `0.1.4` | [`@rcarmo`](https://github.com/rcarmo) | `server`, `web` | Starter reference plugin demonstrating a Pi Roam thing kind, live server state, light/dark-adaptive **Pi Mosaic & Wire** icon (`SampleIcon`), React view, and automated tests. |
 
 ---
 

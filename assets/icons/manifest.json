@@ -47,6 +47,20 @@
       "darkAssetPath": "assets/icons/dark/brand.svg"
     },
     {
+      "slug": "catalog",
+      "title": "Catalog icons",
+      "pluginName": "rcarmo.catalog",
+      "issueNumber": null,
+      "tier": "starter",
+      "tierLabel": "SEED",
+      "roamManifestIcon": "apps",
+      "subtitle": "Suite Icon CSP Bridge",
+      "summary": "Enables rich Pi Mosaic & Wire SVG icons inside Pi Roam’s Plugins page descriptions via Http img-src.",
+      "assetPath": "assets/icons/catalog.svg",
+      "lightAssetPath": "assets/icons/light/catalog.svg",
+      "darkAssetPath": "assets/icons/dark/catalog.svg"
+    },
+    {
       "slug": "sample",
       "title": "Sample counter",
       "pluginName": "rcarmo.sample",

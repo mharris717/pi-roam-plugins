@@ -1,0 +1,26 @@
+{
+	"name": "@rcarmo/pi-roam-plugin-catalog",
+	"version": "0.1.0",
+	"description": "Permits loading Pi Mosaic & Wire SVG icons from rcarmo.github.io inside Pi Roam's Plugins page descriptions.",
+	"type": "module",
+	"license": "MIT",
+	"homepage": "https://rcarmo.github.io/pi-roam-plugins/plugins/catalog/",
+	"engines": {
+		"node": ">=26.15.1"
+	},
+	"peerDependencies": {
+		"@earendil-works/pi-roam": "^1.10.0"
+	},
+	"devDependencies": {
+		"@earendil-works/pi-roam": "^1.11.0"
+	},
+	"roam": {
+		"owner": "rcarmo",
+		"contributors": [],
+		"tags": [
+			"catalog",
+			"icons",
+			"ui"
+		]
+	}
+}

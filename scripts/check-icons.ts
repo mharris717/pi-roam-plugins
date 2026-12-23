@@ -46,7 +46,7 @@ const FORBIDDEN_PATTERNS: readonly [RegExp, string][] = [
 	[/<!--/, "XML comments should be omitted in production icon assets"],
 ];
 
-const EXPECTED_ROOT = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" fill="none">`;
+const EXPECTED_ROOT = `<svg xmlns="http://www.w3.org/2000/svg" width="64" height="64" viewBox="0 0 64 64" fill="none">`;
 
 export function validateMosaicSvg(svg: string, label: string, scheme: IconColorScheme = "adaptive"): string[] {
 	const errors: string[] = [];
@@ -192,6 +192,17 @@ export function checkRepoIcons(repoRoot: string): string[] {
 				if (pj.icon !== manifestItem.roamManifestIcon) {
 					errors.push(
 						`plugins/${slug}/plugin.json: expected "icon": "${manifestItem.roamManifestIcon}" per DESIGN.md, got "${pj.icon ?? ""}"`,
+					);
+				}
+			}
+
+			const readmePath = join(pluginDir, "README.md");
+			const expectedBadgeUrl = `https://rcarmo.github.io/pi-roam-plugins/assets/icons/${slug}.svg`;
+			if (existsSync(readmePath)) {
+				const readmeText = readFileSync(readmePath, "utf8");
+				if (!readmeText.includes(expectedBadgeUrl)) {
+					errors.push(
+						`plugins/${slug}/README.md: missing CommonMark icon badge (${expectedBadgeUrl}) for Pi Roam Plugins description`,
 					);
 				}
 			}

@@ -811,6 +811,8 @@ function renderPluginPage(entry: CatalogEntry): string {
 
 	const rawReadme = readFileSync(join(pluginSrcDir, "README.md"), "utf8")
 		.replace(/^# .+\r?\n+/, "")
+		.replace(/^\[\!\[[^\]]*\]\([^)]+\)\]\([^)]+\)\r?\n+/, "")
+		.replace(/^!\[[^\]]*\]\([^)]+\)\r?\n+/, "")
 		.replace(/^<picture>[\s\S]*?<\/picture>\r?\n+/, "")
 		.replace(/^<p><img[^>]+icon\.svg[^>]*><\/p>\r?\n+/, "");
 	const changelogMd = readFileSync(join(pluginSrcDir, "CHANGELOG.md"), "utf8");
