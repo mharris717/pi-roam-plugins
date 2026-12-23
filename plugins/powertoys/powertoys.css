@@ -1,4 +1,4 @@
-/* Unlayered PowerToys compose-box thumb dragger, height override, and solo Invite chip suppression. */
+/* Unlayered PowerToys compose-box thumb dragger, height override, and solo Invite chip & dock container collapse. */
 
 [data-powertoys-composer-handle] {
 	position: absolute;
@@ -60,21 +60,93 @@
 	}
 }
 
-/* Hide the solo "Invite people to this session" chip (`[data-coding-here-share]`) above the compose box,
- * collapsing `.dockLine` and `--transcript-dock-overlap` when no subagent bar or collaborator chip is present. */
-:root[data-powertoys-hide-invite] [data-coding-here-share] {
+/* Built-in SessionHere styling when PowertoysSessionHere renders active collaborators or when Hide Invite is unchecked */
+.powertoys-session-here {
+	--chip-fill: var(--semantic-color-background-canvas);
+	--chip-edge: transparent;
+	--share-height: calc(1.075 * var(--semantic-dimension-size-x-small));
+	--share-padding: var(--semantic-dimension-space-padding-medium);
+	--cost-inset: calc((1 - var(--transcript-composer-hang, 0)) * var(--semantic-dimension-space-padding-xx-small));
+	--share-overhang: calc(var(--share-padding) + var(--share-height) * 30.5 / 897);
+
+	flex: none;
+	margin-inline-end: calc(var(--cost-inset) - var(--share-overhang));
+	min-block-size: var(--semantic-dimension-size-small);
+	padding-inline: var(--share-padding);
+	border-radius: calc(1.3 * var(--semantic-dimension-radius-small));
+	font: var(--semantic-typography-ui-secondary);
+	letter-spacing: var(--semantic-typography-ui-secondary-letter-spacing);
+	font-variant-numeric: tabular-nums;
+}
+
+.powertoys-session-here:has(.powertoys-here-glyph:only-child) {
+	--share-padding: var(--semantic-dimension-space-padding-x-small);
+	min-inline-size: var(--semantic-dimension-size-small);
+	justify-content: flex-end;
+}
+
+@media (hover: hover) {
+	.powertoys-session-here:hover {
+		--chip-fill: var(--semantic-color-background-fill-ghost-neutral-hover);
+	}
+}
+
+.powertoys-session-here:active {
+	--chip-fill: var(--semantic-color-background-fill-ghost-neutral-active);
+}
+
+.powertoys-here-glyph {
+	inline-size: calc(var(--share-height) * 834 / 897);
+	block-size: var(--share-height);
+	color: var(--semantic-color-icon-information);
+}
+
+.powertoys-session-here[data-coding-here-share] .powertoys-here-glyph {
+	color: var(--semantic-color-text-secondary);
+}
+
+.powertoys-here-part {
+	display: inline-flex;
+	align-items: center;
+	gap: var(--semantic-dimension-space-gap-x-small);
+	min-inline-size: 0;
+}
+
+.powertoys-here-live {
+	inline-size: 6px;
+	block-size: 6px;
+	border-radius: 50%;
+	background: var(--semantic-color-icon-positive);
+	flex: none;
+}
+
+.powertoys-here-names {
+	min-inline-size: 0;
+	overflow: hidden;
+	text-overflow: ellipsis;
+	white-space: nowrap;
+}
+
+.powertoys-here-rest {
+	flex: none;
+}
+
+/* Belt-and-braces CSS fallback: hide solo `[data-coding-here-share]` and collapse `.dockLine` + `--transcript-dock-overlap`
+ * whenever no subagent summary bar or elevation button is present. */
+:root[data-powertoys-hide-invite][data-powertoys-hide-invite] [data-coding-here-share] {
 	display: none;
 }
 
-:root[data-powertoys-hide-invite]
+:root[data-powertoys-hide-invite][data-powertoys-hide-invite]
 	[data-main-foot]
-	> :has(> [data-coding-here-share]):not(:has(> :not(:empty, [data-coding-here-share]))) {
+	> div:has([data-coding-here-share]):not(:has([data-subagents-bar], [data-coding-elevated])) {
 	display: none;
 }
 
-:root[data-powertoys-hide-invite]
-	:has(> * [data-main-foot] > [data-coding-here-share]):not(
-		:has([data-subagents-bar], [data-coding-here]:not([data-coding-here-share]))
+:root[data-powertoys-hide-invite][data-powertoys-hide-invite]
+	[data-attach-drop]
+	> div:has([data-main-foot] [data-coding-here-share]):not(
+		:has([data-subagents-bar], [data-coding-elevated], [data-coding-here]:not([data-coding-here-share]))
 	) {
 	--transcript-dock-overlap: 0px;
 }

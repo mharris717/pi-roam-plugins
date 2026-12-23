@@ -373,12 +373,31 @@ export function deriveSemanticVariables(palette: ThemePalette, mode: ThemeMode):
 	};
 }
 
+export interface HostBaseColors {
+	readonly canvas?: string | undefined;
+	readonly textPrimary?: string | undefined;
+}
+
 /** Derives accent-only override tokens when `default` is active with a custom hex tint. */
-export function deriveTintVariables(tint: string, mode: ThemeMode): Record<string, string> {
+export function deriveTintVariables(
+	tint: string,
+	mode: ThemeMode,
+	hostColors?: HostBaseColors,
+): Record<string, string> {
 	const hex = normaliseHexTint(tint);
 	if (hex === "") return {};
-	const canvas = mode === "dark" ? "#1b1b1b" : "#fcfcfc";
-	const textPrimary = mode === "dark" ? "#f5f5f5" : "#171717";
+	const canvas =
+		hostColors?.canvas && parseRgb(hostColors.canvas) !== null
+			? hostColors.canvas
+			: mode === "dark"
+				? "#1b1b1b"
+				: "#fcfcfc";
+	const textPrimary =
+		hostColors?.textPrimary && parseRgb(hostColors.textPrimary) !== null
+			? hostColors.textPrimary
+			: mode === "dark"
+				? "#f5f5f5"
+				: "#171717";
 	const extreme = mode === "dark" ? "#ffffff" : "#000000";
 	const hover = mixHex(hex, extreme, 0.1);
 	const active = mixHex(hover, extreme, 0.08);

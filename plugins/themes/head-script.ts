@@ -1,7 +1,7 @@
 // Synchronous `<head>` script (`PageHeadScripts`) that applies the remembered PiClaw palette,
-// explicit light/dark scheme, browser `theme-color` meta tag, and cached custom properties before first paint.
+// explicit light/dark scheme, dedicated `theme-color` meta tag, and cached custom properties before first paint.
 
-import { CHOSEN_THEME_META, REMEMBERED_KEY } from "./remembered.ts";
+import { REMEMBERED_KEY, THEMES_META_ATTR } from "./remembered.ts";
 
 export const THEME_HEAD_SCRIPT = `(() => {
 	let raw;
@@ -26,7 +26,7 @@ export const THEME_HEAD_SCRIPT = `(() => {
 		root.dataset.colorScheme = state.explicitScheme;
 	}
 	if (typeof state.themeColor === "string" && /^#[0-9a-fA-F]{6}$/.test(state.themeColor)) {
-		const attr = ${JSON.stringify(CHOSEN_THEME_META)};
+		const attr = ${JSON.stringify(THEMES_META_ATTR)};
 		const existing = document.head.querySelector("meta[" + attr + "]");
 		const meta = existing ?? document.createElement("meta");
 		meta.name = "theme-color";

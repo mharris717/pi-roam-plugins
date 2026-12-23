@@ -4,7 +4,7 @@ import { normaliseHexTint, THEME_IDS, type ThemeId, type ThemeMode } from "./cat
 import { themesPlugin } from "./plugin.ts";
 
 export const REMEMBERED_KEY = themesPlugin.id("remembered");
-export const CHOSEN_THEME_META = "data-chosen-theme-color";
+export const THEMES_META_ATTR = "data-rcarmo-themes-color";
 
 export interface RememberedThemeState {
 	readonly palette: ThemeId;

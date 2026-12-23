@@ -1,14 +1,26 @@
 #!/usr/bin/env bun
-import { existsSync } from "node:fs";
+import { existsSync, realpathSync } from "node:fs";
 import { readdir } from "node:fs/promises";
-import { join, resolve } from "node:path";
+import { dirname, join, resolve } from "node:path";
 
 const repoRoot = resolve(import.meta.dir, "..");
 
 function resolveNodeBin(): string {
-	if (process.env.PI_NODE_BIN && existsSync(process.env.PI_NODE_BIN)) return process.env.PI_NODE_BIN;
-	const bundled = "/opt/pi/.local/share/pi/install/current/node/bin/node";
-	if (existsSync(bundled)) return bundled;
+	if (process.env.PI_NODE_BIN && existsSync(process.env.PI_NODE_BIN)) {
+		return process.env.PI_NODE_BIN;
+	}
+	const piRoamOnPath = Bun.which("pi-roam");
+	if (piRoamOnPath) {
+		try {
+			const releaseDir = dirname(dirname(realpathSync(piRoamOnPath)));
+			const siblingNode = join(releaseDir, "node", "bin", "node");
+			if (existsSync(siblingNode)) return siblingNode;
+			const currentNode = join(dirname(dirname(releaseDir)), "current", "node", "bin", "node");
+			if (existsSync(currentNode)) return currentNode;
+		} catch {
+			// Fall back to system node on PATH.
+		}
+	}
 	return "node";
 }
 

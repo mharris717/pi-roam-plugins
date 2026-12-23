@@ -8,7 +8,9 @@ import { MyPreferences, readPreferenceValue } from "@earendil-works/pi-roam/v1/p
 import {
 	CheckRow,
 	type Command,
+	Components,
 	command,
+	componentOf,
 	ErrorLine,
 	pageHold,
 	RowList,
@@ -23,6 +25,7 @@ import {
 	useWorkspace,
 } from "@earendil-works/pi-roam/v1/web";
 import { MeModalRoute } from "@earendil-works/pi-roam/v1/web/chrome";
+import { SessionHere } from "@earendil-works/pi-roam/v1/web/coding";
 import { openModalRoute } from "@earendil-works/pi-roam/v1/web/kit";
 import { preferenceSection, usePreference } from "@earendil-works/pi-roam/v1/web/preferences";
 import { markOf } from "@earendil-works/pi-roam/v1/web/sessions";
@@ -32,6 +35,7 @@ import { PowertoysIcon } from "./icon.tsx";
 import { messages } from "./messages.ts";
 import { powertoysPlugin } from "./plugin.ts";
 import { mountComposerResizeController } from "./resize.ts";
+import { PowertoysSessionHere } from "./session-here.tsx";
 import { formatFocusDocumentTitle, readMountedSessionId, type SessionTitleFacts } from "./title.ts";
 
 const CURRENT = ["current"] as const;
@@ -46,6 +50,7 @@ export const OpenPowertoysCommand: Command = {
 
 export default defineFacet((_host, self) => {
 	self.contribute(Translations, messages.translations);
+	self.contribute(Components, [componentOf(SessionHere, PowertoysSessionHere, { replaces: true })]);
 	pageHold(self, PowertoysHold);
 	command(self, OpenPowertoysCommand);
 	preferenceSection(self, {
@@ -100,22 +105,32 @@ export function PowertoysHold() {
 }
 
 function FocusTitleFollower() {
+	const { t } = useMessages(messages);
 	const originalTitle = useRef<string | null>(null);
 	const [sessionId, setSessionId] = useState<string | undefined>(() => readMountedSessionId(document));
 	const factsRef = useRef<SessionTitleFacts | undefined>(undefined);
+	const labelsRef = useRef({
+		defaultPane: t("defaultPaneTitle"),
+		inbox: t("inboxScreenTitle"),
+		newSession: t("newSessionScreenTitle"),
+	});
+	labelsRef.current = {
+		defaultPane: t("defaultPaneTitle"),
+		inbox: t("inboxScreenTitle"),
+		newSession: t("newSessionScreenTitle"),
+	};
 
 	const syncNow = useCallback(() => {
 		if (originalTitle.current === null) {
-			originalTitle.current = document.title || "Pi";
+			originalTitle.current = document.title;
 		}
 		const foundSession = readMountedSessionId(document);
 		setSessionId((prev) => (prev === foundSession ? prev : foundSession));
-		const nextTitle = formatFocusDocumentTitle(
-			document,
-			foundSession !== undefined ? factsRef.current : undefined,
-			originalTitle.current,
-		);
-		if (document.title !== nextTitle) {
+		const nextTitle = formatFocusDocumentTitle(document, foundSession !== undefined ? factsRef.current : undefined, {
+			appTitle: originalTitle.current,
+			...labelsRef.current,
+		});
+		if (nextTitle !== "" && document.title !== nextTitle) {
 			document.title = nextTitle;
 		}
 	}, []);
@@ -133,12 +148,15 @@ function FocusTitleFollower() {
 	}, [syncNow]);
 
 	useEffect(() => {
+		const abort = new AbortController();
+		const { signal } = abort;
 		let queued = false;
 		const schedule = () => {
-			if (queued) return;
+			if (queued || signal.aborted) return;
 			queued = true;
 			queueMicrotask(() => {
 				queued = false;
+				if (signal.aborted) return;
 				syncNow();
 			});
 		};
@@ -158,8 +176,6 @@ function FocusTitleFollower() {
 			],
 		});
 
-		const abort = new AbortController();
-		const { signal } = abort;
 		window.addEventListener("popstate", schedule, { signal });
 		document.addEventListener("focusin", schedule, { signal });
 		document.addEventListener("click", schedule, { signal });
@@ -225,8 +241,12 @@ function PowertoysPreferenceSection() {
 	const hideInviteAction = useAction();
 	const focusTitleAction = useAction();
 	return (
-		<Stack data-powertoys-settings="" gap="small">
-			<RowNote Icon={PowertoysIcon}>{t("sectionLead")}</RowNote>
+		<Stack
+			data-powertoys-settings=""
+			gap="small"
+			style={{ paddingBlockStart: "var(--semantic-dimension-space-padding-medium)" }}
+		>
+			<RowNote>{t("sectionLead")}</RowNote>
 			<RowList>
 				<CheckRow
 					checked={resizeEnabled}

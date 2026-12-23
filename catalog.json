@@ -3,11 +3,55 @@
   "source": "git:github.com/rcarmo/pi-roam-plugins",
   "plugins": [
     {
+      "slug": "allowances",
+      "pluginName": "rcarmo.allowances",
+      "packageName": "@rcarmo/pi-roam-plugin-allowances",
+      "title": "Allowances",
+      "version": "0.1.0",
+      "description": "Kintsugi and PiClaw subscription and credit allowance meters for Pi Roam with sidebar gauges and a session split pane.",
+      "icon": "dock_to_right",
+      "iconSvg": "plugins/allowances/icon.svg",
+      "default": "off",
+      "path": "plugins/allowances",
+      "facets": [
+        "server",
+        "web"
+      ],
+      "requires": [
+        "pi.chrome",
+        "pi.coding",
+        "pi.commands",
+        "pi.preferences",
+        "pi.providers",
+        "pi.secrets",
+        "pi.sessions",
+        "pi.transcript"
+      ],
+      "tags": [
+        "allowances",
+        "finops",
+        "quotas",
+        "usage"
+      ],
+      "compatibleVersions": "^1.10.0",
+      "homepage": "https://rcarmo.github.io/pi-roam-plugins/plugins/allowances/",
+      "install": {
+        "source": "git:github.com/rcarmo/pi-roam-plugins",
+        "enable": "pi-roam plugin on rcarmo.allowances"
+      },
+      "updatedAt": "2026-12-23",
+      "owner": {
+        "login": "rcarmo",
+        "url": "https://github.com/rcarmo"
+      },
+      "contributors": []
+    },
+    {
       "slug": "powertoys",
       "pluginName": "rcarmo.powertoys",
       "packageName": "@rcarmo/pi-roam-plugin-powertoys",
       "title": "PowerToys",
-      "version": "0.2.0",
+      "version": "0.2.1",
       "description": "Opt-in Pi Roam UX enhancements: resizable compose box, hiding the solo Invite chip, and live contextual browser titles.",
       "icon": "build",
       "iconSvg": "plugins/powertoys/icon.svg",
@@ -19,6 +63,7 @@
       ],
       "requires": [
         "pi.chrome",
+        "pi.coding",
         "pi.commands",
         "pi.preferences",
         "pi.sessions",
@@ -82,7 +127,7 @@
       "pluginName": "rcarmo.themes",
       "packageName": "@rcarmo/pi-roam-plugin-themes",
       "title": "Themes",
-      "version": "0.1.1",
+      "version": "0.1.2",
       "description": "Fifty-six UI, syntax, and terminal colour palettes adapted from PiClaw with custom Default accent tinting.",
       "icon": "visibility",
       "iconSvg": "plugins/themes/icon.svg",

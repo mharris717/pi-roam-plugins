@@ -1,6 +1,6 @@
 {
 	"name": "@rcarmo/pi-roam-plugin-themes",
-	"version": "0.1.1",
+	"version": "0.1.2",
 	"description": "Fifty-six UI, syntax, and terminal colour palettes adapted from PiClaw with custom Default accent tinting.",
 	"type": "module",
 	"license": "MIT",

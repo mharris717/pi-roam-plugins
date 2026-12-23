@@ -132,7 +132,7 @@ When implementing `plugins/<slug>/`:
 | #24 | `plan` | `rcarmo.plan` | `CORE` | `assets/icons/{light,dark}/plan.svg` | `"view_agenda"` |
 | #4 | `notify` | `rcarmo.notify` | `CORE` | `assets/icons/{light,dark}/notify.svg` | `"bolt"` |
 | #5 | `usage` | `rcarmo.usage` | `OBS` | `assets/icons/{light,dark}/usage.svg` | `"monitoring"` |
-| #30 | `allowances` | `rcarmo.allowances` | `OBS` | `assets/icons/{light,dark}/allowances.svg` | `"dock_to_right"` |
+| Shipped | `allowances` | `rcarmo.allowances` | `OBS` | `assets/icons/{light,dark}/allowances.svg` | `"dock_to_right"` |
 | #6 | `telemetry` | `rcarmo.telemetry` | `OBS` | `assets/icons/{light,dark}/telemetry.svg` | `"steps"` |
 | #7 | `editor` | `rcarmo.editor` | `STUDIO` | `assets/icons/{light,dark}/editor.svg` | `"code"` |
 | #8 | `office` | `rcarmo.office` | `STUDIO` | `assets/icons/{light,dark}/office.svg` | `"description"` |

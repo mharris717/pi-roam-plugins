@@ -18,5 +18,8 @@ export const messages = powertoysPlugin.messages({
 			"Update the browser tab title with the active session name, focused pane, live turn status, and open modal or view.",
 		handleLabel: "Resize compose box",
 		handleHint: "Drag vertically to resize compose box; double-click to reset height",
+		defaultPaneTitle: "Chat",
+		inboxScreenTitle: "Inbox",
+		newSessionScreenTitle: "New session",
 	},
 });

@@ -44,10 +44,9 @@ import styles from "./gallery.module.css";
 import { ThemesIcon } from "./icon.tsx";
 import { messages } from "./messages.ts";
 import { themesPlugin } from "./plugin.ts";
-import { CHOSEN_THEME_META, readRememberedTheme, writeRememberedTheme } from "./remembered.ts";
+import { readRememberedTheme, THEMES_META_ATTR, writeRememberedTheme } from "./remembered.ts";
 
 const CURRENT = ["current"] as const;
-const CHROME_THEME_COLORS = { light: "#fcfcfc", dark: "#1b1b1b" } as const;
 
 export const ChoosePaletteCommand: Command = {
 	id: themesPlugin.id("choose-palette"),
@@ -83,7 +82,7 @@ function systemPrefersDark(): boolean {
 }
 
 function setBrowserThemeColor(hex: string | null): void {
-	const existing = document.head.querySelector<HTMLMetaElement>(`meta[${CHOSEN_THEME_META}]`);
+	const existing = document.head.querySelector<HTMLMetaElement>(`meta[${THEMES_META_ATTR}]`);
 	if (hex === null) {
 		existing?.remove();
 		return;
@@ -92,7 +91,7 @@ function setBrowserThemeColor(hex: string | null): void {
 	meta.name = "theme-color";
 	meta.content = hex;
 	if (existing === null) {
-		meta.setAttribute(CHOSEN_THEME_META, "");
+		meta.setAttribute(THEMES_META_ATTR, "");
 		document.head.prepend(meta);
 	}
 }
@@ -168,9 +167,14 @@ export function ThemeAppearanceHold() {
 			else root.dataset.piTint = activeTint;
 			if (chromeTheme === "system") delete root.dataset.colorScheme;
 			else root.setAttribute("data-color-scheme", chromeTheme);
-			setBrowserThemeColor(chromeTheme === "system" ? null : CHROME_THEME_COLORS[chromeTheme]);
+			// Leave `<meta name="theme-color">` to `pi.chrome` when using the host's default brand surfaces.
+			setBrowserThemeColor(null);
 
-			const tintVars = deriveTintVariables(activeTint, effectiveMode);
+			const computed = getComputedStyle(root);
+			const tintVars = deriveTintVariables(activeTint, effectiveMode, {
+				canvas: computed.getPropertyValue("--semantic-color-background-canvas").trim(),
+				textPrimary: computed.getPropertyValue("--semantic-color-text-primary").trim(),
+			});
 			for (const [key, val] of Object.entries(tintVars)) {
 				root.style.setProperty(key, val);
 				appliedInlineKeys.current.add(key);
@@ -223,7 +227,7 @@ export function ThemeAppearanceHold() {
 			const restored = rememberedChromeTheme();
 			if (restored === "system") delete root.dataset.colorScheme;
 			else root.dataset.colorScheme = restored;
-			setBrowserThemeColor(restored === "system" ? null : CHROME_THEME_COLORS[restored]);
+			setBrowserThemeColor(null);
 		};
 	}, [activePalette, activeTint, chromeTheme, systemDark]);
 

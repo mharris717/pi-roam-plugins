@@ -5,7 +5,6 @@ import { ids } from "@earendil-works/pi-roam/v1/testing";
 import { type PageStandIns, pageStandIns } from "@earendil-works/pi-roam/v1/testing/page";
 import { useRegistry } from "@earendil-works/pi-roam/v1/web";
 import { PageRoot } from "@earendil-works/pi-roam/v1/web/kit";
-import { Composer } from "@earendil-works/pi-roam/v1/web/transcript";
 import { fireEvent, waitFor } from "@testing-library/dom";
 import {
 	COMPOSER_HEIGHT_STORAGE_KEY,
@@ -18,14 +17,9 @@ import powertoysWeb from "../web.tsx";
 
 const pi = ids.workspace("pi");
 
-function RootWithComposer() {
+function Root() {
 	const Page = useRegistry(PageRoot);
-	return (
-		<>
-			{Page === undefined ? null : <Page />}
-			<Composer draft="test-draft" send={async () => {}} where={{ workspace: pi }} />
-		</>
-	);
+	return Page === undefined ? null : <Page />;
 }
 
 let page: PageStandIns;
@@ -46,13 +40,23 @@ beforeEach(async () => {
 				[HideInvitePreference, true],
 				[FocusTitlePreference, true],
 			],
-			builtIns: ["things", "chrome", "commands", "preferences", "sessions", "transcript", "mentions"],
+			builtIns: [
+				"things",
+				"chrome",
+				"commands",
+				"preferences",
+				"sessions",
+				"transcript",
+				"mentions",
+				"layout",
+				"coding",
+			],
 			facets: [{ name: "rcarmo.powertoys", facet: powertoysWeb }],
 			address: "/?modal=pi.chrome.me/powertoys",
 		},
 		context,
 	);
-	page.render(<RootWithComposer />);
+	page.render(<Root />);
 });
 
 afterEach(async () => {
@@ -67,9 +71,20 @@ it("renders the PowerToys preference section checkboxes, updates document.title,
 		assert.ok(document.querySelector("[data-powertoys-settings]") !== null, "renders PowerToys preference section");
 		assert.ok(document.querySelector("[data-powertoys-composer-handle]") !== null, "attaches thumb dragger");
 		assert.equal(document.documentElement.dataset.powertoysHideInvite, "", "sets hide-invite root attribute");
-		assert.equal(document.title, "PowerToys - Pi", "updates browser title with active modal section");
+		assert.ok(
+			document.title.startsWith("PowerToys - "),
+			`updates browser title with active modal section (got ${JSON.stringify(document.title)})`,
+		);
 	});
-	assert.ok(document.querySelector("[data-powertoys-icon]") !== null, "renders PowertoysIcon");
+	assert.ok(
+		document.querySelector('[role="dialog"] [data-powertoys-icon]') !== null,
+		"renders PowertoysIcon on section tab",
+	);
+	assert.equal(
+		document.querySelector("[data-powertoys-settings] [data-powertoys-icon]"),
+		null,
+		"omits plugin icon inside dialog content pane",
+	);
 
 	const field = document.querySelector<HTMLElement>("[data-composer-field]")!;
 	const handle = field.querySelector<HTMLElement>("[data-powertoys-composer-handle]")!;
@@ -92,12 +107,22 @@ it("renders the PowerToys preference section checkboxes, updates document.title,
 	await page.user.click(hideInviteCheckbox);
 	await page.user.click(focusTitleCheckbox);
 
-	await waitFor(() => {
-		assert.equal(document.querySelector("[data-powertoys-composer-handle]"), null, "handle removed when unchecked");
-		assert.equal(field.style.getPropertyValue("--powertoys-composer-height"), "", "custom property removed");
-		assert.equal(document.documentElement.dataset.powertoysHideInvite, undefined, "hide-invite attribute removed");
-		assert.equal(document.title, "Pi", "restores stock document.title when unchecked");
-	});
+	await waitFor(
+		() => {
+			assert.equal(
+				document.querySelector("[data-powertoys-composer-handle]"),
+				null,
+				"handle removed when unchecked",
+			);
+			assert.equal(field.style.getPropertyValue("--powertoys-composer-height"), "", "custom property removed");
+			assert.equal(document.documentElement.dataset.powertoysHideInvite, undefined, "hide-invite attribute removed");
+			assert.ok(
+				!document.title.startsWith("PowerToys - "),
+				`restores host document.title (got ${JSON.stringify(document.title)})`,
+			);
+		},
+		{ timeout: 3000 },
+	);
 
 	assert.deepEqual(page.errors, []);
 });

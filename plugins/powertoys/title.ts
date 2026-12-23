@@ -9,6 +9,13 @@ export interface SessionTitleFacts {
 	readonly status?: SessionTurnStatus | undefined;
 }
 
+export interface TitleFallbacks {
+	readonly appTitle?: string | undefined;
+	readonly defaultPane?: string | undefined;
+	readonly inbox?: string | undefined;
+	readonly newSession?: string | undefined;
+}
+
 const STATUS_PREFIX: Readonly<Record<string, string>> = {
 	working: "⟳ ",
 	"needs-you": "● ",
@@ -40,26 +47,27 @@ export function readFocusedPaneTitle(root: ParentNode): string | undefined {
 export function readModalTitle(root: ParentNode): string | undefined {
 	const dialog = root.querySelector<HTMLElement>('[role="dialog"]');
 	if (dialog === null) return undefined;
-	// Prefer the active section's heading (h3 in MeModalRoute, h1/h2 in standalone dialogs) over the person's header row.
 	const headings = [...dialog.querySelectorAll<HTMLElement>("h1, h2, h3")];
 	const sectionHeading = cleanText(headings.at(-1)?.textContent);
 	return sectionHeading !== "" ? sectionHeading : undefined;
 }
 
 /** Reads the active non-session screen title (Settings, Inbox, Start screen, Plugins, or Thing/Workspace view). */
-export function readScreenTitle(root: ParentNode): string | undefined {
+export function readScreenTitle(root: ParentNode, fallbacks?: TitleFallbacks): string | undefined {
+	const appTitle = cleanText(fallbacks?.appTitle);
 	const barTitle = cleanText(root.querySelector<HTMLElement>("[data-title-bar-title] h1")?.textContent);
 	const barSub = cleanText(root.querySelector<HTMLElement>("[data-title-bar-subtitle]")?.textContent);
 	if (barTitle !== "") return barSub !== "" ? `${barTitle} · ${barSub}` : barTitle;
 
 	if (root.querySelector("[data-coding-inbox]") !== null) {
 		const inboxLabel = cleanText(root.querySelector<HTMLElement>("[data-coding-inbox]")?.getAttribute("aria-label"));
-		return inboxLabel !== "" ? inboxLabel : "Inbox";
+		return inboxLabel !== "" ? inboxLabel : (fallbacks?.inbox ?? "Inbox");
 	}
 
 	if (root.querySelector("[data-coding-start-composer]") !== null) {
+		const baseNew = fallbacks?.newSession ?? "New session";
 		const where = cleanText(root.querySelector<HTMLElement>("[data-coding-where]")?.textContent);
-		return where !== "" ? `New session · ${where}` : "New session";
+		return where !== "" ? `${baseNew} · ${where}` : baseNew;
 	}
 
 	const sessionHeader = cleanText(root.querySelector<HTMLElement>("[data-coding-session-header] h2")?.textContent);
@@ -70,7 +78,9 @@ export function readScreenTitle(root: ParentNode): string | undefined {
 			"main h1:not([data-note] *, [role='dialog'] *), main h2:not([data-note] *, [role='dialog'] *)",
 		)?.textContent,
 	);
-	if (mainHeading !== "" && mainHeading.toLowerCase() !== "pi") return mainHeading;
+	if (mainHeading !== "" && (appTitle === "" || mainHeading.toLowerCase() !== appTitle.toLowerCase())) {
+		return mainHeading;
+	}
 
 	return undefined;
 }
@@ -79,8 +89,13 @@ export function readScreenTitle(root: ParentNode): string | undefined {
 export function formatFocusDocumentTitle(
 	root: ParentNode,
 	sessionFacts?: SessionTitleFacts | undefined,
-	fallbackTitle = "Pi",
+	fallbackOrOptions: string | TitleFallbacks = "",
 ): string {
+	const opts: TitleFallbacks =
+		typeof fallbackOrOptions === "string" ? { appTitle: fallbackOrOptions } : fallbackOrOptions;
+	const appTitle = cleanText(opts.appTitle);
+	const joinWithApp = (head: string) => (appTitle !== "" ? `${head} - ${appTitle}` : head);
+
 	const modal = readModalTitle(root);
 	const pane = readFocusedPaneTitle(root);
 
@@ -96,7 +111,7 @@ export function formatFocusDocumentTitle(
 	if (inSession && sessionName !== "") {
 		const statusKey = sessionFacts?.status ?? domStatus;
 		const prefix = STATUS_PREFIX[statusKey] ?? "";
-		const effectivePane = pane ?? "Chat";
+		const effectivePane = pane ?? opts.defaultPane ?? "Chat";
 		const place = cleanText(sessionFacts?.place);
 		const core =
 			place !== ""
@@ -106,18 +121,18 @@ export function formatFocusDocumentTitle(
 	}
 
 	if (modal !== undefined) {
-		const screen = readScreenTitle(root);
-		return screen !== undefined && screen !== modal ? `${modal} - ${screen}` : `${modal} - ${fallbackTitle}`;
+		const screen = readScreenTitle(root, opts);
+		return screen !== undefined && screen !== modal ? `${modal} - ${screen}` : joinWithApp(modal);
 	}
 
-	const screen = readScreenTitle(root);
+	const screen = readScreenTitle(root, opts);
 	if (screen !== undefined) {
 		if (pane !== undefined && pane !== screen) return `${screen} - ${pane}`;
-		return `${screen} - ${fallbackTitle}`;
+		return joinWithApp(screen);
 	}
 
-	if (pane !== undefined) return `${pane} - ${fallbackTitle}`;
-	return fallbackTitle;
+	if (pane !== undefined) return joinWithApp(pane);
+	return appTitle;
 }
 
 /** Finds the currently mounted `[data-coding-session]` session ID on the page, if any. */

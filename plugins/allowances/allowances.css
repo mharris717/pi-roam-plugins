@@ -1,0 +1,272 @@
+/* Kintsugi & PiClaw subscription allowance meters adapted to Pi Roam semantic design tokens. */
+
+.allowances-root {
+	--allow-ahead: var(--semantic-color-text-warning);
+	--allow-behind: var(--semantic-color-text-positive);
+	--allow-shared: var(--semantic-color-background-fill-selected);
+	--allow-track: var(--semantic-color-border-secondary);
+
+	display: flex;
+	flex-direction: column;
+	min-block-size: 0;
+	color: var(--semantic-color-text-primary);
+	font: var(--semantic-typography-ui-secondary);
+}
+
+.allowances-rail-card {
+	max-block-size: min(22rem, 38dvh);
+	margin-inline: var(--semantic-dimension-space-padding-x-small);
+	border: var(--semantic-dimension-border-width-small) solid var(--semantic-color-border-secondary);
+	border-radius: var(--semantic-dimension-radius-medium);
+	background: var(--semantic-color-background-surface);
+	overflow: hidden;
+}
+
+.allowances-pane {
+	flex: 1;
+	padding: var(--semantic-dimension-space-padding-medium);
+	overflow-y: auto;
+	overscroll-behavior: contain;
+}
+
+.allowances-pane-inner {
+	display: flex;
+	flex-direction: column;
+	gap: var(--semantic-dimension-space-gap-small);
+	max-inline-size: var(--semantic-dimension-size-max-width-content-medium);
+	inline-size: 100%;
+	margin-inline: auto;
+}
+
+.allowances-header {
+	display: flex;
+	align-items: center;
+	justify-content: space-between;
+	gap: var(--semantic-dimension-space-gap-x-small);
+	padding: var(--semantic-dimension-space-padding-x-small) var(--semantic-dimension-space-padding-small);
+	border-block-end: var(--semantic-dimension-border-width-small) solid var(--semantic-color-border-secondary);
+}
+
+.allowances-pane .allowances-header {
+	padding-inline: 0;
+}
+
+.allowances-title {
+	margin: 0;
+	font: var(--semantic-typography-ui-primary);
+	font-weight: var(--semantic-font-weight-ui-emphasis);
+}
+
+.allowances-actions {
+	display: inline-flex;
+	align-items: center;
+	gap: 2px;
+}
+
+.allowances-status {
+	color: var(--semantic-color-text-secondary);
+	font-size: 11px;
+}
+
+.allowances-stack {
+	overflow-y: auto;
+	overscroll-behavior: contain;
+	scrollbar-width: thin;
+	padding: 0 var(--semantic-dimension-space-padding-x-small);
+}
+
+.allowances-pane .allowances-stack {
+	overflow: visible;
+	padding: 0;
+}
+
+.allowances-empty {
+	margin: var(--semantic-dimension-space-padding-small) var(--semantic-dimension-space-padding-xx-small);
+	color: var(--semantic-color-text-secondary);
+}
+
+.allowance-window {
+	padding: 5px 0;
+}
+
+.allowance-account + .allowance-account,
+.allowance-window + .allowance-window {
+	border-block-start: var(--semantic-dimension-border-width-small) solid var(--semantic-color-border-secondary);
+}
+
+.allowances-root summary {
+	list-style: none;
+	cursor: pointer;
+	min-block-size: 28px;
+	border-radius: var(--semantic-dimension-radius-small);
+}
+
+.allowances-root summary::-webkit-details-marker {
+	display: none;
+}
+
+.allowances-root summary::before {
+	content: "▸";
+	margin-inline-end: 5px;
+	color: var(--semantic-color-text-secondary);
+}
+
+.allowances-root details[open] > summary::before {
+	content: "▾";
+}
+
+@media (hover: hover) {
+	.allowances-root summary:hover {
+		background: var(--semantic-color-background-fill-ghost-neutral-hover);
+	}
+}
+
+.allowance-account > summary {
+	display: flex;
+	align-items: center;
+	justify-content: flex-start;
+	gap: 6px;
+	min-block-size: 34px;
+	padding: 4px;
+}
+
+.allowance-name {
+	min-inline-size: 0;
+	font-weight: var(--semantic-font-weight-ui-emphasis);
+	overflow-wrap: anywhere;
+}
+
+.allowance-name small {
+	color: var(--semantic-color-text-secondary);
+	font-weight: 400;
+}
+
+.allowance-indicators {
+	display: inline-flex;
+	align-items: center;
+	gap: 4px;
+	margin-inline-start: auto;
+	flex: none;
+	white-space: nowrap;
+}
+
+.allowance-indicators small {
+	color: var(--semantic-color-text-secondary);
+	font-size: 11px;
+}
+
+.allowance-ring {
+	display: grid;
+	place-items: center;
+	position: relative;
+	isolation: isolate;
+	inline-size: 26px;
+	block-size: 26px;
+	color: var(--semantic-color-text-secondary);
+	font-size: 8.5px;
+	font-weight: 700;
+	font-variant-numeric: tabular-nums;
+}
+
+.allowance-ring::before {
+	content: "";
+	position: absolute;
+	inset: 0;
+	z-index: -1;
+	border-radius: 50%;
+	background: conic-gradient(
+		var(--allow-shared) 0% var(--allow-shared-end),
+		var(--allow-gap) var(--allow-shared-end) var(--allow-gap-end),
+		var(--allow-track) var(--allow-gap-end)
+	);
+	mask: radial-gradient(farthest-side, transparent calc(100% - 2.5px), black 0);
+}
+
+.allowance-account-body {
+	margin: 0 2px 6px 12px;
+	padding: 3px 0 2px 8px;
+	border-inline-start: var(--semantic-dimension-border-width-small) solid var(--semantic-color-border-secondary);
+	overflow-wrap: anywhere;
+}
+
+.allowance-checked {
+	display: block;
+	margin-block-end: 2px;
+	color: var(--semantic-color-text-secondary);
+	font-size: 11px;
+}
+
+.allowance-error {
+	margin: 4px 0;
+	color: var(--semantic-color-text-negative);
+}
+
+.allowance-window-title {
+	display: flex;
+	flex-wrap: wrap;
+	justify-content: space-between;
+	gap: 4px;
+}
+
+.allowance-window-title span,
+.allowance-facts dt {
+	color: var(--semantic-color-text-secondary);
+}
+
+.allowance-bar {
+	position: relative;
+	block-size: 5px;
+	margin: 6px 0;
+	border-radius: 4px;
+	background: linear-gradient(
+		to right,
+		var(--allow-shared) 0% var(--allow-shared-end),
+		var(--allow-gap) var(--allow-shared-end) var(--allow-gap-end),
+		var(--allow-track) var(--allow-gap-end)
+	);
+}
+
+.allowance-bar i {
+	position: absolute;
+	inset-block: -2px;
+	inset-inline-start: var(--allow-elapsed);
+	border-inline-start: 1.5px solid var(--semantic-color-text-primary);
+}
+
+.allowance-parts,
+.allowance-facts {
+	display: grid;
+	grid-template-columns: repeat(2, minmax(0, 1fr));
+	gap: 2px 6px;
+	font-size: 11.5px;
+	font-variant-numeric: tabular-nums;
+}
+
+.allowance-facts {
+	margin: 4px 0;
+}
+
+.allowance-facts dd,
+.allowance-parts span:nth-child(even) {
+	margin: 0;
+	text-align: end;
+}
+
+.allowance-ahead {
+	color: var(--allow-ahead);
+}
+
+.allowance-behind {
+	color: var(--allow-behind);
+}
+
+.allowances-legend {
+	padding: 5px var(--semantic-dimension-space-padding-small);
+	border-block-start: var(--semantic-dimension-border-width-small) solid var(--semantic-color-border-secondary);
+	color: var(--semantic-color-text-secondary);
+	font-size: 11px;
+}
+
+.allowances-pane .allowances-legend {
+	padding-inline: 0;
+}
