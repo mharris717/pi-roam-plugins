@@ -51,7 +51,7 @@ pi-roam plugin on rcarmo.sample
 
 All roadmap icons follow the **[Pi Mosaic & Wire](DESIGN.md)** dual-scheme specification—rendering a `#F7F7F5` paper tile with `#1D2330` dark lines in light mode and a `#16181F` slate tile with `#B8C4D6` light lines in dark mode—and are pre-committed under [`assets/icons/`](assets/icons/) (`light/`, `dark/`, and adaptive root `.svg`):
 
-<p><img src="assets/icons/contact-sheet.svg" width="100%" alt="Pi Mosaic & Wire 22-icon dark and light asset sheet" /></p>
+<p><img src="assets/icons/contact-sheet.svg" width="100%" alt="Pi Mosaic & Wire 23-icon dark and light asset sheet" /></p>
 
 | Icon | Issue | Planned ID | Tier | Summary |
 |---|---|---|---|---|
@@ -66,6 +66,7 @@ All roadmap icons follow the **[Pi Mosaic & Wire](DESIGN.md)** dual-scheme speci
 | <picture><source media="(prefers-color-scheme: dark)" srcset="assets/icons/dark/office.svg" /><img src="assets/icons/light/office.svg" width="32" height="32" alt="" /></picture> | [#8](https://github.com/rcarmo/pi-roam-plugins/issues/8) | `rcarmo.office` | `STUDIO` | Rich viewer & extraction tools for DOCX, XLSX, PPTX, and PDF files |
 | <picture><source media="(prefers-color-scheme: dark)" srcset="assets/icons/dark/drawio.svg" /><img src="assets/icons/light/drawio.svg" width="32" height="32" alt="" /></picture> | [#9](https://github.com/rcarmo/pi-roam-plugins/issues/9) | `rcarmo.drawio` | `STUDIO` | Interactive `.drawio` / `.dio.svg` diagram studio with live agent XML editing |
 | <picture><source media="(prefers-color-scheme: dark)" srcset="assets/icons/dark/images.svg" /><img src="assets/icons/light/images.svg" width="32" height="32" alt="" /></picture> | [#10](https://github.com/rcarmo/pi-roam-plugins/issues/10) | `rcarmo.images` | `STUDIO` | Gallery, comparison loupe, brush mask canvas, and region-targeted inpainting |
+| <picture><source media="(prefers-color-scheme: dark)" srcset="assets/icons/dark/powertoys.svg" /><img src="assets/icons/light/powertoys.svg" width="32" height="32" alt="" /></picture> | [#27](https://github.com/rcarmo/pi-roam-plugins/issues/27) | `rcarmo.powertoys` | `STUDIO` | Modular opt-in UX tweaks, dynamic tab title/favicon updates, and HTML/shell refinements |
 | <picture><source media="(prefers-color-scheme: dark)" srcset="assets/icons/dark/proxmox.svg" /><img src="assets/icons/light/proxmox.svg" width="32" height="32" alt="" /></picture> | [#11](https://github.com/rcarmo/pi-roam-plugins/issues/11) | `rcarmo.proxmox` | `INFRA` | Proxmox VE cluster status dashboard, QEMU/LXC controls, and snapshots |
 | <picture><source media="(prefers-color-scheme: dark)" srcset="assets/icons/dark/portainer.svg" /><img src="assets/icons/light/portainer.svg" width="32" height="32" alt="" /></picture> | [#12](https://github.com/rcarmo/pi-roam-plugins/issues/12) | `rcarmo.portainer` | `INFRA` | Container fleet overview, Compose stack inspection, logs, and redeploys |
 | <picture><source media="(prefers-color-scheme: dark)" srcset="assets/icons/dark/restic.svg" /><img src="assets/icons/light/restic.svg" width="32" height="32" alt="" /></picture> | [#13](https://github.com/rcarmo/pi-roam-plugins/issues/13) | `rcarmo.restic` | `INFRA` | Encrypted Restic repository browser, snapshot diffing, and restore drills |

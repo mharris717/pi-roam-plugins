@@ -137,6 +137,7 @@ When implementing `plugins/<slug>/`:
 | #8 | `office` | `rcarmo.office` | `STUDIO` | `assets/icons/{light,dark}/office.svg` | `"description"` |
 | #9 | `drawio` | `rcarmo.drawio` | `STUDIO` | `assets/icons/{light,dark}/drawio.svg` | `"draw"` |
 | #10 | `images` | `rcarmo.images` | `STUDIO` | `assets/icons/{light,dark}/images.svg` | `"image"` |
+| #27 | `powertoys` | `rcarmo.powertoys` | `STUDIO` | `assets/icons/{light,dark}/powertoys.svg` | `"build"` |
 | #11 | `proxmox` | `rcarmo.proxmox` | `INFRA` | `assets/icons/{light,dark}/proxmox.svg` | `"computer"` |
 | #12 | `portainer` | `rcarmo.portainer` | `INFRA` | `assets/icons/{light,dark}/portainer.svg` | `"layers"` |
 | #13 | `restic` | `rcarmo.restic` | `INFRA` | `assets/icons/{light,dark}/restic.svg` | `"archive"` |

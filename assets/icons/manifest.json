@@ -215,6 +215,20 @@
       "darkAssetPath": "assets/icons/dark/images.svg"
     },
     {
+      "slug": "powertoys",
+      "title": "PowerToys",
+      "pluginName": "rcarmo.powertoys",
+      "issueNumber": 27,
+      "tier": "tier3",
+      "tierLabel": "STUDIO",
+      "roamManifestIcon": "build",
+      "subtitle": "UX Tweaks & Shell Polish",
+      "summary": "Modular opt-in client UX tweaks, dynamic tab title/favicon status updates, HTML/shell refinements, and shortcuts.",
+      "assetPath": "assets/icons/powertoys.svg",
+      "lightAssetPath": "assets/icons/light/powertoys.svg",
+      "darkAssetPath": "assets/icons/dark/powertoys.svg"
+    },
+    {
       "slug": "proxmox",
       "title": "Proxmox",
       "pluginName": "rcarmo.proxmox",

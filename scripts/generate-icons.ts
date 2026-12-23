@@ -239,6 +239,18 @@ export const ICON_ITEMS: readonly IconManifestItem[] = [
 		...itemPaths("images"),
 	},
 	{
+		slug: "powertoys",
+		title: "PowerToys",
+		pluginName: "rcarmo.powertoys",
+		issueNumber: 27,
+		tier: "tier3",
+		tierLabel: "STUDIO",
+		roamManifestIcon: "build",
+		subtitle: "UX Tweaks & Shell Polish",
+		summary: "Modular opt-in client UX tweaks, dynamic tab title/favicon status updates, HTML/shell refinements, and shortcuts.",
+		...itemPaths("powertoys"),
+	},
+	{
 		slug: "proxmox",
 		title: "Proxmox",
 		pluginName: "rcarmo.proxmox",
@@ -665,6 +677,34 @@ export const ICON_SPECS: Record<string, IconGeometrySpec> = {
 					[1, 4, "yellow"],
 					[2, 3, "coral"],
 					[2, 4, "yellow"],
+				],
+			},
+		],
+	},
+	powertoys: {
+		wire: [
+			`<path d="M39.5 16.5A9.5 9.5 0 0 0 28.2 28.8L17.8 39.2A3.8 3.8 0 0 0 23.2 44.6L33.6 34.2A9.5 9.5 0 0 0 45.9 22.9L40.6 28.2L36.2 27.2L35.2 22.8Z"/>`,
+		],
+		groups: [
+			{
+				originX: 16.5,
+				originY: 16.5,
+				cellSize: 4.5,
+				cells: [
+					[0, 0, "yellow"],
+					[0, 1, "coral"],
+					[1, 0, "blue"],
+				],
+			},
+			{
+				originX: 36,
+				originY: 36,
+				cellSize: 5,
+				cells: [
+					[0, 0, "coral"],
+					[0, 1, "yellow"],
+					[1, 0, "blue"],
+					[1, 1, "green"],
 				],
 			},
 		],

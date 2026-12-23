@@ -8,7 +8,7 @@
   <rect x="99" y="57" width="9" height="9" rx="1.5" fill="#45A3AE"/>
   <text x="122" y="67" font-size="24" font-weight="400" fill="var(--cs-fg, #171716)" font-family="Iowan Old Style, Palatino Linotype, Charter, Georgia, serif">Pi Mosaic &amp; Wire — Dark &amp; Light Icon Sheet</text>
   <text x="122" y="94" font-size="12.5" fill="var(--cs-muted, #5E5E5A)" font-family="system-ui, -apple-system, BlinkMacSystemFont, sans-serif">System-adaptive vector assets · Light (#F7F7F5 tile + #1D2330 lines) &amp; Dark (#16181F tile + #B8C4D6 lines)</text>
-  <text x="1176" y="66" font-size="10.5" font-weight="600" fill="var(--cs-muted, #5E5E5A)" text-anchor="end" letter-spacing="0.07em" font-family="system-ui, -apple-system, BlinkMacSystemFont, sans-serif">22 ICONS · LIGHT &amp; DARK</text>
+  <text x="1176" y="66" font-size="10.5" font-weight="600" fill="var(--cs-muted, #5E5E5A)" text-anchor="end" letter-spacing="0.07em" font-family="system-ui, -apple-system, BlinkMacSystemFont, sans-serif">23 ICONS · LIGHT &amp; DARK</text>
   <text x="1176" y="92" font-size="11" fill="var(--cs-subtle, #787873)" text-anchor="end" font-family="ui-monospace, SFMono-Regular, Menlo, monospace">rcarmo/pi-roam-plugins</text>
   <g transform="translate(40, 148)">
     <rect width="216" height="178" rx="14" fill="var(--cs-card, #FFFFFF)" stroke="var(--cs-border, #E2E2DE)" stroke-width="1"/>
@@ -785,6 +785,60 @@
   <rect x="2" y="2" width="60" height="60" rx="14" fill="#16181F" stroke="#2B3240" stroke-width="1.5"/>
   <path d="M10 13V10H13M54 13V10H51M10 51V54H13M54 51V54H51" stroke="#2B3240" stroke-width="1.2" stroke-linecap="round"/>
   <g stroke="#B8C4D6" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" fill="none">
+    <path d="M39.5 16.5A9.5 9.5 0 0 0 28.2 28.8L17.8 39.2A3.8 3.8 0 0 0 23.2 44.6L33.6 34.2A9.5 9.5 0 0 0 45.9 22.9L40.6 28.2L36.2 27.2L35.2 22.8Z"/>
+  </g>
+  <rect x="16.5" y="16.5" width="4.5" height="4.5" rx="0.8" fill="#F1BE58"/>
+  <rect x="22" y="16.5" width="4.5" height="4.5" rx="0.8" fill="#F08F88"/>
+  <rect x="16.5" y="22" width="4.5" height="4.5" rx="0.8" fill="#4D9ABF"/>
+  <rect x="36" y="36" width="5" height="5" rx="0.8" fill="#F08F88"/>
+  <rect x="42" y="36" width="5" height="5" rx="0.8" fill="#F1BE58"/>
+  <rect x="36" y="42" width="5" height="5" rx="0.8" fill="#4D9ABF"/>
+  <rect x="42" y="42" width="5" height="5" rx="0.8" fill="#6AB98E"/>
+    </svg>
+    <svg x="119" y="30" width="52" height="52" viewBox="0 0 64 64" fill="none">
+  <rect x="2" y="2" width="60" height="60" rx="14" fill="#F7F7F5" stroke="#D4D7DF" stroke-width="1.5"/>
+  <path d="M10 13V10H13M54 13V10H51M10 51V54H13M54 51V54H51" stroke="#D4D7DF" stroke-width="1.2" stroke-linecap="round"/>
+  <g stroke="#1D2330" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" fill="none">
+    <path d="M39.5 16.5A9.5 9.5 0 0 0 28.2 28.8L17.8 39.2A3.8 3.8 0 0 0 23.2 44.6L33.6 34.2A9.5 9.5 0 0 0 45.9 22.9L40.6 28.2L36.2 27.2L35.2 22.8Z"/>
+  </g>
+  <rect x="16.5" y="16.5" width="4.5" height="4.5" rx="0.8" fill="#DC9D26"/>
+  <rect x="22" y="16.5" width="4.5" height="4.5" rx="0.8" fill="#E26B63"/>
+  <rect x="16.5" y="22" width="4.5" height="4.5" rx="0.8" fill="#3683AA"/>
+  <rect x="36" y="36" width="5" height="5" rx="0.8" fill="#E26B63"/>
+  <rect x="42" y="36" width="5" height="5" rx="0.8" fill="#DC9D26"/>
+  <rect x="36" y="42" width="5" height="5" rx="0.8" fill="#3683AA"/>
+  <rect x="42" y="42" width="5" height="5" rx="0.8" fill="#469B6E"/>
+    </svg>
+    <svg x="176" y="60" width="22" height="22" viewBox="0 0 64 64" fill="none">
+  <rect x="2" y="2" width="60" height="60" rx="14" fill="#F7F7F5" stroke="#D4D7DF" stroke-width="1.5"/>
+  <path d="M10 13V10H13M54 13V10H51M10 51V54H13M54 51V54H51" stroke="#D4D7DF" stroke-width="1.2" stroke-linecap="round"/>
+  <g stroke="#1D2330" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" fill="none">
+    <path d="M39.5 16.5A9.5 9.5 0 0 0 28.2 28.8L17.8 39.2A3.8 3.8 0 0 0 23.2 44.6L33.6 34.2A9.5 9.5 0 0 0 45.9 22.9L40.6 28.2L36.2 27.2L35.2 22.8Z"/>
+  </g>
+  <rect x="16.5" y="16.5" width="4.5" height="4.5" rx="0.8" fill="#DC9D26"/>
+  <rect x="22" y="16.5" width="4.5" height="4.5" rx="0.8" fill="#E26B63"/>
+  <rect x="16.5" y="22" width="4.5" height="4.5" rx="0.8" fill="#3683AA"/>
+  <rect x="36" y="36" width="5" height="5" rx="0.8" fill="#E26B63"/>
+  <rect x="42" y="36" width="5" height="5" rx="0.8" fill="#DC9D26"/>
+  <rect x="36" y="42" width="5" height="5" rx="0.8" fill="#3683AA"/>
+  <rect x="42" y="42" width="5" height="5" rx="0.8" fill="#469B6E"/>
+    </svg>
+    <rect x="14" y="108" width="46" height="16" rx="4" fill="#3683AA" fill-opacity="0.15"/>
+    <text x="37" y="119" font-size="9" font-weight="600" fill="#3683AA" text-anchor="middle" letter-spacing="0.07em" font-family="system-ui, -apple-system, BlinkMacSystemFont, sans-serif">STUDIO</text>
+    <text x="66" y="119" font-size="10" font-weight="500" fill="var(--cs-subtle, #787873)" font-family="ui-monospace, SFMono-Regular, Menlo, monospace">#27</text>
+    <text x="14" y="143" font-size="15.5" font-weight="400" fill="var(--cs-fg, #171716)" font-family="Iowan Old Style, Palatino Linotype, Charter, Georgia, serif">PowerToys</text>
+    <text x="14" y="161" font-size="11" fill="var(--cs-muted, #5E5E5A)" font-family="system-ui, -apple-system, BlinkMacSystemFont, sans-serif">UX Tweaks &amp; Shell Polish</text>
+  </g>
+  <g transform="translate(984, 540)">
+    <rect width="216" height="178" rx="14" fill="var(--cs-card, #FFFFFF)" stroke="var(--cs-border, #E2E2DE)" stroke-width="1"/>
+    <rect x="12" y="12" width="92" height="86" rx="11" fill="#18191E" stroke="#2A2E39" stroke-width="1"/>
+    <rect x="112" y="12" width="92" height="86" rx="11" fill="#FCFCFA" stroke="#E4E4E0" stroke-width="1"/>
+    <text x="58" y="24" font-size="8" font-weight="600" fill="#8E96A4" text-anchor="middle" letter-spacing="0.08em" font-family="system-ui, -apple-system, BlinkMacSystemFont, sans-serif">DARK</text>
+    <text x="158" y="24" font-size="8" font-weight="600" fill="#6E6E6A" text-anchor="middle" letter-spacing="0.08em" font-family="system-ui, -apple-system, BlinkMacSystemFont, sans-serif">LIGHT</text>
+    <svg x="27" y="29" width="62" height="62" viewBox="0 0 64 64" fill="none">
+  <rect x="2" y="2" width="60" height="60" rx="14" fill="#16181F" stroke="#2B3240" stroke-width="1.5"/>
+  <path d="M10 13V10H13M54 13V10H51M10 51V54H13M54 51V54H51" stroke="#2B3240" stroke-width="1.2" stroke-linecap="round"/>
+  <g stroke="#B8C4D6" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" fill="none">
     <rect x="14" y="14" width="36" height="14" rx="3"/>
     <rect x="14" y="36" width="36" height="14" rx="3"/>
     <path d="M26 28L38 36M38 28L26 36"/>
@@ -832,7 +886,7 @@
     <text x="14" y="143" font-size="15.5" font-weight="400" fill="var(--cs-fg, #171716)" font-family="Iowan Old Style, Palatino Linotype, Charter, Georgia, serif">Proxmox</text>
     <text x="14" y="161" font-size="11" fill="var(--cs-muted, #5E5E5A)" font-family="system-ui, -apple-system, BlinkMacSystemFont, sans-serif">PVE Cluster &amp; VMs</text>
   </g>
-  <g transform="translate(984, 540)">
+  <g transform="translate(40, 736)">
     <rect width="216" height="178" rx="14" fill="var(--cs-card, #FFFFFF)" stroke="var(--cs-border, #E2E2DE)" stroke-width="1"/>
     <rect x="12" y="12" width="92" height="86" rx="11" fill="#18191E" stroke="#2A2E39" stroke-width="1"/>
     <rect x="112" y="12" width="92" height="86" rx="11" fill="#FCFCFA" stroke="#E4E4E0" stroke-width="1"/>
@@ -892,7 +946,7 @@
     <text x="14" y="143" font-size="15.5" font-weight="400" fill="var(--cs-fg, #171716)" font-family="Iowan Old Style, Palatino Linotype, Charter, Georgia, serif">Portainer</text>
     <text x="14" y="161" font-size="11" fill="var(--cs-muted, #5E5E5A)" font-family="system-ui, -apple-system, BlinkMacSystemFont, sans-serif">Docker &amp; Stacks</text>
   </g>
-  <g transform="translate(40, 736)">
+  <g transform="translate(276, 736)">
     <rect width="216" height="178" rx="14" fill="var(--cs-card, #FFFFFF)" stroke="var(--cs-border, #E2E2DE)" stroke-width="1"/>
     <rect x="12" y="12" width="92" height="86" rx="11" fill="#18191E" stroke="#2A2E39" stroke-width="1"/>
     <rect x="112" y="12" width="92" height="86" rx="11" fill="#FCFCFA" stroke="#E4E4E0" stroke-width="1"/>
@@ -958,7 +1012,7 @@
     <text x="14" y="143" font-size="15.5" font-weight="400" fill="var(--cs-fg, #171716)" font-family="Iowan Old Style, Palatino Linotype, Charter, Georgia, serif">Restic</text>
     <text x="14" y="161" font-size="11" fill="var(--cs-muted, #5E5E5A)" font-family="system-ui, -apple-system, BlinkMacSystemFont, sans-serif">Encrypted Backups</text>
   </g>
-  <g transform="translate(276, 736)">
+  <g transform="translate(512, 736)">
     <rect width="216" height="178" rx="14" fill="var(--cs-card, #FFFFFF)" stroke="var(--cs-border, #E2E2DE)" stroke-width="1"/>
     <rect x="12" y="12" width="92" height="86" rx="11" fill="#18191E" stroke="#2A2E39" stroke-width="1"/>
     <rect x="112" y="12" width="92" height="86" rx="11" fill="#FCFCFA" stroke="#E4E4E0" stroke-width="1"/>
@@ -1012,7 +1066,7 @@
     <text x="14" y="143" font-size="15.5" font-weight="400" fill="var(--cs-fg, #171716)" font-family="Iowan Old Style, Palatino Linotype, Charter, Georgia, serif">KeePass</text>
     <text x="14" y="161" font-size="11" fill="var(--cs-muted, #5E5E5A)" font-family="system-ui, -apple-system, BlinkMacSystemFont, sans-serif">KDBX Vault &amp; OTP</text>
   </g>
-  <g transform="translate(512, 736)">
+  <g transform="translate(748, 736)">
     <rect width="216" height="178" rx="14" fill="var(--cs-card, #FFFFFF)" stroke="var(--cs-border, #E2E2DE)" stroke-width="1"/>
     <rect x="12" y="12" width="92" height="86" rx="11" fill="#18191E" stroke="#2A2E39" stroke-width="1"/>
     <rect x="112" y="12" width="92" height="86" rx="11" fill="#FCFCFA" stroke="#E4E4E0" stroke-width="1"/>
@@ -1066,7 +1120,7 @@
     <text x="14" y="143" font-size="15.5" font-weight="400" fill="var(--cs-fg, #171716)" font-family="Iowan Old Style, Palatino Linotype, Charter, Georgia, serif">Browser</text>
     <text x="14" y="161" font-size="11" fill="var(--cs-muted, #5E5E5A)" font-family="system-ui, -apple-system, BlinkMacSystemFont, sans-serif">CDP Automation</text>
   </g>
-  <g transform="translate(748, 736)">
+  <g transform="translate(984, 736)">
     <rect width="216" height="178" rx="14" fill="var(--cs-card, #FFFFFF)" stroke="var(--cs-border, #E2E2DE)" stroke-width="1"/>
     <rect x="12" y="12" width="92" height="86" rx="11" fill="#18191E" stroke="#2A2E39" stroke-width="1"/>
     <rect x="112" y="12" width="92" height="86" rx="11" fill="#FCFCFA" stroke="#E4E4E0" stroke-width="1"/>
@@ -1114,7 +1168,7 @@
     <text x="14" y="143" font-size="15.5" font-weight="400" fill="var(--cs-fg, #171716)" font-family="Iowan Old Style, Palatino Linotype, Charter, Georgia, serif">Telegram</text>
     <text x="14" y="161" font-size="11" fill="var(--cs-muted, #5E5E5A)" font-family="system-ui, -apple-system, BlinkMacSystemFont, sans-serif">Forum Topic Bridge</text>
   </g>
-  <g transform="translate(984, 736)">
+  <g transform="translate(40, 932)">
     <rect width="216" height="178" rx="14" fill="var(--cs-card, #FFFFFF)" stroke="var(--cs-border, #E2E2DE)" stroke-width="1"/>
     <rect x="12" y="12" width="92" height="86" rx="11" fill="#18191E" stroke="#2A2E39" stroke-width="1"/>
     <rect x="112" y="12" width="92" height="86" rx="11" fill="#FCFCFA" stroke="#E4E4E0" stroke-width="1"/>
@@ -1162,7 +1216,7 @@
     <text x="14" y="143" font-size="15.5" font-weight="400" fill="var(--cs-fg, #171716)" font-family="Iowan Old Style, Palatino Linotype, Charter, Georgia, serif">Mail</text>
     <text x="14" y="161" font-size="11" fill="var(--cs-muted, #5E5E5A)" font-family="system-ui, -apple-system, BlinkMacSystemFont, sans-serif">EML &amp; Outbound Mail</text>
   </g>
-  <g transform="translate(40, 932)">
+  <g transform="translate(276, 932)">
     <rect width="216" height="178" rx="14" fill="var(--cs-card, #FFFFFF)" stroke="var(--cs-border, #E2E2DE)" stroke-width="1"/>
     <rect x="12" y="12" width="92" height="86" rx="11" fill="#18191E" stroke="#2A2E39" stroke-width="1"/>
     <rect x="112" y="12" width="92" height="86" rx="11" fill="#FCFCFA" stroke="#E4E4E0" stroke-width="1"/>
@@ -1213,7 +1267,7 @@
     <text x="14" y="143" font-size="15.5" font-weight="400" fill="var(--cs-fg, #171716)" font-family="Iowan Old Style, Palatino Linotype, Charter, Georgia, serif">AST-Grep</text>
     <text x="14" y="161" font-size="11" fill="var(--cs-muted, #5E5E5A)" font-family="system-ui, -apple-system, BlinkMacSystemFont, sans-serif">Structural AST Rewrite</text>
   </g>
-  <g transform="translate(276, 932)">
+  <g transform="translate(512, 932)">
     <rect width="216" height="178" rx="14" fill="var(--cs-card, #FFFFFF)" stroke="var(--cs-border, #E2E2DE)" stroke-width="1"/>
     <rect x="12" y="12" width="92" height="86" rx="11" fill="#18191E" stroke="#2A2E39" stroke-width="1"/>
     <rect x="112" y="12" width="92" height="86" rx="11" fill="#FCFCFA" stroke="#E4E4E0" stroke-width="1"/>
