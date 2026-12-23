@@ -1,15 +1,16 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" fill="none">
-  <rect x="2" y="2" width="60" height="60" rx="14" fill="#12161F" stroke="#263246" stroke-width="1.5"/>
-  <path d="M10 13V10H13M54 13V10H51M10 51V54H13M54 51V54H51" stroke="#263246" stroke-width="1.2" stroke-linecap="round"/>
-  <g stroke="#A8B8CE" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" fill="none">
+  <style>:root{color-scheme:light dark;--pmw-bg:#F7F7F5;--pmw-frame:#D4D7DF;--pmw-wire:#1D2330;--pmw-coral:#E26B63;--pmw-blue:#3683AA;--pmw-yellow:#DC9D26;--pmw-cyan:#45A3AE;--pmw-green:#469B6E;--pmw-violet:#8471BE;--pmw-claw:#D64D3B}@media(prefers-color-scheme:dark){:root{--pmw-bg:#16181F;--pmw-frame:#2B3240;--pmw-wire:#B8C4D6;--pmw-coral:#F08F88;--pmw-blue:#4D9ABF;--pmw-yellow:#F1BE58;--pmw-cyan:#83CCD2;--pmw-green:#6AB98E;--pmw-violet:#A798D6;--pmw-claw:#E05A47}}</style>
+  <rect x="2" y="2" width="60" height="60" rx="14" fill="var(--pmw-bg, #F7F7F5)" stroke="var(--pmw-frame, #D4D7DF)" stroke-width="1.5"/>
+  <path d="M10 13V10H13M54 13V10H51M10 51V54H13M54 51V54H51" stroke="var(--pmw-frame, #D4D7DF)" stroke-width="1.2" stroke-linecap="round"/>
+  <g stroke="var(--pmw-wire, #1D2330)" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" fill="none">
     <rect x="14" y="14" width="36" height="14" rx="3"/>
     <rect x="14" y="36" width="36" height="14" rx="3"/>
     <path d="M26 28L38 36M38 28L26 36"/>
   </g>
-  <rect x="18" y="18.5" width="5" height="5" rx="0.8" fill="#F08F88"/>
-  <rect x="24" y="18.5" width="5" height="5" rx="0.8" fill="#F1BE58"/>
-  <rect x="30" y="18.5" width="5" height="5" rx="0.8" fill="#4D9ABF"/>
-  <rect x="18" y="40.5" width="5" height="5" rx="0.8" fill="#6AB98E"/>
-  <rect x="24" y="40.5" width="5" height="5" rx="0.8" fill="#83CCD2"/>
-  <rect x="30" y="40.5" width="5" height="5" rx="0.8" fill="#4D9ABF"/>
+  <rect x="18" y="18.5" width="5" height="5" rx="0.8" fill="var(--pmw-coral, #E26B63)"/>
+  <rect x="24" y="18.5" width="5" height="5" rx="0.8" fill="var(--pmw-yellow, #DC9D26)"/>
+  <rect x="30" y="18.5" width="5" height="5" rx="0.8" fill="var(--pmw-blue, #3683AA)"/>
+  <rect x="18" y="40.5" width="5" height="5" rx="0.8" fill="var(--pmw-green, #469B6E)"/>
+  <rect x="24" y="40.5" width="5" height="5" rx="0.8" fill="var(--pmw-cyan, #45A3AE)"/>
+  <rect x="30" y="40.5" width="5" height="5" rx="0.8" fill="var(--pmw-blue, #3683AA)"/>
 </svg>

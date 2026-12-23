@@ -1,0 +1,111 @@
+name: Triage issue → tag plugin owner
+
+on:
+  issues:
+    types: [opened]
+
+permissions:
+  issues: write
+  contents: read
+
+jobs:
+  triage:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: Match issue to plugin, label, and notify maintainer
+        uses: actions/github-script@v9
+        with:
+          script: |
+            const fs = require('node:fs');
+            const path = require('node:path');
+            const { pathToFileURL } = require('node:url');
+
+            const workspace = process.env.GITHUB_WORKSPACE || process.cwd();
+            const helperUrl = pathToFileURL(path.join(workspace, 'scripts', 'lib', 'triage-issue.mjs')).href;
+            const {
+              buildTriageTargets,
+              labelColorForSlug,
+              triageIssue,
+            } = await import(helperUrl);
+
+            const catalog = JSON.parse(fs.readFileSync(path.join(workspace, 'catalog.json'), 'utf8'));
+            const manifestPath = path.join(workspace, 'assets', 'icons', 'manifest.json');
+            const iconManifest = fs.existsSync(manifestPath)
+              ? JSON.parse(fs.readFileSync(manifestPath, 'utf8'))
+              : null;
+
+            const issue = context.payload.issue;
+            const issueNumber = issue.number;
+            const issueAuthor = issue.user?.login ?? '';
+            const existingLabels = (issue.labels ?? []).map((l) => (typeof l === 'string' ? l : l.name));
+
+            const targets = buildTriageTargets(catalog, iconManifest);
+            const result = triageIssue(targets, {
+              title: issue.title ?? '',
+              body: issue.body ?? '',
+              labels: existingLabels,
+              author: issueAuthor,
+            });
+
+            if (!result.matched) {
+              console.log(
+                'No confident match found (best:',
+                result.top?.plugin.slug ?? 'none',
+                result.top?.score ?? 0,
+                ')'
+              );
+              return;
+            }
+
+            const { plugin, score } = result.top;
+            const labelName = result.labelName;
+
+            if (result.comment && result.ownerLogin) {
+              await github.rest.issues.createComment({
+                owner: context.repo.owner,
+                repo: context.repo.repo,
+                issue_number: issueNumber,
+                body: result.comment,
+              });
+              console.log(
+                `Commented on issue #${issueNumber}: matched ${plugin.slug} (score ${score}), owner ${result.ownerLogin}`
+              );
+            } else {
+              console.log(`Matched ${plugin.slug} (score ${score}), no owner set — skipping maintainer comment`);
+            }
+
+            if (existingLabels.some((l) => l.toLowerCase() === labelName.toLowerCase())) {
+              console.log(`Issue #${issueNumber} already carries label ${labelName}`);
+              return;
+            }
+
+            try {
+              await github.rest.issues.getLabel({
+                owner: context.repo.owner,
+                repo: context.repo.repo,
+                name: labelName,
+              });
+            } catch (err) {
+              if (err.status === 404) {
+                await github.rest.issues.createLabel({
+                  owner: context.repo.owner,
+                  repo: context.repo.repo,
+                  name: labelName,
+                  color: labelColorForSlug(plugin.slug),
+                  description: `Plugin ${plugin.pluginName} (plugins/${plugin.slug})`,
+                });
+                console.log(`Created label ${labelName}`);
+              } else {
+                throw err;
+              }
+            }
+
+            await github.rest.issues.addLabels({
+              owner: context.repo.owner,
+              repo: context.repo.repo,
+              issue_number: issueNumber,
+              labels: [labelName],
+            });
+            console.log(`Applied label ${labelName} to issue #${issueNumber}`);

@@ -1,20 +1,25 @@
 #!/usr/bin/env bun
 /**
- * Generates the static GitHub Pages catalog site into ./docs using the
- * "Pi Mosaic & Wire" design system (see DESIGN.md).
+ * Generates the static GitHub Pages catalog site into ./docs.
+ *
+ * Follows DESIGN.md:
+ *  - Pure system-default Light/Dark awareness (`color-scheme: light dark` + `@media (prefers-color-scheme: dark)`).
+ *  - System-driven book-serif prose & regular-weight headings paired with sans-serif topicals.
+ *  - Matthew Butterick's Practical Typography conventions (18px body, 1.45 leading, 62ch measure,
+ *    tracked uppercase topicals, kerning/ligatures/oldstyle figures, understated link underlines).
+ *  - Maintainer attribution (`owner` / `contributors`) from `catalog.json`.
  */
-import { copyFileSync, existsSync, mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { cpSync, existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { join, resolve } from "node:path";
 import { marked } from "marked";
 import {
+	DARK_ICON_THEME,
 	ICON_ITEMS,
-	MOSAIC_PALETTE,
+	LIGHT_ICON_THEME,
 	renderMosaicIconInner,
-	TIER_HEX,
-	TILE_BG,
-	TILE_STROKE,
+	TIER_COLOR_TOKEN,
 } from "./scripts/generate-icons.ts";
-import type { Catalog, CatalogEntry } from "./scripts/sync-catalog.ts";
+import type { Catalog, CatalogEntry, CatalogPerson } from "./scripts/sync-catalog.ts";
 
 const ROOT = resolve(import.meta.dir);
 const OUT = join(ROOT, "docs");
@@ -28,16 +33,12 @@ const iconBySlug = new Map(ICON_ITEMS.map((i) => [i.slug, i]));
 rmSync(OUT, { recursive: true, force: true });
 mkdirSync(join(OUT, "plugins"), { recursive: true });
 mkdirSync(join(OUT, "design"), { recursive: true });
-mkdirSync(join(OUT, "assets", "icons"), { recursive: true });
 mkdirSync(join(OUT, "assets", "og"), { recursive: true });
 writeFileSync(join(OUT, ".nojekyll"), "");
 writeFileSync(join(OUT, "catalog.json"), `${JSON.stringify(catalog, null, 2)}\n`);
 
-// Copy all canonical SVG icon assets + manifest + contact sheet into docs/assets/icons/
-const srcIconsDir = join(ROOT, "assets", "icons");
-for (const entry of readdirSync(srcIconsDir)) {
-	copyFileSync(join(srcIconsDir, entry), join(OUT, "assets", "icons", entry));
-}
+// Copy adaptive, light/, dark/, manifest.json, and contact-sheet.svg recursively
+cpSync(join(ROOT, "assets", "icons"), join(OUT, "assets", "icons"), { recursive: true });
 
 function esc(text: string): string {
 	return String(text ?? "")
@@ -47,28 +48,74 @@ function esc(text: string): string {
 		.replaceAll('"', "&quot;");
 }
 
+/** Inlines an adaptive SVG using `--pmw-*` CSS variables set on `:root`. */
 function inlineIcon(slug: string, size: number, cls = "icon-svg"): string {
 	const targetSlug = ICON_ITEMS.some((i) => i.slug === slug) ? slug : "sample";
-	return `<svg class="${cls}" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" width="${size}" height="${size}" fill="none" aria-hidden="true">\n${renderMosaicIconInner(targetSlug)}\n</svg>`;
+	return `<svg class="${cls}" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" width="${size}" height="${size}" fill="none" aria-hidden="true">\n${renderMosaicIconInner(targetSlug, "adaptive")}\n</svg>`;
+}
+
+const OCTOCAT_SVG = `<svg width="11" height="11" viewBox="0 0 16 16" fill="currentColor" aria-hidden="true"><path d="M8 0C3.58 0 0 3.58 0 8c0 3.54 2.29 6.53 5.47 7.59.4.07.55-.17.55-.38 0-.19-.01-.82-.01-1.49-2.01.37-2.53-.49-2.69-.94-.09-.23-.48-.94-.82-1.13-.28-.15-.68-.52-.01-.53.63-.01 1.08.58 1.23.82.72 1.21 1.87.87 2.33.66.07-.52.28-.87.51-1.07-1.78-.2-3.64-.89-3.64-3.95 0-.87.31-1.59.82-2.15-.08-.2-.36-1.02.08-2.12 0 0 .67-.21 2.2.82.64-.18 1.32-.27 2-.27.68 0 1.36.09 2 .27 1.53-1.04 2.2-.82 2.2-.82.44 1.1.16 1.92.08 2.12.51.56.82 1.27.82 2.15 0 3.07-1.87 3.75-3.65 3.95.29.25.54.73.54 1.48 0 1.07-.01 1.93-.01 2.2 0 .21.15.46.55.38A8.013 8.013 0 0016 8c0-4.42-3.58-8-8-8z"/></svg>`;
+
+function personLink(p: CatalogPerson, dim = false): string {
+	return `<a href="${esc(p.url)}" target="_blank" rel="noopener" class="person-link${dim ? " dim" : ""}">${OCTOCAT_SVG}@${esc(p.login)}</a>`;
+}
+
+function personChip(p: CatalogPerson, dim = false): string {
+	return `<span class="person-chip${dim ? " dim" : ""}">${OCTOCAT_SVG}@${esc(p.login)}</span>`;
+}
+
+function ownerLinksRow(entry: CatalogEntry): string {
+	if (!entry.owner) return "";
+	const parts = [personLink(entry.owner)];
+	for (const c of entry.contributors ?? []) parts.push(personLink(c, true));
+	return `<div class="owner-row">${parts.join("")}</div>`;
+}
+
+function ownerChipsRow(entry: CatalogEntry): string {
+	if (!entry.owner) return "";
+	const parts = [personChip(entry.owner)];
+	for (const c of entry.contributors ?? []) parts.push(personChip(c, true));
+	return `<div class="owner-row">${parts.join("")}</div>`;
 }
 
 function ogSvg(title: string, subtitle: string, meta: string, iconSlug = "brand"): string {
 	const safeIcon = ICON_ITEMS.some((i) => i.slug === iconSlug) ? iconSlug : "brand";
-	const iconInner = renderMosaicIconInner(safeIcon);
+	const iconInner = renderMosaicIconInner(safeIcon, "adaptive");
 	return `<?xml version="1.0" encoding="UTF-8"?>
 <svg xmlns="http://www.w3.org/2000/svg" width="1280" height="640" viewBox="0 0 1280 640" fill="none">
-  <rect width="1280" height="640" fill="#0B0E14"/>
-  <rect x="48" y="48" width="1184" height="544" rx="28" fill="${TILE_BG}" stroke="${TILE_STROKE}" stroke-width="2"/>
-  <path d="M84 108V84H108M1196 108V84H1172M84 532V556H108M1196 532V556H1172" stroke="${TILE_STROKE}" stroke-width="2.5" stroke-linecap="round"/>
-  <rect x="104" y="126" width="14" height="14" rx="2" fill="${MOSAIC_PALETTE.coral}"/>
-  <rect x="121" y="126" width="14" height="14" rx="2" fill="${MOSAIC_PALETTE.yellow}"/>
-  <rect x="138" y="126" width="14" height="14" rx="2" fill="${MOSAIC_PALETTE.blue}"/>
-  <rect x="155" y="126" width="14" height="14" rx="2" fill="${MOSAIC_PALETTE.cyan}"/>
-  <text x="184" y="139" fill="#94A3B8" font-family="ui-monospace, SFMono-Regular, Menlo, monospace" font-size="20" font-weight="700">rcarmo/pi-roam-plugins</text>
-  <text x="104" y="256" fill="#F8FAFC" font-family="Inter, system-ui, -apple-system, sans-serif" font-size="60" font-weight="800">${esc(title)}</text>
-  <text x="104" y="324" fill="#94A3B8" font-family="Inter, system-ui, -apple-system, sans-serif" font-size="27">${esc(subtitle.slice(0, 68))}</text>
-  <rect x="104" y="468" width="680" height="54" rx="12" fill="#0B0E14" stroke="${TILE_STROKE}" stroke-width="1.5"/>
-  <text x="128" y="502" fill="${MOSAIC_PALETTE.cyan}" font-family="ui-monospace, SFMono-Regular, Menlo, monospace" font-size="21" font-weight="600">${esc(meta)}</text>
+  <style>
+    :root {
+      color-scheme: light dark;
+      --og-bg: #F6F6F3; --og-card: #FFFFFF; --og-well: #F4F4F0; --og-border: #E2E2DE;
+      --og-fg: #171716; --og-muted: #575752; --og-subtle: #767670; --og-code: #2C6785;
+      --pmw-bg: ${LIGHT_ICON_THEME.tileBg}; --pmw-frame: ${LIGHT_ICON_THEME.tileStroke}; --pmw-wire: ${LIGHT_ICON_THEME.wireStroke};
+      --pmw-coral: ${LIGHT_ICON_THEME.cells.coral}; --pmw-blue: ${LIGHT_ICON_THEME.cells.blue};
+      --pmw-yellow: ${LIGHT_ICON_THEME.cells.yellow}; --pmw-cyan: ${LIGHT_ICON_THEME.cells.cyan};
+      --pmw-green: ${LIGHT_ICON_THEME.cells.green}; --pmw-violet: ${LIGHT_ICON_THEME.cells.violet}; --pmw-claw: ${LIGHT_ICON_THEME.cells.claw};
+    }
+    @media (prefers-color-scheme: dark) {
+      :root {
+        --og-bg: #141413; --og-card: #1C1C1B; --og-well: #161615; --og-border: #2E2E2C;
+        --og-fg: #F2F2EE; --og-muted: #A8A8A2; --og-subtle: #7E7E78; --og-code: #83CCD2;
+        --pmw-bg: ${DARK_ICON_THEME.tileBg}; --pmw-frame: ${DARK_ICON_THEME.tileStroke}; --pmw-wire: ${DARK_ICON_THEME.wireStroke};
+        --pmw-coral: ${DARK_ICON_THEME.cells.coral}; --pmw-blue: ${DARK_ICON_THEME.cells.blue};
+        --pmw-yellow: ${DARK_ICON_THEME.cells.yellow}; --pmw-cyan: ${DARK_ICON_THEME.cells.cyan};
+        --pmw-green: ${DARK_ICON_THEME.cells.green}; --pmw-violet: ${DARK_ICON_THEME.cells.violet}; --pmw-claw: ${DARK_ICON_THEME.cells.claw};
+      }
+    }
+  </style>
+  <rect width="1280" height="640" fill="var(--og-bg)"/>
+  <rect x="48" y="48" width="1184" height="544" rx="24" fill="var(--og-card)" stroke="var(--og-border)" stroke-width="1.5"/>
+  <path d="M82 106V82H106M1198 106V82H1174M82 534V558H106M1198 534V558H1174" stroke="var(--og-border)" stroke-width="2" stroke-linecap="round"/>
+  <rect x="104" y="126" width="12" height="12" rx="2" fill="var(--pmw-coral)"/>
+  <rect x="119" y="126" width="12" height="12" rx="2" fill="var(--pmw-yellow)"/>
+  <rect x="134" y="126" width="12" height="12" rx="2" fill="var(--pmw-blue)"/>
+  <rect x="149" y="126" width="12" height="12" rx="2" fill="var(--pmw-cyan)"/>
+  <text x="176" y="137" fill="var(--og-subtle)" font-family="system-ui, -apple-system, BlinkMacSystemFont, sans-serif" font-size="15" font-weight="600" letter-spacing="0.08em">PI ROAM PLUGIN CATALOG</text>
+  <text x="104" y="254" fill="var(--og-fg)" font-family="Iowan Old Style, Palatino Linotype, Charter, Georgia, serif" font-size="60" font-weight="400">${esc(title)}</text>
+  <text x="104" y="322" fill="var(--og-muted)" font-family="Iowan Old Style, Palatino Linotype, Charter, Georgia, serif" font-size="26">${esc(subtitle.slice(0, 72))}</text>
+  <rect x="104" y="468" width="680" height="52" rx="10" fill="var(--og-well)" stroke="var(--og-border)" stroke-width="1.2"/>
+  <text x="128" y="501" fill="var(--og-code)" font-family="ui-monospace, SFMono-Regular, Menlo, monospace" font-size="20" font-weight="500">${esc(meta)}</text>
   <svg x="936" y="200" width="224" height="224" viewBox="0 0 64 64" fill="none">
 ${iconInner}
   </svg>
@@ -77,75 +124,136 @@ ${iconInner}
 }
 
 const CSS = `:root {
-  color-scheme: dark light;
-  --bg: #0b0e14;
-  --panel: #12161f;
-  --panel-elevated: #181e2b;
-  --code-bg: #0d1018;
-  --border: #263246;
-  --border-hover: #4d9abf;
-  --fg: #f3f5f8;
-  --muted: #94a3b8;
-  --subtle: #64748b;
-  --accent: #4d9abf;
-  --coral: #f08f88;
-  --yellow: #f1be58;
-  --cyan: #83ccd2;
-  --green: #6ab98e;
-  --violet: #a798d6;
-  --claw: #e05a47;
+  color-scheme: light dark;
+
+  /* System-driven font stacks (Earendil editorial continuity + Butterick conventions) */
+  --font-serif: "Iowan Old Style", "Palatino Linotype", "URW Palladio L", P052, Charter, "Bitstream Charter", "Sitka Text", Cambria, Georgia, serif;
+  --font-sans: system-ui, -apple-system, BlinkMacSystemFont, "Helvetica Neue", "Segoe UI", sans-serif;
+  --font-mono: ui-monospace, "SFMono-Regular", Menlo, Monaco, Consolas, monospace;
+
+  /* Light baseline (Elanor warm-achromatic graphite surfaces) */
+  --bg: #fcfcfa;
+  --surface: #f4f4f0;
+  --card: #ffffff;
+  --border: #e3e3de;
+  --border-strong: #c5c5bd;
+  --fg: #171716;
+  --muted: #575752;
+  --subtle: #767670;
+  --link-rule: #b8c7d4;
+  --link-hover: #2c6785;
+
+  /* Light-mode Pi Mosaic & Wire icon tokens (light tile + dark lines) */
+  --pmw-bg: ${LIGHT_ICON_THEME.tileBg};
+  --pmw-frame: ${LIGHT_ICON_THEME.tileStroke};
+  --pmw-wire: ${LIGHT_ICON_THEME.wireStroke};
+  --pmw-coral: ${LIGHT_ICON_THEME.cells.coral};
+  --pmw-blue: ${LIGHT_ICON_THEME.cells.blue};
+  --pmw-yellow: ${LIGHT_ICON_THEME.cells.yellow};
+  --pmw-cyan: ${LIGHT_ICON_THEME.cells.cyan};
+  --pmw-green: ${LIGHT_ICON_THEME.cells.green};
+  --pmw-violet: ${LIGHT_ICON_THEME.cells.violet};
+  --pmw-claw: ${LIGHT_ICON_THEME.cells.claw};
 }
-@media (prefers-color-scheme: light) {
+
+@media (prefers-color-scheme: dark) {
   :root {
-    --bg: #f5f7fa;
-    --panel: #ffffff;
-    --panel-elevated: #eef2f7;
-    --code-bg: #f0f3f8;
-    --border: #d7dfeb;
-    --border-hover: #247299;
-    --fg: #111622;
-    --muted: #4b586e;
-    --subtle: #748299;
-    --accent: #247299;
+    --bg: #161615;
+    --surface: #1d1d1c;
+    --card: #20201f;
+    --border: #2e2e2c;
+    --border-strong: #484844;
+    --fg: #f2f2ee;
+    --muted: #a8a8a2;
+    --subtle: #7e7e78;
+    --link-rule: #3c5263;
+    --link-hover: #83ccd2;
+
+    /* Dark-mode Pi Mosaic & Wire icon tokens (dark tile + light lines) */
+    --pmw-bg: ${DARK_ICON_THEME.tileBg};
+    --pmw-frame: ${DARK_ICON_THEME.tileStroke};
+    --pmw-wire: ${DARK_ICON_THEME.wireStroke};
+    --pmw-coral: ${DARK_ICON_THEME.cells.coral};
+    --pmw-blue: ${DARK_ICON_THEME.cells.blue};
+    --pmw-yellow: ${DARK_ICON_THEME.cells.yellow};
+    --pmw-cyan: ${DARK_ICON_THEME.cells.cyan};
+    --pmw-green: ${DARK_ICON_THEME.cells.green};
+    --pmw-violet: ${DARK_ICON_THEME.cells.violet};
+    --pmw-claw: ${DARK_ICON_THEME.cells.claw};
   }
 }
+
 * { box-sizing: border-box; }
+
+html {
+  font-size: 16px;
+  -webkit-text-size-adjust: 100%;
+}
+
 body {
   margin: 0;
-  font-family: Inter, -apple-system, BlinkMacSystemFont, "Segoe UI", system-ui, sans-serif;
+  font-family: var(--font-serif);
+  font-size: 1.125rem;
+  line-height: 1.45;
   background: var(--bg);
   color: var(--fg);
-  line-height: 1.6;
+  font-kerning: normal;
+  font-variant-ligatures: common-ligatures contextual;
+  font-variant-numeric: oldstyle-nums proportional-nums;
   -webkit-font-smoothing: antialiased;
+  text-rendering: optimizeLegibility;
 }
-a { color: var(--accent); text-decoration: none; }
-a:hover { text-decoration: underline; }
+
+/* Understated editorial links (Butterick: subtle links that do not overpower running prose) */
+a {
+  color: inherit;
+  text-decoration: underline;
+  text-decoration-color: var(--link-rule);
+  text-decoration-thickness: 1px;
+  text-underline-offset: 0.18em;
+  transition: color 0.14s ease, text-decoration-color 0.14s ease;
+}
+a:hover {
+  color: var(--link-hover);
+  text-decoration-color: currentColor;
+}
+
 pre, code {
-  font-family: "JetBrains Mono", ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  font-family: var(--font-mono);
+  font-variant-numeric: lining-nums tabular-nums;
 }
 code {
-  font-size: 0.88em;
-  background: var(--panel-elevated);
-  padding: 0.14rem 0.4rem;
-  border-radius: 5px;
+  font-size: 0.82em;
+  background: var(--surface);
+  border: 1px solid var(--border);
+  padding: 0.08rem 0.36rem;
+  border-radius: 4px;
 }
-pre code { background: transparent; padding: 0; font-size: 0.88rem; }
+pre code {
+  background: transparent;
+  border: 0;
+  padding: 0;
+  font-size: 0.84rem;
+}
 pre {
-  background: var(--code-bg);
+  background: var(--surface);
   border: 1px solid var(--border);
   border-radius: 10px;
   padding: 0.9rem 1.05rem;
   overflow-x: auto;
-  margin: 0.75rem 0;
+  line-height: 1.45;
+  margin: 0.9rem 0 1.25rem;
 }
+
+/* Top navigation — sans-serif topicals */
 .topbar {
   border-bottom: 1px solid var(--border);
-  background: var(--panel);
+  background: var(--bg);
 }
 .topbar-inner {
-  max-width: 1080px;
+  max-width: 1040px;
   margin: 0 auto;
-  padding: 0.85rem 1.25rem;
+  padding: 0.9rem 1.5rem;
   display: flex;
   flex-wrap: wrap;
   gap: 1rem;
@@ -155,85 +263,113 @@ pre {
 .brand-link {
   display: inline-flex;
   align-items: center;
-  gap: 0.7rem;
-  color: var(--fg);
-  font-weight: 750;
-  font-size: 1.02rem;
-  letter-spacing: -0.01em;
+  gap: 0.68rem;
+  font-family: var(--font-serif);
+  font-size: 1.15rem;
+  font-weight: 400;
+  text-decoration: none;
 }
-.brand-link:hover { text-decoration: none; }
+.brand-link:hover { color: var(--fg); }
 .nav-links {
   display: flex;
   flex-wrap: wrap;
-  gap: 1.15rem;
-  font-size: 0.9rem;
-  font-weight: 550;
+  gap: 1.35rem;
+  font-family: var(--font-sans);
+  font-size: 0.78rem;
+  font-weight: 600;
+  letter-spacing: 0.065em;
+  text-transform: uppercase;
 }
-.nav-links a { color: var(--muted); }
-.nav-links a:hover, .nav-links a.active { color: var(--fg); text-decoration: none; }
+.nav-links a {
+  color: var(--muted);
+  text-decoration: none;
+}
+.nav-links a:hover, .nav-links a.active {
+  color: var(--fg);
+}
+
 main {
-  max-width: 1080px;
+  max-width: 1040px;
   margin: 0 auto;
-  padding: 2rem 1.25rem 4.5rem;
+  padding: 2.5rem 1.5rem 4.75rem;
 }
+
+/* Sans-serif topicals / eyebrows (Butterick: 5-10% letterspacing on all-caps) */
+.topical {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.5rem;
+  font-family: var(--font-sans);
+  font-size: 0.73rem;
+  font-weight: 600;
+  letter-spacing: 0.075em;
+  text-transform: uppercase;
+  color: var(--subtle);
+  margin-bottom: 0.55rem;
+}
+.mosaic-pips {
+  display: inline-flex;
+  gap: 2px;
+}
+.mosaic-pips span {
+  width: 7px;
+  height: 7px;
+  border-radius: 1.2px;
+  display: inline-block;
+}
+
+/* Framed editorial hero with subtle registration corners */
 .blueprint-frame {
   position: relative;
-  background: var(--panel);
+  background: var(--card);
   border: 1px solid var(--border);
-  border-radius: 18px;
-  padding: 1.85rem;
+  border-radius: 16px;
+  padding: 2.1rem 2.2rem;
 }
 .blueprint-frame::before,
 .blueprint-frame::after {
   content: "";
   position: absolute;
-  width: 12px;
-  height: 12px;
-  border-color: var(--border);
+  width: 11px;
+  height: 11px;
+  border-color: var(--border-strong);
   border-style: solid;
   pointer-events: none;
 }
 .blueprint-frame::before {
   top: 10px;
   left: 10px;
-  border-width: 1.5px 0 0 1.5px;
+  border-width: 1.2px 0 0 1.2px;
 }
 .blueprint-frame::after {
   bottom: 10px;
   right: 10px;
-  border-width: 0 1.5px 1.5px 0;
+  border-width: 0 1.2px 1.2px 0;
 }
+
 .hero-head {
   display: flex;
-  gap: 1.25rem;
+  gap: 1.4rem;
   align-items: flex-start;
-}
-.mosaic-pips {
-  display: inline-flex;
-  gap: 2px;
-  margin-bottom: 0.45rem;
-}
-.mosaic-pips span {
-  width: 8px;
-  height: 8px;
-  border-radius: 1.5px;
-  display: inline-block;
 }
 .hero h1 {
   margin: 0;
-  font-size: clamp(1.65rem, 3vw, 2.15rem);
-  font-weight: 800;
-  letter-spacing: -0.02em;
-  line-height: 1.2;
+  font-family: var(--font-serif);
+  font-size: clamp(1.95rem, 3.4vw, 2.55rem);
+  font-weight: 400;
+  line-height: 1.15;
+  letter-spacing: normal;
 }
 .hero p {
-  margin: 0.55rem 0 0;
+  margin: 0.65rem 0 0;
   color: var(--muted);
-  max-width: 68ch;
-  font-size: 0.98rem;
+  max-width: 62ch;
+  font-size: 1.08rem;
+  line-height: 1.45;
 }
+
 .cmd-row {
-  margin-top: 1.2rem;
+  margin-top: 1.35rem;
   display: flex;
   flex-wrap: wrap;
   gap: 0.65rem;
@@ -242,47 +378,57 @@ main {
 .cmd-box {
   flex: 1;
   min-width: 260px;
+  max-width: 68ch;
   display: flex;
   align-items: center;
   justify-content: space-between;
   gap: 0.75rem;
-  background: var(--code-bg);
+  background: var(--surface);
   border: 1px solid var(--border);
-  border-radius: 10px;
-  padding: 0.65rem 0.9rem;
-  font-family: "JetBrains Mono", ui-monospace, SFMono-Regular, Menlo, monospace;
-  font-size: 0.86rem;
+  border-radius: 9px;
+  padding: 0.58rem 0.85rem;
+  font-family: var(--font-mono);
+  font-size: 0.84rem;
+  font-variant-numeric: lining-nums tabular-nums;
 }
 .copy-btn {
   border: 1px solid var(--border);
-  background: var(--panel-elevated);
+  background: var(--card);
   color: var(--fg);
-  font-family: inherit;
-  font-size: 0.76rem;
-  font-weight: 650;
-  padding: 0.32rem 0.68rem;
+  font-family: var(--font-sans);
+  font-size: 0.7rem;
+  font-weight: 600;
+  letter-spacing: 0.065em;
+  text-transform: uppercase;
+  padding: 0.3rem 0.65rem;
   border-radius: 6px;
   cursor: pointer;
   flex-shrink: 0;
 }
-.copy-btn:hover { border-color: var(--border-hover); }
+.copy-btn:hover { border-color: var(--border-strong); }
+
 .stats-bar {
-  margin-top: 1.1rem;
+  margin-top: 1.15rem;
   display: flex;
   flex-wrap: wrap;
-  gap: 0.6rem;
-  font-family: "JetBrains Mono", ui-monospace, SFMono-Regular, Menlo, monospace;
-  font-size: 0.78rem;
-  color: var(--muted);
+  gap: 0.5rem;
+  font-family: var(--font-sans);
+  font-size: 0.73rem;
+  font-weight: 550;
+  letter-spacing: 0.04em;
+  color: var(--subtle);
+  font-variant-numeric: lining-nums tabular-nums;
 }
 .stat-pill {
-  background: var(--panel-elevated);
+  background: var(--surface);
   border: 1px solid var(--border);
   border-radius: 999px;
-  padding: 0.2rem 0.7rem;
+  padding: 0.18rem 0.68rem;
 }
+
+/* Search & topical filter controls */
 .toolbar {
-  margin: 1.75rem 0 1.5rem;
+  margin: 2.25rem 0 1.5rem;
   display: flex;
   flex-wrap: wrap;
   gap: 0.75rem;
@@ -292,72 +438,88 @@ main {
 .search {
   flex: 1;
   min-width: 240px;
-  padding: 0.68rem 0.95rem;
-  border-radius: 10px;
+  padding: 0.62rem 0.9rem;
+  border-radius: 9px;
   border: 1px solid var(--border);
-  background: var(--panel);
+  background: var(--card);
   color: var(--fg);
-  font-size: 0.94rem;
-  font-family: inherit;
+  font-family: var(--font-sans);
+  font-size: 0.9rem;
 }
-.search:focus { outline: 2px solid var(--accent); outline-offset: 1px; }
+.search:focus {
+  outline: 1.5px solid var(--border-strong);
+  outline-offset: 1px;
+}
 .filter-pills {
   display: flex;
   flex-wrap: wrap;
-  gap: 0.35rem;
+  gap: 0.32rem;
 }
 .filter-pill {
   border: 1px solid var(--border);
-  background: var(--panel);
+  background: var(--card);
   color: var(--muted);
-  font-size: 0.76rem;
-  font-weight: 700;
-  font-family: "JetBrains Mono", ui-monospace, SFMono-Regular, Menlo, monospace;
-  padding: 0.38rem 0.68rem;
-  border-radius: 8px;
+  font-family: var(--font-sans);
+  font-size: 0.7rem;
+  font-weight: 600;
+  letter-spacing: 0.065em;
+  text-transform: uppercase;
+  font-variant-numeric: lining-nums tabular-nums;
+  padding: 0.4rem 0.66rem;
+  border-radius: 7px;
   cursor: pointer;
 }
 .filter-pill.active, .filter-pill:hover {
   color: var(--fg);
-  border-color: var(--border-hover);
-  background: var(--panel-elevated);
+  border-color: var(--border-strong);
+  background: var(--surface);
 }
+
+/* Section headers — topical kicker + book-weight serif heading */
 .section-head {
   display: flex;
+  flex-wrap: wrap;
   align-items: baseline;
   justify-content: space-between;
-  gap: 1rem;
-  margin: 2rem 0 0.9rem;
+  gap: 0.75rem;
+  margin: 2.6rem 0 1rem;
+  padding-bottom: 0.55rem;
+  border-bottom: 1px solid var(--border);
 }
 .section-head h2 {
   margin: 0;
-  font-size: 1.18rem;
-  font-weight: 750;
-  letter-spacing: -0.01em;
+  font-family: var(--font-serif);
+  font-size: 1.55rem;
+  font-weight: 400;
+  line-height: 1.2;
 }
-.section-head span {
-  font-size: 0.82rem;
-  color: var(--muted);
-  font-family: "JetBrains Mono", ui-monospace, SFMono-Regular, Menlo, monospace;
+.section-head .section-note {
+  font-family: var(--font-sans);
+  font-size: 0.73rem;
+  font-weight: 600;
+  letter-spacing: 0.065em;
+  text-transform: uppercase;
+  color: var(--subtle);
 }
+
+/* Catalog cards */
 .grid {
   display: grid;
   grid-template-columns: repeat(auto-fill, minmax(310px, 1fr));
-  gap: 0.95rem;
+  gap: 1rem;
 }
 .card {
-  background: var(--panel);
+  background: var(--card);
   border: 1px solid var(--border);
-  border-radius: 14px;
-  padding: 1.15rem;
+  border-radius: 13px;
+  padding: 1.2rem 1.25rem;
   display: flex;
   flex-direction: column;
-  gap: 0.7rem;
-  transition: border-color 0.14s ease, transform 0.14s ease;
+  gap: 0.68rem;
+  transition: border-color 0.14s ease;
 }
 .card:hover {
-  border-color: var(--border-hover);
-  transform: translateY(-1px);
+  border-color: var(--border-strong);
 }
 .card.roadmap-card {
   border-style: dashed;
@@ -374,86 +536,192 @@ main {
 .card-title-row {
   display: flex;
   flex-wrap: wrap;
-  align-items: center;
+  align-items: baseline;
   gap: 0.45rem;
 }
 .card-title {
-  font-size: 1.02rem;
-  font-weight: 750;
-  color: var(--fg);
+  font-family: var(--font-serif);
+  font-size: 1.18rem;
+  font-weight: 400;
+  line-height: 1.22;
+  text-decoration: none;
+}
+.card-title:hover {
+  text-decoration: underline;
 }
 .version-pill, .tier-badge, .facet-pill, .tag {
-  font-family: "JetBrains Mono", ui-monospace, SFMono-Regular, Menlo, monospace;
-  font-size: 0.72rem;
-  font-weight: 700;
-  padding: 0.1rem 0.46rem;
-  border-radius: 5px;
+  font-family: var(--font-sans);
+  font-size: 0.68rem;
+  font-weight: 600;
+  letter-spacing: 0.06em;
+  font-variant-numeric: lining-nums tabular-nums;
+  padding: 0.12rem 0.44rem;
+  border-radius: 4px;
+}
+.tier-badge {
+  text-transform: uppercase;
 }
 .version-pill {
-  background: rgba(106, 185, 142, 0.15);
-  color: var(--green);
+  font-family: var(--font-mono);
+  letter-spacing: 0;
+  background: color-mix(in srgb, var(--pmw-green) 15%, transparent);
+  color: var(--pmw-green);
 }
 .facet-pill {
-  background: var(--panel-elevated);
+  font-family: var(--font-mono);
+  letter-spacing: 0;
+  background: var(--surface);
   border: 1px solid var(--border);
   color: var(--muted);
+  text-decoration: none;
 }
 .tag {
-  background: rgba(77, 154, 191, 0.14);
-  color: var(--accent);
+  letter-spacing: 0.02em;
+  background: color-mix(in srgb, var(--pmw-blue) 13%, transparent);
+  color: var(--pmw-blue);
 }
 .card-sub {
-  font-size: 0.78rem;
+  font-family: var(--font-mono);
+  font-size: 0.76rem;
   color: var(--subtle);
-  font-family: "JetBrains Mono", ui-monospace, SFMono-Regular, Menlo, monospace;
   margin-top: 0.15rem;
 }
 .card-desc {
-  font-size: 0.9rem;
+  font-family: var(--font-serif);
+  font-size: 0.98rem;
+  line-height: 1.42;
   color: var(--muted);
   margin: 0;
+  max-width: 58ch;
 }
 .meta-row {
   display: flex;
   flex-wrap: wrap;
-  gap: 0.38rem;
+  gap: 0.35rem;
   align-items: center;
   margin-top: auto;
 }
-.prose h1, .prose h2, .prose h3 { letter-spacing: -0.01em; }
+
+/* Maintainer / contributor attribution chips */
+.owner-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.4rem;
+  margin-top: 0.25rem;
+}
+.person-link, .person-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.28rem;
+  font-family: var(--font-sans);
+  font-size: 0.72rem;
+  font-weight: 550;
+  color: var(--muted);
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: 999px;
+  padding: 0.1rem 0.5rem;
+  text-decoration: none;
+}
+.person-link:hover {
+  color: var(--fg);
+  border-color: var(--border-strong);
+  text-decoration: none;
+}
+.person-link.dim, .person-chip.dim {
+  opacity: 0.75;
+}
+
+/* Long-form prose (Design spec, plugin READMEs, changelogs) */
+.prose {
+  max-width: 65ch;
+}
+.prose.wide-tables {
+  max-width: 82ch;
+}
+.prose h1, .prose h2, .prose h3, .prose h4 {
+  font-family: var(--font-serif);
+  font-weight: 400;
+  line-height: 1.2;
+  letter-spacing: normal;
+  margin-top: 2.1em;
+  margin-bottom: 0.45em;
+}
+.prose h1 { font-size: 2.1rem; margin-top: 0.4em; }
+.prose h2 { font-size: 1.5rem; border-bottom: 1px solid var(--border); padding-bottom: 0.3rem; }
+.prose h3 { font-size: 1.22rem; font-style: italic; }
+.prose p, .prose li {
+  max-width: 64ch;
+  line-height: 1.46;
+}
+.prose hr {
+  border: 0;
+  border-top: 1px solid var(--border);
+  margin: 2.2rem 0;
+}
 .prose table {
   width: 100%;
   border-collapse: collapse;
-  margin: 1rem 0;
-  font-size: 0.88rem;
+  margin: 1.25rem 0 1.75rem;
+  font-family: var(--font-sans);
+  font-size: 0.84rem;
+  line-height: 1.4;
+  font-variant-numeric: lining-nums tabular-nums;
 }
 .prose th, .prose td {
-  border: 1px solid var(--border);
-  padding: 0.5rem 0.65rem;
+  border-bottom: 1px solid var(--border);
+  padding: 0.52rem 0.65rem;
   text-align: left;
+  vertical-align: top;
 }
-.prose th { background: var(--panel-elevated); }
+.prose th {
+  font-size: 0.7rem;
+  font-weight: 650;
+  letter-spacing: 0.07em;
+  text-transform: uppercase;
+  color: var(--subtle);
+  background: var(--surface);
+}
 .sheet-preview {
   width: 100%;
   height: auto;
   border-radius: 14px;
   border: 1px solid var(--border);
-  margin: 1rem 0 1.75rem;
+  margin: 0.5rem 0 2rem;
   display: block;
 }
+
+.back-nav {
+  margin: 0 0 1.15rem;
+  font-family: var(--font-sans);
+  font-size: 0.76rem;
+  font-weight: 600;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+}
+.back-nav a {
+  color: var(--muted);
+  text-decoration: none;
+}
+.back-nav a:hover { color: var(--fg); }
+
 footer {
-  max-width: 1080px;
+  max-width: 1040px;
   margin: 0 auto;
-  padding: 1.5rem 1.25rem 3rem;
+  padding: 1.5rem 1.5rem 3.25rem;
   border-top: 1px solid var(--border);
+  font-family: var(--font-sans);
   color: var(--subtle);
-  font-size: 0.84rem;
+  font-size: 0.78rem;
   display: flex;
   flex-wrap: wrap;
   gap: 1rem;
   justify-content: space-between;
 }
+
 @media (max-width: 640px) {
+  body { font-size: 1.0625rem; }
+  .blueprint-frame { padding: 1.45rem; }
   .hero-head { flex-direction: column; }
 }
 `;
@@ -465,7 +733,7 @@ writeFileSync(
 );
 writeFileSync(
 	join(OUT, "assets", "og", "design.svg"),
-	ogSvg("Pi Mosaic & Wire", "Design System & 64x64 SVG Icon Specification", "DESIGN.md · 20 Vector Assets", "brand"),
+	ogSvg("Pi Mosaic & Wire", "Dual-scheme design system, typography & 64×64 SVG icon rules", "DESIGN.md · Light & Dark System Defaults", "brand"),
 );
 
 function renderShell(opts: {
@@ -494,14 +762,14 @@ function renderShell(opts: {
   <nav class="topbar">
     <div class="topbar-inner">
       <a class="brand-link" href="${r}">
-        ${inlineIcon("brand", 34)}
+        ${inlineIcon("brand", 32)}
         <span>pi-roam-plugins</span>
       </a>
       <div class="nav-links">
         <a href="${r}" class="${opts.activeNav === "catalog" ? "active" : ""}">Catalog</a>
         <a href="${r}#roadmap">Roadmap</a>
-        <a href="${r}design/" class="${opts.activeNav === "design" ? "active" : ""}">Design System</a>
-        <a href="${r}catalog.json">catalog.json</a>
+        <a href="${r}design/" class="${opts.activeNav === "design" ? "active" : ""}">Design</a>
+        <a href="${r}catalog.json">JSON</a>
         <a href="${REPO_URL}">GitHub</a>
       </div>
     </div>
@@ -510,7 +778,7 @@ function renderShell(opts: {
 ${opts.body}
   </main>
   <footer>
-    <span>Built with the <a href="${r}design/">Pi Mosaic &amp; Wire</a> design system for Pi Roam.</span>
+    <span>Set in system book serifs &amp; <a href="${r}design/">Pi Mosaic &amp; Wire</a> — adapts automatically to system light &amp; dark defaults.</span>
     <span><a href="${REPO_URL}">rcarmo/pi-roam-plugins</a> · MIT License</span>
   </footer>
   <script>
@@ -538,11 +806,12 @@ function renderPluginPage(entry: CatalogEntry): string {
 
 	const srcIconPath = join(pluginSrcDir, "icon.svg");
 	if (existsSync(srcIconPath)) {
-		copyFileSync(srcIconPath, join(outPluginDir, "icon.svg"));
+		cpSync(srcIconPath, join(outPluginDir, "icon.svg"));
 	}
 
 	const rawReadme = readFileSync(join(pluginSrcDir, "README.md"), "utf8")
 		.replace(/^# .+\r?\n+/, "")
+		.replace(/^<picture>[\s\S]*?<\/picture>\r?\n+/, "")
 		.replace(/^<p><img[^>]+icon\.svg[^>]*><\/p>\r?\n+/, "");
 	const changelogMd = readFileSync(join(pluginSrcDir, "CHANGELOG.md"), "utf8");
 	const htmlBody = marked.parse(rawReadme) as string;
@@ -555,22 +824,24 @@ function renderPluginPage(entry: CatalogEntry): string {
 
 	const installCmd = `pi-roam plugin install ${entry.install.source} --yes && ${entry.install.enable}`;
 	const metaItem = iconBySlug.get(entry.slug);
-	const tierHex = metaItem ? TIER_HEX[metaItem.tier] : MOSAIC_PALETTE.blue;
+	const tierToken = metaItem ? TIER_COLOR_TOKEN[metaItem.tier] : "blue";
+	const tierVar = `var(--pmw-${tierToken})`;
 	const tierLabel = metaItem?.tierLabel ?? "PLUGIN";
 
-	const body = `    <p style="margin:0 0 1rem;font-size:0.88rem"><a href="../../">← Back to catalog</a></p>
+	const body = `    <p class="back-nav"><a href="../../">← All plugins</a></p>
     <section class="blueprint-frame hero">
       <div class="hero-head">
         ${inlineIcon(entry.slug, 68)}
         <div style="flex:1">
+          <div class="topical">${esc(tierLabel)} · ${esc(entry.pluginName)}</div>
           <div class="card-title-row">
             <h1>${esc(entry.title)}</h1>
             <span class="version-pill">v${esc(entry.version)}</span>
-            <span class="tier-badge" style="background:${tierHex}24;color:${tierHex}">${esc(tierLabel)}</span>
+            <span class="tier-badge" style="background:color-mix(in srgb, ${tierVar} 14%, transparent);color:${tierVar}">${esc(tierLabel)}</span>
           </div>
           <p>${esc(entry.description)}</p>
+          ${ownerLinksRow(entry)}
           <div class="stats-bar">
-            <span class="stat-pill">${esc(entry.pluginName)}</span>
             <span class="stat-pill">Pi Roam ${esc(entry.compatibleVersions)}</span>
             <span class="stat-pill">Facets: ${esc(entry.facets.join(", "))}</span>
             <span class="stat-pill">Default: ${esc(entry.default)}</span>
@@ -584,8 +855,8 @@ function renderPluginPage(entry: CatalogEntry): string {
         </div>
       </div>
     </section>
-    <article class="prose" style="margin-top:2rem">${htmlBody}</article>
-    <section class="prose" style="margin-top:2rem">
+    <article class="prose" style="margin-top:2.2rem">${htmlBody}</article>
+    <section class="prose" style="margin-top:2.2rem">
       <h2>Changelog</h2>
       ${changelogHtml}
     </section>`;
@@ -611,12 +882,13 @@ writeFileSync(
 	join(OUT, "design", "index.html"),
 	renderShell({
 		title: "Pi Mosaic & Wire — Design System",
-		description: "Design rules, color tokens, and 64x64 SVG icon specification for pi-roam-plugins.",
+		description: "Dual-scheme design rules, typography, and 64×64 SVG icon specification for pi-roam-plugins.",
 		ogImage: "assets/og/design.svg",
 		rootRel: "../",
 		activeNav: "design",
-		body: `    <img class="sheet-preview" src="../assets/icons/contact-sheet.svg" alt="Pi Mosaic & Wire 20-icon asset contact sheet"/>
-    <article class="prose">${designHtml}</article>`,
+		body: `    <div class="topical">Visual Specification · System Light &amp; Dark</div>
+    <img class="sheet-preview" src="../assets/icons/contact-sheet.svg" alt="Pi Mosaic & Wire 20-icon dark and light asset sheet"/>
+    <article class="prose wide-tables">${designHtml}</article>`,
 	}),
 );
 
@@ -627,8 +899,10 @@ const shippedCardsHtml = catalog.plugins
 	.map((p) => {
 		const meta = iconBySlug.get(p.slug);
 		const tierLabel = meta?.tierLabel ?? "SEED";
-		const tierHex = meta ? TIER_HEX[meta.tier] : MOSAIC_PALETTE.cyan;
-		const searchBlob = `${p.slug} ${p.title} ${p.pluginName} ${p.description} ${tierLabel} ${p.tags.join(" ")}`.toLowerCase();
+		const tierToken = meta ? TIER_COLOR_TOKEN[meta.tier] : "cyan";
+		const tierVar = `var(--pmw-${tierToken})`;
+		const ownerLogin = p.owner?.login ?? "";
+		const searchBlob = `${p.slug} ${p.title} ${p.pluginName} ${p.description} ${tierLabel} ${ownerLogin} ${p.tags.join(" ")}`.toLowerCase();
 		return `      <article class="card" data-status="shipped" data-tier="${esc(tierLabel)}" data-search="${esc(searchBlob)}">
         <div class="card-top">
           <a href="plugins/${esc(p.slug)}/" aria-label="${esc(p.title)}">${inlineIcon(p.slug, 50)}</a>
@@ -636,9 +910,10 @@ const shippedCardsHtml = catalog.plugins
             <div class="card-title-row">
               <a class="card-title" href="plugins/${esc(p.slug)}/">${esc(p.title)}</a>
               <span class="version-pill">v${esc(p.version)}</span>
-              <span class="tier-badge" style="background:${tierHex}24;color:${tierHex}">${esc(tierLabel)}</span>
+              <span class="tier-badge" style="background:color-mix(in srgb, ${tierVar} 14%, transparent);color:${tierVar}">${esc(tierLabel)}</span>
             </div>
             <div class="card-sub">${esc(p.pluginName)}</div>
+            ${ownerChipsRow(p)}
           </div>
         </div>
         <p class="card-desc">${esc(p.description)}</p>
@@ -652,7 +927,8 @@ const shippedCardsHtml = catalog.plugins
 
 const roadmapCardsHtml = plannedItems
 	.map((item) => {
-		const tierHex = TIER_HEX[item.tier];
+		const tierToken = TIER_COLOR_TOKEN[item.tier];
+		const tierVar = `var(--pmw-${tierToken})`;
 		const issueHref = item.issueNumber !== null ? `${REPO_URL}/issues/${item.issueNumber}` : REPO_URL;
 		const searchBlob = `${item.slug} ${item.title} ${item.pluginName ?? ""} ${item.subtitle} ${item.summary} ${item.tierLabel}`.toLowerCase();
 		return `      <article class="card roadmap-card" data-status="roadmap" data-tier="${esc(item.tierLabel)}" data-search="${esc(searchBlob)}">
@@ -661,7 +937,7 @@ const roadmapCardsHtml = plannedItems
           <div>
             <div class="card-title-row">
               <a class="card-title" href="${esc(issueHref)}">${esc(item.title)}</a>
-              <span class="tier-badge" style="background:${tierHex}24;color:${tierHex}">${esc(item.tierLabel)}</span>
+              <span class="tier-badge" style="background:color-mix(in srgb, ${tierVar} 14%, transparent);color:${tierVar}">${esc(item.tierLabel)}</span>
               ${item.issueNumber !== null ? `<a class="facet-pill" href="${esc(issueHref)}">#${item.issueNumber}</a>` : ""}
             </div>
             <div class="card-sub">${esc(item.pluginName ?? `rcarmo.${item.slug}`)} · ${esc(item.subtitle)}</div>
@@ -682,14 +958,17 @@ const indexBody = `    <header class="blueprint-frame hero">
       <div class="hero-head">
         ${inlineIcon("brand", 68)}
         <div>
-          <div class="mosaic-pips" aria-hidden="true">
-            <span style="background:${MOSAIC_PALETTE.coral}"></span>
-            <span style="background:${MOSAIC_PALETTE.yellow}"></span>
-            <span style="background:${MOSAIC_PALETTE.blue}"></span>
-            <span style="background:${MOSAIC_PALETTE.cyan}"></span>
+          <div class="topical">
+            <span class="mosaic-pips" aria-hidden="true">
+              <span style="background:var(--pmw-coral)"></span>
+              <span style="background:var(--pmw-yellow)"></span>
+              <span style="background:var(--pmw-blue)"></span>
+              <span style="background:var(--pmw-cyan)"></span>
+            </span>
+            <span>Pi Roam Plugin Suite</span>
           </div>
           <h1>pi-roam-plugins</h1>
-          <p>Community and operator plugins for <strong>Pi Roam</strong>. Add this multi-plugin Git repository once—every plugin ships with <code>"default": "off"</code> so you can inspect and toggle individual capabilities live from Pi Roam's native Plugins page.</p>
+          <p>Community and operator plugins for <strong>Pi Roam</strong>. Point your server once at this multi-plugin Git repository—every plugin ships with <code>"default": "off"</code> so you can inspect documentation and switch individual capabilities on or off without restarting.</p>
         </div>
       </div>
       <div class="cmd-row">
@@ -700,29 +979,29 @@ const indexBody = `    <header class="blueprint-frame hero">
       </div>
       <div class="stats-bar">
         <span class="stat-pill">${catalog.plugins.length} Available</span>
-        <span class="stat-pill">${plannedItems.length} Planned on Roadmap</span>
-        <span class="stat-pill">Pi Mosaic &amp; Wire SVG System</span>
-        <span class="stat-pill">Zero .tgz Build Step</span>
+        <span class="stat-pill">${plannedItems.length} Planned</span>
+        <span class="stat-pill">System Light &amp; Dark</span>
+        <span class="stat-pill">Raw TypeScript · Zero Tarballs</span>
       </div>
     </header>
 
     <div class="toolbar">
-      <input class="search" id="q" type="search" placeholder="Search available &amp; roadmap plugins by name, capability, or tier…"/>
+      <input class="search" id="q" type="search" placeholder="Filter plugins by name, capability, maintainer, or tier…"/>
       <div class="filter-pills" id="filters">
         <button class="filter-pill active" type="button" data-filter="ALL">All (${catalog.plugins.length + plannedItems.length})</button>
         <button class="filter-pill" type="button" data-filter="SHIPPED">Available (${catalog.plugins.length})</button>
-        <button class="filter-pill" type="button" data-filter="CORE">CORE</button>
-        <button class="filter-pill" type="button" data-filter="OBS">OBS</button>
-        <button class="filter-pill" type="button" data-filter="STUDIO">STUDIO</button>
-        <button class="filter-pill" type="button" data-filter="INFRA">INFRA</button>
-        <button class="filter-pill" type="button" data-filter="LABS">BRIDGE · LAB</button>
+        <button class="filter-pill" type="button" data-filter="CORE">Core</button>
+        <button class="filter-pill" type="button" data-filter="OBS">Obs</button>
+        <button class="filter-pill" type="button" data-filter="STUDIO">Studio</button>
+        <button class="filter-pill" type="button" data-filter="INFRA">Infra</button>
+        <button class="filter-pill" type="button" data-filter="LABS">Bridge &amp; Lab</button>
       </div>
     </div>
 
     <section id="available-section">
       <div class="section-head">
         <h2>Available Plugins</h2>
-        <span>Shipped in plugins/*</span>
+        <span class="section-note">Shipped in plugins/*</span>
       </div>
       <div class="grid" id="shipped-grid">
 ${shippedCardsHtml}
@@ -732,7 +1011,7 @@ ${shippedCardsHtml}
     <section id="roadmap">
       <div class="section-head">
         <h2>Planned Roadmap</h2>
-        <span>Icons committed in assets/icons/* · Tracked in GitHub Issues #1–#18</span>
+        <span class="section-note">Pre-built icons in assets/icons/* · Issues #1–#18</span>
       </div>
       <div class="grid" id="roadmap-grid">
 ${roadmapCardsHtml}
@@ -773,7 +1052,7 @@ writeFileSync(
 	join(OUT, "index.html"),
 	renderShell({
 		title: "pi-roam-plugins — Plugin Catalog & Roadmap",
-		description: "Community and operator plugins for Pi Roam, styled with the Pi Mosaic & Wire design system.",
+		description: "Community and operator plugins for Pi Roam, styled with system book serifs and the Pi Mosaic & Wire design system.",
 		ogImage: "assets/og/index.svg",
 		rootRel: "",
 		activeNav: "catalog",
@@ -782,5 +1061,5 @@ writeFileSync(
 );
 
 console.log(
-	`Built Pi Mosaic & Wire catalog site in ./docs (${catalog.plugins.length} available, ${plannedItems.length} roadmap, ${ICON_ITEMS.length} SVG icons).`,
+	`Built light/dark system-adaptive catalog site in ./docs (${catalog.plugins.length} available, ${plannedItems.length} roadmap).`,
 );

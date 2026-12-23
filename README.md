@@ -1,10 +1,10 @@
-# <img src="assets/icons/brand.svg" width="36" height="36" align="top" alt="" /> pi-roam-plugins
+# <picture><source media="(prefers-color-scheme: dark)" srcset="assets/icons/dark/brand.svg" /><img src="assets/icons/light/brand.svg" width="36" height="36" align="top" alt="" /></picture> pi-roam-plugins
 
-Community and operator plugins for **Pi Roam** (`@earendil-works/pi-roam`). Browse the interactive web catalog and design spec at **[rcarmo.github.io/pi-roam-plugins](https://rcarmo.github.io/pi-roam-plugins/)**.
+Community and operator plugins for **Pi Roam** (`@earendil-works/pi-roam`). Browse the web catalog and design specification at **[rcarmo.github.io/pi-roam-plugins](https://rcarmo.github.io/pi-roam-plugins/)**.
 
 Unlike `piclaw-addons`, Pi Roam plugins do **not** require pre-built `.tgz` tarballs: Pi Roam natively loads multi-plugin Git repositories (`chord.plugins` in `package.json`) and compiles TypeScript/React facets on the fly via Chord and `esbuild`.
 
-Every plugin in `plugins/*` sets `"default": "off"` in its `plugin.json`. Adding this repository once populates Pi Roam's built-in **Plugins** page (**Settings → This Pi → Plugins → Yours**) as a live catalog where individual plugins can be read, inspected, and switched **On** or **Off** without restarting the server.
+Every plugin in `plugins/*` sets `"default": "off"` in its `plugin.json`. Adding this repository once populates Pi Roam’s built-in **Plugins** page (**Settings → This Pi → Plugins → Yours**) as a live catalog where individual plugins can be read, inspected, and switched **On** or **Off** without restarting the server.
 
 ---
 
@@ -41,45 +41,46 @@ pi-roam plugin on rcarmo.sample
 
 ## Available Plugins
 
-| Icon | Plugin | ID | Version | Facets | Description |
-|---|---|---|---|---|---|
-| <img src="plugins/sample/icon.svg" width="36" height="36" alt="Sample Counter" /> | [`sample`](plugins/sample/) | `rcarmo.sample` | `0.1.1` | `server`, `web` | Starter reference plugin demonstrating a Pi Roam thing kind, live server state, **Pi Mosaic & Wire** icon (`SampleIcon`), React view, and automated tests. |
+| Icon | Plugin | ID | Version | Maintainer | Facets | Description |
+|---|---|---|---|---|---|---|
+| <picture><source media="(prefers-color-scheme: dark)" srcset="assets/icons/dark/sample.svg" /><img src="assets/icons/light/sample.svg" width="36" height="36" alt="Sample Counter" /></picture> | [`sample`](plugins/sample/) | `rcarmo.sample` | `0.1.2` | [`@rcarmo`](https://github.com/rcarmo) | `server`, `web` | Starter reference plugin demonstrating a Pi Roam thing kind, live server state, light/dark-adaptive **Pi Mosaic & Wire** icon (`SampleIcon`), React view, and automated tests. |
 
 ---
 
 ## Planned Roadmap & Pre-Built Icon Assets
 
-All roadmap icons follow the **[Pi Mosaic & Wire](DESIGN.md)** specification (`1.8px` blueprint monoline instruments + `1px`-gapped Elanor pixel-mosaic cells) and are pre-committed under [`assets/icons/`](assets/icons/) ready for inclusion as each plugin is implemented:
+All roadmap icons follow the **[Pi Mosaic & Wire](DESIGN.md)** dual-scheme specification—rendering a `#F7F7F5` paper tile with `#1D2330` dark lines in light mode and a `#16181F` slate tile with `#B8C4D6` light lines in dark mode—and are pre-committed under [`assets/icons/`](assets/icons/) (`light/`, `dark/`, and adaptive root `.svg`):
 
-<p><img src="assets/icons/contact-sheet.svg" width="100%" alt="Pi Mosaic & Wire 20-icon asset contact sheet" /></p>
+<p><img src="assets/icons/contact-sheet.svg" width="100%" alt="Pi Mosaic & Wire 20-icon dark and light asset sheet" /></p>
 
 | Icon | Issue | Planned ID | Tier | Summary |
 |---|---|---|---|---|
-| <img src="assets/icons/scheduler.svg" width="32" height="32" alt="" /> | [#1](https://github.com/rcarmo/pi-roam-plugins/issues/1) | `rcarmo.scheduler` | `CORE` | Cron expressions, interval timers, quiet-hour gates, and durable task dispatches |
-| <img src="assets/icons/dream.svg" width="32" height="32" alt="" /> | [#2](https://github.com/rcarmo/pi-roam-plugins/issues/2) | `rcarmo.dream` | `CORE` | Off-hours memory consolidation, transcript distillation, and journal synthesis |
-| <img src="assets/icons/goals.svg" width="32" height="32" alt="" /> | [#3](https://github.com/rcarmo/pi-roam-plugins/issues/3) | `rcarmo.goals` | `CORE` | Structured workspace objectives, rubrics, milestones, and autonomous check loops |
-| <img src="assets/icons/notify.svg" width="32" height="32" alt="" /> | [#4](https://github.com/rcarmo/pi-roam-plugins/issues/4) | `rcarmo.notify` | `CORE` | Multi-channel operator notifications, Web Push / webhooks, and quiet hours |
-| <img src="assets/icons/usage.svg" width="32" height="32" alt="" /> | [#5](https://github.com/rcarmo/pi-roam-plugins/issues/5) | `rcarmo.usage` | `OBS` | Per-provider token accounting, cache-hit efficiency, and budget burn charts |
-| <img src="assets/icons/telemetry.svg" width="32" height="32" alt="" /> | [#6](https://github.com/rcarmo/pi-roam-plugins/issues/6) | `rcarmo.telemetry` | `OBS` | Waterfall execution traces for agent turns, tool latency histograms, and OTLP |
-| <img src="assets/icons/editor.svg" width="32" height="32" alt="" /> | [#7](https://github.com/rcarmo/pi-roam-plugins/issues/7) | `rcarmo.editor` | `STUDIO` | Embedded CodeMirror 6 workspace file browser and multi-buffer code editor |
-| <img src="assets/icons/office.svg" width="32" height="32" alt="" /> | [#8](https://github.com/rcarmo/pi-roam-plugins/issues/8) | `rcarmo.office` | `STUDIO` | Rich viewer & extraction tools for DOCX, XLSX, PPTX, and PDF files |
-| <img src="assets/icons/drawio.svg" width="32" height="32" alt="" /> | [#9](https://github.com/rcarmo/pi-roam-plugins/issues/9) | `rcarmo.drawio` | `STUDIO` | Interactive `.drawio` / `.dio.svg` diagram studio with live agent XML editing |
-| <img src="assets/icons/images.svg" width="32" height="32" alt="" /> | [#10](https://github.com/rcarmo/pi-roam-plugins/issues/10) | `rcarmo.images` | `STUDIO` | Gallery, comparison loupe, brush mask canvas, and region-targeted inpainting |
-| <img src="assets/icons/proxmox.svg" width="32" height="32" alt="" /> | [#11](https://github.com/rcarmo/pi-roam-plugins/issues/11) | `rcarmo.proxmox` | `INFRA` | Proxmox VE cluster status dashboard, QEMU/LXC controls, and snapshots |
-| <img src="assets/icons/portainer.svg" width="32" height="32" alt="" /> | [#12](https://github.com/rcarmo/pi-roam-plugins/issues/12) | `rcarmo.portainer` | `INFRA` | Container fleet overview, Compose stack inspection, logs, and redeploys |
-| <img src="assets/icons/restic.svg" width="32" height="32" alt="" /> | [#13](https://github.com/rcarmo/pi-roam-plugins/issues/13) | `rcarmo.restic` | `INFRA` | Encrypted Restic repository browser, snapshot diffing, and restore drills |
-| <img src="assets/icons/browser.svg" width="32" height="32" alt="" /> | [#14](https://github.com/rcarmo/pi-roam-plugins/issues/14) | `rcarmo.browser` | `INFRA` | Managed Chromium CDP session controller, accessibility snapshots, and preview |
-| <img src="assets/icons/telegram.svg" width="32" height="32" alt="" /> | [#15](https://github.com/rcarmo/pi-roam-plugins/issues/15) | `rcarmo.telegram` | `BRIDGE` | Bidirectional Telegram Bot & supergroup forum-topic bridge |
-| <img src="assets/icons/mail.svg" width="32" height="32" alt="" /> | [#16](https://github.com/rcarmo/pi-roam-plugins/issues/16) | `rcarmo.mail` | `BRIDGE` | Inbound `.eml` / IMAP triage view and human-approved outbound dispatch |
-| <img src="assets/icons/astgrep.svg" width="32" height="32" alt="" /> | [#17](https://github.com/rcarmo/pi-roam-plugins/issues/17) | `rcarmo.astgrep` | `DEV` | Syntax-aware structural code search, linting, and multi-file AST rewrites |
-| <img src="assets/icons/autoresearch.svg" width="32" height="32" alt="" /> | [#18](https://github.com/rcarmo/pi-roam-plugins/issues/18) | `rcarmo.autoresearch` | `LAB` | Hypothesis-driven benchmark loops, scorecards, and keep/revert branch gates |
+| <picture><source media="(prefers-color-scheme: dark)" srcset="assets/icons/dark/scheduler.svg" /><img src="assets/icons/light/scheduler.svg" width="32" height="32" alt="" /></picture> | [#1](https://github.com/rcarmo/pi-roam-plugins/issues/1) | `rcarmo.scheduler` | `CORE` | Cron expressions, interval timers, quiet-hour gates, and durable task dispatches |
+| <picture><source media="(prefers-color-scheme: dark)" srcset="assets/icons/dark/dream.svg" /><img src="assets/icons/light/dream.svg" width="32" height="32" alt="" /></picture> | [#2](https://github.com/rcarmo/pi-roam-plugins/issues/2) | `rcarmo.dream` | `CORE` | Off-hours memory consolidation, transcript distillation, and journal synthesis |
+| <picture><source media="(prefers-color-scheme: dark)" srcset="assets/icons/dark/goals.svg" /><img src="assets/icons/light/goals.svg" width="32" height="32" alt="" /></picture> | [#3](https://github.com/rcarmo/pi-roam-plugins/issues/3) | `rcarmo.goals` | `CORE` | Structured workspace objectives, rubrics, milestones, and autonomous check loops |
+| <picture><source media="(prefers-color-scheme: dark)" srcset="assets/icons/dark/notify.svg" /><img src="assets/icons/light/notify.svg" width="32" height="32" alt="" /></picture> | [#4](https://github.com/rcarmo/pi-roam-plugins/issues/4) | `rcarmo.notify` | `CORE` | Multi-channel operator notifications, Web Push / webhooks, and quiet hours |
+| <picture><source media="(prefers-color-scheme: dark)" srcset="assets/icons/dark/usage.svg" /><img src="assets/icons/light/usage.svg" width="32" height="32" alt="" /></picture> | [#5](https://github.com/rcarmo/pi-roam-plugins/issues/5) | `rcarmo.usage` | `OBS` | Per-provider token accounting, cache-hit efficiency, and budget burn charts |
+| <picture><source media="(prefers-color-scheme: dark)" srcset="assets/icons/dark/telemetry.svg" /><img src="assets/icons/light/telemetry.svg" width="32" height="32" alt="" /></picture> | [#6](https://github.com/rcarmo/pi-roam-plugins/issues/6) | `rcarmo.telemetry` | `OBS` | Waterfall execution traces for agent turns, tool latency histograms, and OTLP |
+| <picture><source media="(prefers-color-scheme: dark)" srcset="assets/icons/dark/editor.svg" /><img src="assets/icons/light/editor.svg" width="32" height="32" alt="" /></picture> | [#7](https://github.com/rcarmo/pi-roam-plugins/issues/7) | `rcarmo.editor` | `STUDIO` | Embedded CodeMirror 6 workspace file browser and multi-buffer code editor |
+| <picture><source media="(prefers-color-scheme: dark)" srcset="assets/icons/dark/office.svg" /><img src="assets/icons/light/office.svg" width="32" height="32" alt="" /></picture> | [#8](https://github.com/rcarmo/pi-roam-plugins/issues/8) | `rcarmo.office` | `STUDIO` | Rich viewer & extraction tools for DOCX, XLSX, PPTX, and PDF files |
+| <picture><source media="(prefers-color-scheme: dark)" srcset="assets/icons/dark/drawio.svg" /><img src="assets/icons/light/drawio.svg" width="32" height="32" alt="" /></picture> | [#9](https://github.com/rcarmo/pi-roam-plugins/issues/9) | `rcarmo.drawio` | `STUDIO` | Interactive `.drawio` / `.dio.svg` diagram studio with live agent XML editing |
+| <picture><source media="(prefers-color-scheme: dark)" srcset="assets/icons/dark/images.svg" /><img src="assets/icons/light/images.svg" width="32" height="32" alt="" /></picture> | [#10](https://github.com/rcarmo/pi-roam-plugins/issues/10) | `rcarmo.images` | `STUDIO` | Gallery, comparison loupe, brush mask canvas, and region-targeted inpainting |
+| <picture><source media="(prefers-color-scheme: dark)" srcset="assets/icons/dark/proxmox.svg" /><img src="assets/icons/light/proxmox.svg" width="32" height="32" alt="" /></picture> | [#11](https://github.com/rcarmo/pi-roam-plugins/issues/11) | `rcarmo.proxmox` | `INFRA` | Proxmox VE cluster status dashboard, QEMU/LXC controls, and snapshots |
+| <picture><source media="(prefers-color-scheme: dark)" srcset="assets/icons/dark/portainer.svg" /><img src="assets/icons/light/portainer.svg" width="32" height="32" alt="" /></picture> | [#12](https://github.com/rcarmo/pi-roam-plugins/issues/12) | `rcarmo.portainer` | `INFRA` | Container fleet overview, Compose stack inspection, logs, and redeploys |
+| <picture><source media="(prefers-color-scheme: dark)" srcset="assets/icons/dark/restic.svg" /><img src="assets/icons/light/restic.svg" width="32" height="32" alt="" /></picture> | [#13](https://github.com/rcarmo/pi-roam-plugins/issues/13) | `rcarmo.restic` | `INFRA` | Encrypted Restic repository browser, snapshot diffing, and restore drills |
+| <picture><source media="(prefers-color-scheme: dark)" srcset="assets/icons/dark/browser.svg" /><img src="assets/icons/light/browser.svg" width="32" height="32" alt="" /></picture> | [#14](https://github.com/rcarmo/pi-roam-plugins/issues/14) | `rcarmo.browser` | `INFRA` | Managed Chromium CDP session controller, accessibility snapshots, and preview |
+| <picture><source media="(prefers-color-scheme: dark)" srcset="assets/icons/dark/telegram.svg" /><img src="assets/icons/light/telegram.svg" width="32" height="32" alt="" /></picture> | [#15](https://github.com/rcarmo/pi-roam-plugins/issues/15) | `rcarmo.telegram` | `BRIDGE` | Bidirectional Telegram Bot & supergroup forum-topic bridge |
+| <picture><source media="(prefers-color-scheme: dark)" srcset="assets/icons/dark/mail.svg" /><img src="assets/icons/light/mail.svg" width="32" height="32" alt="" /></picture> | [#16](https://github.com/rcarmo/pi-roam-plugins/issues/16) | `rcarmo.mail` | `BRIDGE` | Inbound `.eml` / IMAP triage view and human-approved outbound dispatch |
+| <picture><source media="(prefers-color-scheme: dark)" srcset="assets/icons/dark/astgrep.svg" /><img src="assets/icons/light/astgrep.svg" width="32" height="32" alt="" /></picture> | [#17](https://github.com/rcarmo/pi-roam-plugins/issues/17) | `rcarmo.astgrep` | `DEV` | Syntax-aware structural code search, linting, and multi-file AST rewrites |
+| <picture><source media="(prefers-color-scheme: dark)" srcset="assets/icons/dark/autoresearch.svg" /><img src="assets/icons/light/autoresearch.svg" width="32" height="32" alt="" /></picture> | [#18](https://github.com/rcarmo/pi-roam-plugins/issues/18) | `rcarmo.autoresearch` | `LAB` | Hypothesis-driven benchmark loops, scorecards, and keep/revert branch gates |
 
 ---
 
 ## Repository & CI Workflow
 
-1. **`validate-metadata.yml`** — enforces **Pi Mosaic & Wire** icon rules (`scripts/check-icons.ts`), `catalog.json` sync, Pi Roam manifest/dependency/maker rules (`pi-roam plugin check`, TypeScript, Biome), and server + React page stand-in tests.
-2. **`sync-catalog.yml`** — verifies `catalog.json` is up to date on `main` pushes; manual `workflow_dispatch` regenerates and commits metadata repairs.
-3. **`build.yml`** — builds the static catalog site, OpenGraph social cards, and design spec (`bun run build:site`) and deploys `./docs` to GitHub Pages (`gh-pages`).
+1. **`validate-metadata.yml`** — enforces dual-scheme **Pi Mosaic & Wire** icon rules (`scripts/check-icons.ts`), `catalog.json` sync, Pi Roam manifest/dependency/maker rules (`pi-roam plugin check`, TypeScript, Biome), and server + React page stand-in tests.
+2. **`triage-issues.yml`** — matches newly opened issues against `catalog.json` and roadmap metadata (`scripts/lib/triage-issue.mjs`), applies `plugin:<slug>` labels automatically, and notifies the declared plugin maintainer (`roam.owner`) without self-pinging.
+3. **`sync-catalog.yml`** — verifies `catalog.json` is up to date on `main` pushes; manual `workflow_dispatch` regenerates and commits metadata repairs.
+4. **`build.yml`** — builds the system-adaptive catalog site, OpenGraph social cards, and design spec (`bun run build:site`) and deploys `./docs` to GitHub Pages (`gh-pages`).
 
-See [`DESIGN.md`](DESIGN.md) for the visual system specification and [`AGENTS.md`](AGENTS.md) for contributor conventions.
+See [`DESIGN.md`](DESIGN.md) for the visual & typographical specification and [`AGENTS.md`](AGENTS.md) for contributor conventions.

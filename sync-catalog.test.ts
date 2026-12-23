@@ -28,7 +28,11 @@ describe("sync-catalog", () => {
 					name: "@rcarmo/pi-roam-plugin-alpha",
 					version: "0.2.0",
 					peerDependencies: { "@earendil-works/pi-roam": "^1.10.0" },
-					roam: { tags: ["tools", "alpha"] },
+					roam: {
+						owner: "rcarmo",
+						contributors: ["rcarmo", "octocat"],
+						tags: ["tools", "alpha"],
+					},
 				}),
 			);
 			await writeFile(join(root, "plugins", "alpha", "README.md"), "# Alpha Tool\n\nBody.\n");
@@ -43,6 +47,8 @@ describe("sync-catalog", () => {
 			expect(catalog.plugins[0]?.iconSvg).toBe("plugins/alpha/icon.svg");
 			expect(catalog.plugins[0]?.facets).toEqual(["server"]);
 			expect(catalog.plugins[0]?.tags).toEqual(["alpha", "tools"]);
+			expect(catalog.plugins[0]?.owner).toEqual({ login: "rcarmo", url: "https://github.com/rcarmo" });
+			expect(catalog.plugins[0]?.contributors).toEqual([{ login: "octocat", url: "https://github.com/octocat" }]);
 		} finally {
 			await rm(root, { recursive: true, force: true });
 		}

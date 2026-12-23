@@ -36,6 +36,13 @@ export interface PluginManifest {
 	default?: "on" | "off";
 }
 
+export interface CatalogPerson {
+	login: string;
+	url: string;
+}
+
+export type RawPersonSpec = string | CatalogPerson;
+
 export interface PluginPackageJson {
 	name?: string;
 	version?: string;
@@ -45,6 +52,8 @@ export interface PluginPackageJson {
 	optionalDependencies?: Record<string, string>;
 	peerDependencies?: Record<string, string>;
 	roam?: {
+		owner?: RawPersonSpec;
+		contributors?: RawPersonSpec[];
 		tags?: string[];
 	};
 }
@@ -70,6 +79,8 @@ export interface CatalogEntry {
 		enable: string;
 	};
 	updatedAt: string;
+	owner?: CatalogPerson;
+	contributors?: CatalogPerson[];
 }
 
 export interface Catalog {
@@ -125,15 +136,40 @@ function detectFacets(pluginDir: string): string[] {
 	return facets;
 }
 
+const GITHUB_LOGIN_RE = /^[a-zA-Z0-9](?:[a-zA-Z0-9-]{0,37}[a-zA-Z0-9])?$/;
+
+function normalizePerson(raw: RawPersonSpec, contextLabel: string): CatalogPerson {
+	if (typeof raw === "string") {
+		const login = raw.trim().replace(/^@/, "");
+		if (!GITHUB_LOGIN_RE.test(login)) {
+			throw new Error(`${contextLabel}: invalid GitHub login "${raw}"`);
+		}
+		return { login, url: `https://github.com/${login}` };
+	}
+	if (raw && typeof raw === "object" && typeof raw.login === "string" && typeof raw.url === "string") {
+		const login = raw.login.trim().replace(/^@/, "");
+		const url = raw.url.trim();
+		if (!GITHUB_LOGIN_RE.test(login) || !url.startsWith("https://")) {
+			throw new Error(`${contextLabel}: invalid person object for "${raw.login}"`);
+		}
+		return { login, url };
+	}
+	throw new Error(`${contextLabel}: expected GitHub login string or { login, url }`);
+}
+
 export async function generateCatalog(repoRoot: string): Promise<Catalog> {
 	const pluginsDir = join(repoRoot, "plugins");
 	const catalogPath = join(repoRoot, "catalog.json");
 	const existingDates = new Map<string, string>();
+	const existingBySlug = new Map<string, Partial<CatalogEntry>>();
 
 	if (existsSync(catalogPath)) {
 		try {
 			const prev = JSON.parse(await readFile(catalogPath, "utf8")) as Partial<Catalog>;
 			for (const entry of prev.plugins ?? []) {
+				if (entry.slug) {
+					existingBySlug.set(entry.slug, entry);
+				}
 				if (entry.slug && entry.version && entry.updatedAt) {
 					existingDates.set(`${entry.slug}@${entry.version}`, entry.updatedAt);
 				}
@@ -223,9 +259,32 @@ export async function generateCatalog(repoRoot: string): Promise<Catalog> {
 			throw new Error(`plugins/${slug}: no facet file (server/worker/web/tui) found`);
 		}
 
+		const prevEntry = existingBySlug.get(slug) ?? {};
 		const preservedDate = existingDates.get(`${slug}@${manifest.version}`);
 		const updatedAt = preservedDate ?? (await gitLastCommitDate(repoRoot, `plugins/${slug}`)) ?? today;
 		const hasIconSvg = existsSync(join(pluginDir, "icon.svg"));
+
+		const owner =
+			pkg.roam?.owner !== undefined
+				? normalizePerson(pkg.roam.owner, `plugins/${slug}/package.json roam.owner`)
+				: prevEntry.owner;
+
+		let contributors: CatalogPerson[] | undefined;
+		if (pkg.roam?.contributors !== undefined) {
+			const seenLogins = new Set<string>(owner ? [owner.login.toLowerCase()] : []);
+			contributors = [];
+			for (const rawContributor of pkg.roam.contributors) {
+				const person = normalizePerson(rawContributor, `plugins/${slug}/package.json roam.contributors`);
+				const key = person.login.toLowerCase();
+				if (!seenLogins.has(key)) {
+					seenLogins.add(key);
+					contributors.push(person);
+				}
+			}
+			contributors.sort((a, b) => a.login.localeCompare(b.login));
+		} else if (prevEntry.contributors !== undefined) {
+			contributors = prevEntry.contributors;
+		}
 
 		plugins.push({
 			slug,
@@ -248,6 +307,8 @@ export async function generateCatalog(repoRoot: string): Promise<Catalog> {
 				enable: `pi-roam plugin on ${manifest.name}`,
 			},
 			updatedAt,
+			...(owner ? { owner } : {}),
+			...(contributors !== undefined ? { contributors } : {}),
 		});
 	}
 

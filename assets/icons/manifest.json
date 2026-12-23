@@ -1,18 +1,34 @@
 {
-  "version": 1,
+  "version": 2,
   "designSystem": "pi-mosaic-wire",
-  "palette": {
-    "tileBg": "#12161F",
-    "tileStroke": "#263246",
-    "wireStroke": "#A8B8CE",
-    "cells": {
-      "coral": "#F08F88",
-      "blue": "#4D9ABF",
-      "yellow": "#F1BE58",
-      "cyan": "#83CCD2",
-      "green": "#6AB98E",
-      "violet": "#A798D6",
-      "claw": "#E05A47"
+  "themes": {
+    "light": {
+      "tileBg": "#F7F7F5",
+      "tileStroke": "#D4D7DF",
+      "wireStroke": "#1D2330",
+      "cells": {
+        "coral": "#E26B63",
+        "blue": "#3683AA",
+        "yellow": "#DC9D26",
+        "cyan": "#45A3AE",
+        "green": "#469B6E",
+        "violet": "#8471BE",
+        "claw": "#D64D3B"
+      }
+    },
+    "dark": {
+      "tileBg": "#16181F",
+      "tileStroke": "#2B3240",
+      "wireStroke": "#B8C4D6",
+      "cells": {
+        "coral": "#F08F88",
+        "blue": "#4D9ABF",
+        "yellow": "#F1BE58",
+        "cyan": "#83CCD2",
+        "green": "#6AB98E",
+        "violet": "#A798D6",
+        "claw": "#E05A47"
+      }
     }
   },
   "icons": [
@@ -25,8 +41,10 @@
       "tierLabel": "BRAND",
       "roamManifestIcon": null,
       "subtitle": "Catalog & Suite Mark",
-      "summary": "Suite emblem pairing a plugin socket wireframe with Pi Roam's 4x4 intro-blocks mosaic.",
-      "assetPath": "assets/icons/brand.svg"
+      "summary": "Suite emblem pairing a plugin socket wireframe with Pi Roam’s 4×4 intro-blocks mosaic.",
+      "assetPath": "assets/icons/brand.svg",
+      "lightAssetPath": "assets/icons/light/brand.svg",
+      "darkAssetPath": "assets/icons/dark/brand.svg"
     },
     {
       "slug": "sample",
@@ -38,7 +56,9 @@
       "roamManifestIcon": "shapes",
       "subtitle": "Reference Plugin",
       "summary": "Starter reference plugin demonstrating a Pi Roam thing kind, live server state, React view, and automated tests.",
-      "assetPath": "assets/icons/sample.svg"
+      "assetPath": "assets/icons/sample.svg",
+      "lightAssetPath": "assets/icons/light/sample.svg",
+      "darkAssetPath": "assets/icons/dark/sample.svg"
     },
     {
       "slug": "scheduler",
@@ -50,7 +70,9 @@
       "roamManifestIcon": "calendar_month",
       "subtitle": "Cron & Durable Tasks",
       "summary": "Cron expressions, interval timers, quiet-hour gates, and durable task dispatches across workspaces.",
-      "assetPath": "assets/icons/scheduler.svg"
+      "assetPath": "assets/icons/scheduler.svg",
+      "lightAssetPath": "assets/icons/light/scheduler.svg",
+      "darkAssetPath": "assets/icons/dark/scheduler.svg"
     },
     {
       "slug": "dream",
@@ -62,7 +84,9 @@
       "roamManifestIcon": "neurology",
       "subtitle": "Nightly Consolidation",
       "summary": "Off-hours memory consolidation, transcript distillation, and durable workspace journal synthesis.",
-      "assetPath": "assets/icons/dream.svg"
+      "assetPath": "assets/icons/dream.svg",
+      "lightAssetPath": "assets/icons/light/dream.svg",
+      "darkAssetPath": "assets/icons/dark/dream.svg"
     },
     {
       "slug": "goals",
@@ -74,7 +98,9 @@
       "roamManifestIcon": "task_alt",
       "subtitle": "Goal Loops & Checks",
       "summary": "Structured workspace objectives, acceptance rubrics, milestone checkpoints, and autonomous progress loops.",
-      "assetPath": "assets/icons/goals.svg"
+      "assetPath": "assets/icons/goals.svg",
+      "lightAssetPath": "assets/icons/light/goals.svg",
+      "darkAssetPath": "assets/icons/dark/goals.svg"
     },
     {
       "slug": "notify",
@@ -86,7 +112,9 @@
       "roamManifestIcon": "bolt",
       "subtitle": "Alerts & Quiet Hours",
       "summary": "Multi-channel operator notifications, Web Push / webhook fan-out, priority routing, and quiet-hour suppression.",
-      "assetPath": "assets/icons/notify.svg"
+      "assetPath": "assets/icons/notify.svg",
+      "lightAssetPath": "assets/icons/light/notify.svg",
+      "darkAssetPath": "assets/icons/dark/notify.svg"
     },
     {
       "slug": "usage",
@@ -98,7 +126,9 @@
       "roamManifestIcon": "monitoring",
       "subtitle": "Tokens & Cost Burn",
       "summary": "Per-provider token accounting, cache-hit efficiency, budget burn charts, and workspace cost rollups.",
-      "assetPath": "assets/icons/usage.svg"
+      "assetPath": "assets/icons/usage.svg",
+      "lightAssetPath": "assets/icons/light/usage.svg",
+      "darkAssetPath": "assets/icons/dark/usage.svg"
     },
     {
       "slug": "telemetry",
@@ -110,7 +140,9 @@
       "roamManifestIcon": "steps",
       "subtitle": "Turn & Tool Spans",
       "summary": "Waterfall execution traces for agent turns, tool latency histograms, error rates, and OTLP export.",
-      "assetPath": "assets/icons/telemetry.svg"
+      "assetPath": "assets/icons/telemetry.svg",
+      "lightAssetPath": "assets/icons/light/telemetry.svg",
+      "darkAssetPath": "assets/icons/dark/telemetry.svg"
     },
     {
       "slug": "editor",
@@ -122,7 +154,9 @@
       "roamManifestIcon": "code",
       "subtitle": "Workspace Code IDE",
       "summary": "Embedded CodeMirror 6 workspace file browser and multi-buffer code editor synchronized with agent edits.",
-      "assetPath": "assets/icons/editor.svg"
+      "assetPath": "assets/icons/editor.svg",
+      "lightAssetPath": "assets/icons/light/editor.svg",
+      "darkAssetPath": "assets/icons/dark/editor.svg"
     },
     {
       "slug": "office",
@@ -134,7 +168,9 @@
       "roamManifestIcon": "description",
       "subtitle": "DOCX · XLSX · PDF",
       "summary": "Rich document, spreadsheet, and slide deck viewer plus structured extraction tools for DOCX, XLSX, PPTX, and PDF.",
-      "assetPath": "assets/icons/office.svg"
+      "assetPath": "assets/icons/office.svg",
+      "lightAssetPath": "assets/icons/light/office.svg",
+      "darkAssetPath": "assets/icons/dark/office.svg"
     },
     {
       "slug": "drawio",
@@ -146,7 +182,9 @@
       "roamManifestIcon": "draw",
       "subtitle": "Diagram Studio",
       "summary": "Interactive `.drawio` / `.dio.svg` architecture diagram studio with live bidirectional agent XML editing.",
-      "assetPath": "assets/icons/drawio.svg"
+      "assetPath": "assets/icons/drawio.svg",
+      "lightAssetPath": "assets/icons/light/drawio.svg",
+      "darkAssetPath": "assets/icons/dark/drawio.svg"
     },
     {
       "slug": "images",
@@ -158,7 +196,9 @@
       "roamManifestIcon": "image",
       "subtitle": "Mask & Inpaint Lab",
       "summary": "Gallery, comparison loupe, brush mask canvas, and region-targeted image generation / inpainting workflow.",
-      "assetPath": "assets/icons/images.svg"
+      "assetPath": "assets/icons/images.svg",
+      "lightAssetPath": "assets/icons/light/images.svg",
+      "darkAssetPath": "assets/icons/dark/images.svg"
     },
     {
       "slug": "proxmox",
@@ -170,7 +210,9 @@
       "roamManifestIcon": "computer",
       "subtitle": "PVE Cluster & VMs",
       "summary": "Proxmox VE cluster status dashboard, QEMU/LXC lifecycle controls, snapshot management, and safety-gated tools.",
-      "assetPath": "assets/icons/proxmox.svg"
+      "assetPath": "assets/icons/proxmox.svg",
+      "lightAssetPath": "assets/icons/light/proxmox.svg",
+      "darkAssetPath": "assets/icons/dark/proxmox.svg"
     },
     {
       "slug": "portainer",
@@ -182,7 +224,9 @@
       "roamManifestIcon": "layers",
       "subtitle": "Docker & Stacks",
       "summary": "Container fleet overview, Compose stack inspection, streaming container logs, and controlled stack redeploys.",
-      "assetPath": "assets/icons/portainer.svg"
+      "assetPath": "assets/icons/portainer.svg",
+      "lightAssetPath": "assets/icons/light/portainer.svg",
+      "darkAssetPath": "assets/icons/dark/portainer.svg"
     },
     {
       "slug": "restic",
@@ -194,7 +238,9 @@
       "roamManifestIcon": "lock",
       "subtitle": "Encrypted Backups",
       "summary": "Encrypted Restic repository browser, snapshot diffing, retention policy checks, and verifiable restore drills.",
-      "assetPath": "assets/icons/restic.svg"
+      "assetPath": "assets/icons/restic.svg",
+      "lightAssetPath": "assets/icons/light/restic.svg",
+      "darkAssetPath": "assets/icons/dark/restic.svg"
     },
     {
       "slug": "browser",
@@ -206,7 +252,9 @@
       "roamManifestIcon": "public",
       "subtitle": "CDP Automation",
       "summary": "Managed Chromium CDP session controller, accessibility tree snapshots, visual viewport preview, and web actions.",
-      "assetPath": "assets/icons/browser.svg"
+      "assetPath": "assets/icons/browser.svg",
+      "lightAssetPath": "assets/icons/light/browser.svg",
+      "darkAssetPath": "assets/icons/dark/browser.svg"
     },
     {
       "slug": "telegram",
@@ -218,7 +266,9 @@
       "roamManifestIcon": "forum",
       "subtitle": "Forum Topic Bridge",
       "summary": "Bidirectional Telegram Bot & supergroup forum-topic bridge mapping threads cleanly to Pi Roam sessions.",
-      "assetPath": "assets/icons/telegram.svg"
+      "assetPath": "assets/icons/telegram.svg",
+      "lightAssetPath": "assets/icons/light/telegram.svg",
+      "darkAssetPath": "assets/icons/dark/telegram.svg"
     },
     {
       "slug": "mail",
@@ -230,7 +280,9 @@
       "roamManifestIcon": "inbox",
       "subtitle": "EML & Outbound Mail",
       "summary": "Inbound `.eml` / IMAP triage thing view, attachment extraction, and human-approved outbound SMTP/API dispatch.",
-      "assetPath": "assets/icons/mail.svg"
+      "assetPath": "assets/icons/mail.svg",
+      "lightAssetPath": "assets/icons/light/mail.svg",
+      "darkAssetPath": "assets/icons/dark/mail.svg"
     },
     {
       "slug": "astgrep",
@@ -242,7 +294,9 @@
       "roamManifestIcon": "search",
       "subtitle": "Structural AST Rewrite",
       "summary": "Syntax-aware structural code search, rule linting, and previewable multi-file AST rewrites powered by ast-grep.",
-      "assetPath": "assets/icons/astgrep.svg"
+      "assetPath": "assets/icons/astgrep.svg",
+      "lightAssetPath": "assets/icons/light/astgrep.svg",
+      "darkAssetPath": "assets/icons/dark/astgrep.svg"
     },
     {
       "slug": "autoresearch",
@@ -254,7 +308,9 @@
       "roamManifestIcon": "auto_awesome",
       "subtitle": "Experiment Loops",
       "summary": "Hypothesis-driven benchmark loops, metric scorecards, keep/revert branch gates, and experiment lab notebooks.",
-      "assetPath": "assets/icons/autoresearch.svg"
+      "assetPath": "assets/icons/autoresearch.svg",
+      "lightAssetPath": "assets/icons/light/autoresearch.svg",
+      "darkAssetPath": "assets/icons/dark/autoresearch.svg"
     }
   ]
 }

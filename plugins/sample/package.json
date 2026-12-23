@@ -1,6 +1,6 @@
 {
 	"name": "@rcarmo/pi-roam-plugin-sample",
-	"version": "0.1.1",
+	"version": "0.1.2",
 	"description": "Starter reference plugin demonstrating a Pi Roam thing kind, live server state, React view, and automated tests.",
 	"type": "module",
 	"license": "MIT",
@@ -18,6 +18,8 @@
 		"@earendil-works/pi-roam": "^1.11.0"
 	},
 	"roam": {
+		"owner": "rcarmo",
+		"contributors": [],
 		"tags": [
 			"sample",
 			"template",
