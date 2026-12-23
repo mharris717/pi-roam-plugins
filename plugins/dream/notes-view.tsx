@@ -105,7 +105,7 @@ function Dreams({ held, status }: { readonly held: Props["held"]; readonly statu
 				)}
 			</div>
 			<ErrorLine text={action.error} />
-			{running !== null && <Progress running={running} />}
+			{running !== null && <Progress opens={run !== undefined} running={running} />}
 			{running === null && last === null && (
 				<div data-dream-last="none">
 					<Text className={styles.state}>{t("idle")}</Text>
@@ -131,7 +131,14 @@ function Dreams({ held, status }: { readonly held: Props["held"]; readonly statu
 	);
 }
 
-function Progress({ running }: { readonly running: NonNullable<DreamStatus["running"]> }) {
+/** `opens`: its session is offered, which who can't Dream can't see. */
+function Progress({
+	running,
+	opens,
+}: {
+	readonly running: NonNullable<DreamStatus["running"]>;
+	readonly opens: boolean;
+}) {
 	const { t } = useMessages(messages);
 	const now = PHASES.indexOf(running.phase);
 	return (
@@ -147,7 +154,7 @@ function Progress({ running }: { readonly running: NonNullable<DreamStatus["runn
 					</li>
 				))}
 			</ol>
-			{running.session !== null && <SessionLink session={running.session} />}
+			{opens && running.session !== null && <SessionLink session={running.session} />}
 		</div>
 	);
 }

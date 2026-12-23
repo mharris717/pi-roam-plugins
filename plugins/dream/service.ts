@@ -629,7 +629,9 @@ export class DreamService {
 				await act();
 			} catch (error) {
 				if (!(error instanceof NoteChanged)) throw error;
-				tally.refused.push(shown.has(path) ? error.message : `${path}: it was not shown whole`);
+				const there = shown.has(path) || (await folder.read(path, ctx)) !== undefined;
+				if (!there) tally.refused.push(`${path}: there is no such note`);
+				else tally.refused.push(shown.has(path) ? error.message : `${path}: it was not shown whole`);
 			}
 		};
 		for (const { path, text } of plan.notes.slice(0, MAX_CHANGES)) {

@@ -293,12 +293,13 @@ describe("a Dream", () => {
 		await w.write("huge.md", `# Huge\n${"word ".repeat(30_000)}\n`);
 		await w.session("Work", "Remember this.", ["Yes."]);
 		const model = await w.model([
-			`${JOURNAL}<note path="huge.md">\n# Tiny\n</note>\n<note path="../out.md">\nx\n</note>\n<note path="MEMORY.md">\nx\n</note>\n<note path="new/one.md">\n# One\n</note>`,
+			`${JOURNAL}<note path="huge.md">\n# Tiny\n</note>\n<note path="../out.md">\nx\n</note>\n<note path="MEMORY.md">\nx\n</note>\n<note path="new/one.md">\n# One\n</note>\n<prune path="gone.md"></prune>`,
 		]);
 		const notes = await w.notes({ model });
 		const result = await w.dream(notes);
 		assert.equal(result.outcome, "done", JSON.stringify(result));
-		assert.equal(result.refused.length, 3, JSON.stringify(result.refused));
+		assert.equal(result.refused.length, 4, JSON.stringify(result.refused));
+		assert.equal(result.refused[3], "gone.md: there is no such note");
 		assert.match(result.refused[0]!, /^huge\.md: it was not shown whole/);
 		assert.ok((await w.read("huge.md")).startsWith("# Huge"));
 		assert.ok(!existsSync(join(w.folder, "../out.md")));
