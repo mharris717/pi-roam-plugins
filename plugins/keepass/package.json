@@ -1,0 +1,32 @@
+{
+	"name": "@rcarmo/pi-roam-plugin-keepass",
+	"version": "0.1.0",
+	"description": "Looks up entries, live TOTP codes, and SSH key details in a KeePass .kdbx vault served by keepass-mcp.",
+	"type": "module",
+	"license": "MIT",
+	"homepage": "https://rcarmo.github.io/pi-roam-plugins/plugins/keepass/",
+	"exports": {
+		"./contract": "./contract.ts"
+	},
+	"engines": {
+		"node": ">=26.15.1"
+	},
+	"peerDependencies": {
+		"@earendil-works/pi-roam": "^1.10.0"
+	},
+	"devDependencies": {
+		"@earendil-works/pi-roam": "^1.11.0"
+	},
+	"roam": {
+		"owner": "rcarmo",
+		"contributors": [],
+		"tags": [
+			"credentials",
+			"kdbx",
+			"keepass",
+			"otp",
+			"ssh",
+			"vault"
+		]
+	}
+}

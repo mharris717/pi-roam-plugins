@@ -1,0 +1,95 @@
+.view {
+	box-sizing: border-box;
+	inline-size: 100%;
+	max-inline-size: 48rem;
+	margin-inline: auto;
+	padding: var(--semantic-dimension-space-padding-medium);
+}
+
+.form {
+	inline-size: min(28rem, 100%);
+}
+
+.title {
+	padding: var(--semantic-dimension-space-padding-small) var(--semantic-dimension-space-padding-x-small);
+}
+
+.muted {
+	color: var(--semantic-color-text-secondary);
+	font: var(--semantic-typography-ui-secondary);
+}
+
+.badges {
+	display: inline-flex;
+	gap: var(--semantic-dimension-space-gap-xx-small);
+}
+
+.badge,
+.expired {
+	padding-inline: var(--semantic-dimension-space-padding-x-small);
+	border: var(--semantic-dimension-border-width-default) solid var(--semantic-color-border-secondary);
+	border-radius: var(--semantic-dimension-radius-small);
+	color: var(--semantic-color-text-secondary);
+	font: var(--semantic-typography-ui-secondary);
+	white-space: nowrap;
+}
+
+.expired {
+	color: var(--semantic-color-text-negative);
+}
+
+.value {
+	display: inline-flex;
+	align-items: center;
+	justify-content: flex-end;
+	gap: var(--semantic-dimension-space-gap-xx-small);
+	min-inline-size: 0;
+}
+
+.text {
+	min-inline-size: 0;
+	overflow-wrap: anywhere;
+	text-align: end;
+}
+
+.code {
+	padding-inline: var(--semantic-dimension-space-padding-x-small);
+	display: flex;
+	flex-wrap: wrap;
+	align-items: center;
+	gap: var(--semantic-dimension-space-gap-small);
+}
+
+.digits {
+	font-family: var(--semantic-typography-code-primary-font-family);
+	font-size: 1.75rem;
+	font-variant-numeric: tabular-nums;
+	letter-spacing: 0.06em;
+}
+
+.digits[data-expired] {
+	opacity: 0.4;
+}
+
+.progress {
+	flex-basis: 100%;
+	inline-size: 100%;
+	block-size: 0.25rem;
+	accent-color: var(--semantic-color-text-primary);
+}
+
+.revealed {
+	list-style: none;
+	padding-block-end: var(--semantic-dimension-space-padding-small);
+}
+
+.secret {
+	margin: 0;
+	padding: var(--semantic-dimension-space-padding-small);
+	border-radius: var(--semantic-dimension-radius-small);
+	background: var(--semantic-color-background-surface);
+	font-family: var(--semantic-typography-code-primary-font-family);
+	font-size: 0.875rem;
+	overflow-wrap: anywhere;
+	white-space: pre-wrap;
+}

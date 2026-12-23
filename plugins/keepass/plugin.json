@@ -1,0 +1,10 @@
+{
+	"$schema": "https://pi.dev/schemas/pi-roam-plugin.schema.json",
+	"name": "rcarmo.keepass",
+	"version": "0.1.0",
+	"title": "KeePass",
+	"description": "Looks up entries, live TOTP codes, and SSH key details in a KeePass .kdbx vault served by keepass-mcp.",
+	"icon": "key",
+	"requires": ["pi.harness", "pi.secrets", "pi.things"],
+	"default": "off"
+}
