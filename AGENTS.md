@@ -1,5 +1,7 @@
 # pi-roam-plugins — Agent & Contributor Guide
 
+For plugin READMEs, changelogs and Mermaid diagrams, follow [the plugin docs skill](.pi/skills/plugin-docs/SKILL.md).
+
 ## Architecture Rules (Enforced by Pi Roam & CI)
 
 1. **Multi-plugin workspace:** Root `package.json` declares `"workspaces": ["plugins/*"]` and `"chord": { "plugins": ["plugins/*"] }`.

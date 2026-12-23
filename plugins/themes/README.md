@@ -12,6 +12,40 @@ Fifty-six UI, syntax, and terminal colour palettes for Pi Roam, with custom acce
 - **Zero-flash startup and clean teardown:** Caches the active palette per browser via `PageHeadScripts` so reloads paint in the chosen theme immediately, and restores stock Pi Roam styling cleanly when switched back to `Default` or disabled.
 - **Dedicated settings section and command menu:** Browse the searchable swatch gallery under **Your preferences -> Themes** (`?modal=pi.chrome.me/themes`), or run **Choose colour palette...** / **Open theme gallery...** from `Cmd+K` / `Ctrl+K`.
 
+## How it works
+
+Pi Roam uses your palette or default accent tint and resolves automatic mode against the current light or dark setting. It adjusts UI text for contrast but keeps the palette's original syntax colours. The browser saves the result and applies it before the next page paints.
+
+```mermaid
+---
+config:
+  flowchart:
+    curve: step
+---
+flowchart LR
+  subgraph Input["Settings"]
+    Prefs["`**Preferences**
+Palette or tint`"]
+    Scheme["`**System appearance**
+Light or dark`"]
+  end
+  Derive["`**Resolve theme**
+4.5:1 UI text contrast`"]
+  subgraph Targets["Browser"]
+    UI["`**Pi Roam UI**
+CSS variables`"]
+    Code["`**Code and terminals**
+Shiki and Ghostty`"]
+    Head["`**Next page load**
+Saved theme`"]
+  end
+  Prefs --> Derive
+  Scheme --> Derive
+  Derive --> UI
+  Derive --> Code
+  Derive --> Head
+```
+
 ## Installation
 
 ```sh

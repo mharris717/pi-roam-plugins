@@ -2,16 +2,19 @@
 /**
  * Generates the static GitHub Pages catalog site into ./docs.
  *
- * Follows DESIGN.md and a taoofmac.com-style responsive editorial grid:
- *  - Full-bleed (`100%` width) top navigation bar and site footer.
- *  - Centered central reading column (`--col-prose: 42rem` / ~62ch) for mastheads and running prose.
- *  - Symmetric outset columns (`--col-media: 56rem` for screenshots, diagrams & tables;
- *    `--col-wide: 68rem` for multi-column plugin tile grids and specimen sheets) centered on the same axis.
- *  - Pure system-default Light/Dark awareness (`color-scheme: light dark` + `@media (prefers-color-scheme: dark)`).
+ * Preserves the Pi Mosaic & Wire visual identity (DESIGN.md) while using a
+ * multi-measure responsive column grid:
+ *  - Cache-busted stylesheet link (`assets/style.css?v=<hash>`) so browsers never pair new HTML with stale CSS.
+ *  - Full-width (`100%`) top navigation bar and footer bands.
+ *  - Centered reading column (`--col-prose: 42rem`) with a single flush left axis for mastheads and running prose.
+ *  - Symmetric outset columns (`--col-media: 56rem` for code blocks, Pele Mermaid diagrams, screenshots & tables;
+ *    `--col-wide: 68rem` for multi-column plugin grids and the icon contact sheet) centered on the same axis.
  */
+import { createHash } from "node:crypto";
 import { cpSync, existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { join, resolve } from "node:path";
 import { marked } from "marked";
+import { render as renderPele } from "pele";
 import {
 	DARK_ICON_THEME,
 	DEFAULT_ICON_SLUG,
@@ -57,15 +60,49 @@ function inlineIcon(slug: string, size: number, cls = "icon-svg"): string {
 	const targetSlug = ICON_ITEMS.some((i) => i.slug === slug) ? slug : DEFAULT_ICON_SLUG;
 	const compact = size <= 24;
 	const vb = compact ? "8 8 48 48" : "0 0 64 64";
-	const inner = compact ? renderMosaicGlyphInner(targetSlug, "adaptive") : renderMosaicIconInner(targetSlug, "adaptive");
+	const inner = compact
+		? renderMosaicGlyphInner(targetSlug, "adaptive")
+		: renderMosaicIconInner(targetSlug, "adaptive");
 	return `<svg class="${cls}" xmlns="http://www.w3.org/2000/svg" viewBox="${vb}" width="${size}" height="${size}" fill="none" aria-hidden="true">\n${inner}\n</svg>`;
 }
 
-/** Post-processes rendered Markdown HTML so tables scroll/outset cleanly and site-absolute asset URLs resolve locally. */
+/** Rewrites site-absolute asset URLs to relative paths and wraps Markdown tables in `.table-wrap`. */
 function postProcessMarkdownHtml(html: string, rootRel: string): string {
 	return html
 		.replaceAll(`${SITE_URL}/assets/`, `${rootRel}assets/`)
 		.replace(/<table>([\s\S]*?)<\/table>/g, '<div class="table-wrap"><table>$1</table></div>');
+}
+
+const diagramFontSize = 14;
+let diagramCounter = 0;
+
+marked.use({
+	renderer: {
+		code({ text, lang }) {
+			if (lang?.trim().toLowerCase() !== "mermaid") return false;
+			diagramCounter += 1;
+			const { svg, width } = renderPele(text, {
+				fontSize: diagramFontSize,
+				idPrefix: `pele-${diagramCounter}-`,
+				config: {
+					flowchart: { curve: "step", nodeSpacing: 30, rankSpacing: 36, wrappingWidth: 220 },
+					state: { curve: "step" },
+					class: { curve: "step" },
+					er: { curve: "step" },
+				},
+			});
+			// Keep labels at least 12px tall when the viewport is narrower than the diagram.
+			const minWidth = Math.ceil((width * 12) / diagramFontSize);
+			return `<figure class="diagram-wrap pele-diagram" style="--diagram-min: ${minWidth}px">${svg}</figure>\n`;
+		},
+	},
+});
+
+/** Extracts the opening `<p>...</p>` paragraph from rendered README HTML so the plugin description appears once. */
+function splitLeadParagraph(html: string): { lead: string; rest: string } {
+	const match = html.match(/^\s*(<p>[\s\S]*?<\/p>)\s*([\s\S]*)$/);
+	if (!match) return { lead: "", rest: html };
+	return { lead: match[1].replace(/^<p>/, '<p class="hero-lead">'), rest: match[2] };
 }
 
 const OCTOCAT_SVG = `<svg width="11" height="11" viewBox="0 0 16 16" fill="currentColor" aria-hidden="true"><path d="M8 0C3.58 0 0 3.58 0 8c0 3.54 2.29 6.53 5.47 7.59.4.07.55-.17.55-.38 0-.19-.01-.82-.01-1.49-2.01.37-2.53-.49-2.69-.94-.09-.23-.48-.94-.82-1.13-.28-.15-.68-.52-.01-.53.63-.01 1.08.58 1.23.82.72 1.21 1.87.87 2.33.66.07-.52.28-.87.51-1.07-1.78-.2-3.64-.89-3.64-3.95 0-.87.31-1.59.82-2.15-.08-.2-.36-1.02.08-2.12 0 0 .67-.21 2.2.82.64-.18 1.32-.27 2-.27.68 0 1.36.09 2 .27 1.53-1.04 2.2-.82 2.2-.82.44 1.1.16 1.92.08 2.12.51.56.82 1.27.82 2.15 0 3.07-1.87 3.75-3.65 3.95.29.25.54.73.54 1.48 0 1.07-.01 1.93-.01 2.2 0 .21.15.46.55.38A8.013 8.013 0 0016 8c0-4.42-3.58-8-8-8z"/></svg>`;
@@ -78,13 +115,6 @@ function personChip(p: CatalogPerson, dim = false): string {
 	return `<span class="person-chip${dim ? " dim" : ""}">${OCTOCAT_SVG}@${esc(p.login)}</span>`;
 }
 
-function ownerLinksRow(entry: CatalogEntry): string {
-	if (!entry.owner) return "";
-	const parts = [personLink(entry.owner)];
-	for (const c of entry.contributors ?? []) parts.push(personLink(c, true));
-	return `<div class="owner-row">${parts.join("")}</div>`;
-}
-
 function ownerChipsRow(entry: CatalogEntry): string {
 	if (!entry.owner) return "";
 	const parts = [personChip(entry.owner)];
@@ -93,8 +123,7 @@ function ownerChipsRow(entry: CatalogEntry): string {
 }
 
 function ogSvg(title: string, subtitle: string, meta: string, iconSlug = "brand"): string {
-	const safeIcon =
-		iconSlug === "brand" || ICON_ITEMS.some((i) => i.slug === iconSlug) ? iconSlug : DEFAULT_ICON_SLUG;
+	const safeIcon = iconSlug === "brand" || ICON_ITEMS.some((i) => i.slug === iconSlug) ? iconSlug : DEFAULT_ICON_SLUG;
 	const iconInner = renderMosaicIconInner(safeIcon, "adaptive");
 	return `<?xml version="1.0" encoding="UTF-8"?>
 <svg xmlns="http://www.w3.org/2000/svg" width="1280" height="640" viewBox="0 0 1280 640" fill="none">
@@ -140,8 +169,8 @@ const CSS = `:root {
   --font-sans: system-ui, -apple-system, BlinkMacSystemFont, "Helvetica Neue", "Segoe UI", sans-serif;
   --font-mono: ui-monospace, "SFMono-Regular", Menlo, Monaco, Consolas, monospace;
 
-  /* Responsive symmetric column tiers (taoofmac.com-style central prose + outset media/tiles + full-bleed bars) */
-  --gutter: clamp(1.25rem, 4vw, 2.5rem);
+  /* Symmetric centered tracks: central reading prose, outset media/code/tables, and wide tile grids */
+  --gutter: clamp(1.25rem, 4.5vw, 3rem);
   --col-prose: 42rem;
   --col-media: 56rem;
   --col-wide: 68rem;
@@ -157,6 +186,8 @@ const CSS = `:root {
   --subtle: #767670;
   --link-rule: #b8c7d4;
   --link-hover: #2c6785;
+  --pele-node-bg: #f6f6f2;
+  --pele-cluster-bg: #eaeae3;
 
   --pmw-bg: ${LIGHT_ICON_THEME.tileBg};
   --pmw-frame: ${LIGHT_ICON_THEME.tileStroke};
@@ -182,6 +213,8 @@ const CSS = `:root {
     --subtle: #7e7e78;
     --link-rule: #3c5263;
     --link-hover: #83ccd2;
+    --pele-node-bg: #292927;
+    --pele-cluster-bg: #131312;
 
     --pmw-bg: ${DARK_ICON_THEME.tileBg};
     --pmw-frame: ${DARK_ICON_THEME.tileStroke};
@@ -210,12 +243,13 @@ body {
   flex-direction: column;
   font-family: var(--font-serif);
   font-size: 1.125rem;
-  line-height: 1.5;
+  line-height: 1.54;
   background: var(--bg);
   color: var(--fg);
   font-kerning: normal;
   font-variant-ligatures: common-ligatures contextual;
   font-variant-numeric: oldstyle-nums proportional-nums;
+  overflow-wrap: anywhere;
   -webkit-font-smoothing: antialiased;
   text-rendering: optimizeLegibility;
 }
@@ -238,29 +272,27 @@ pre, code {
   font-variant-numeric: lining-nums tabular-nums;
 }
 code {
-  font-size: 0.82em;
+  font-size: 0.83em;
   background: var(--surface);
-  border: 1px solid var(--border);
-  padding: 0.08rem 0.34rem;
+  padding: 0.1rem 0.34rem;
   border-radius: 4px;
 }
 pre code {
   background: transparent;
-  border: 0;
   padding: 0;
-  font-size: 0.84rem;
+  font-size: 0.83rem;
 }
 pre {
   background: var(--surface);
   border: 1px solid var(--border);
   border-radius: 10px;
-  padding: 0.9rem 1.05rem;
+  padding: 0.9rem 1.1rem;
   overflow-x: auto;
-  line-height: 1.45;
-  margin: 1rem auto 1.35rem;
+  line-height: 1.48;
+  margin: 1.25rem auto;
 }
 
-/* Full-bleed header & footer bars with centered wide inner containers */
+/* Full-bleed header & footer bars */
 .topbar {
   width: 100%;
   border-bottom: 1px solid var(--border);
@@ -269,7 +301,7 @@ pre {
 .topbar-inner {
   width: min(var(--col-wide), calc(100% - 2 * var(--gutter)));
   margin-inline: auto;
-  padding-block: 0.9rem;
+  padding-block: 0.85rem;
   display: flex;
   flex-wrap: wrap;
   gap: 1rem;
@@ -279,9 +311,9 @@ pre {
 .brand-link {
   display: inline-flex;
   align-items: center;
-  gap: 0.68rem;
+  gap: 0.65rem;
   font-family: var(--font-serif);
-  font-size: 1.15rem;
+  font-size: 1.12rem;
   font-weight: 400;
   text-decoration: none;
 }
@@ -291,7 +323,7 @@ pre {
   flex-wrap: wrap;
   gap: 1.35rem;
   font-family: var(--font-sans);
-  font-size: 0.78rem;
+  font-size: 0.76rem;
   font-weight: 600;
   letter-spacing: 0.065em;
   text-transform: uppercase;
@@ -304,23 +336,21 @@ pre {
   color: var(--fg);
 }
 
-/* Full-width main canvas allowing children to choose prose, media-outset, wide-outset, or full-bleed tracks */
 main {
   flex: 1;
   width: 100%;
-  padding-block: 2.5rem 4.5rem;
+  padding-block: 2.25rem 4.25rem;
 }
 
+/* Centered responsive column tracks */
 .col-prose {
   width: min(var(--col-prose), calc(100% - 2 * var(--gutter)));
   margin-inline: auto;
 }
-
 .col-media {
   width: min(var(--col-media), calc(100% - 2 * var(--gutter)));
   margin-inline: auto;
 }
-
 .col-wide {
   width: min(var(--col-wide), calc(100% - 2 * var(--gutter)));
   margin-inline: auto;
@@ -328,16 +358,22 @@ main {
 
 .topical {
   display: inline-flex;
+  flex-wrap: wrap;
   align-items: center;
-  gap: 0.5rem;
+  gap: 0.45rem;
   font-family: var(--font-sans);
-  font-size: 0.73rem;
+  font-size: 0.72rem;
   font-weight: 600;
-  letter-spacing: 0.075em;
+  letter-spacing: 0.07em;
   text-transform: uppercase;
   color: var(--subtle);
-  margin-bottom: 0.55rem;
+  margin-bottom: 0.6rem;
 }
+.topical a {
+  color: var(--muted);
+  text-decoration: none;
+}
+.topical a:hover { color: var(--fg); }
 .mosaic-pips {
   display: inline-flex;
   gap: 2px;
@@ -349,97 +385,95 @@ main {
   display: inline-block;
 }
 
-/* Centered editorial masthead / hero in the central prose column */
-.hero {
-  padding-bottom: 1.85rem;
-  border-bottom: 1px solid var(--border);
-}
-.hero-head {
+/* Flush-left hero inside --col-prose so titles, lead copy, and prose share one clean left edge */
+.hero-title-row {
   display: flex;
-  gap: 1.25rem;
-  align-items: flex-start;
+  align-items: center;
+  gap: 0.85rem;
 }
 .hero h1 {
   margin: 0;
   font-family: var(--font-serif);
-  font-size: clamp(1.9rem, 3.2vw, 2.45rem);
+  font-size: clamp(1.85rem, 3vw, 2.35rem);
   font-weight: 400;
   line-height: 1.15;
 }
-.hero p {
-  margin: 0.65rem 0 0;
+.hero-badges {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.4rem;
+  margin-left: 0.15rem;
+}
+.hero-lead {
+  margin: 0.85rem 0 0;
   color: var(--muted);
   font-size: 1.08rem;
-  line-height: 1.48;
+  line-height: 1.5;
 }
-
-.cmd-row {
-  margin-top: 1.25rem;
+.hero-meta {
+  margin-top: 0.75rem;
   display: flex;
   flex-wrap: wrap;
-  gap: 0.65rem;
+  gap: 0.45rem;
   align-items: center;
 }
+
+/* Outset install command box (--col-media, matching code blocks & screenshots) */
 .cmd-box {
-  flex: 1;
-  min-width: 0;
-  width: 100%;
+  margin-block: 1.35rem 1.85rem;
   display: flex;
   align-items: center;
   justify-content: space-between;
-  gap: 0.75rem;
+  gap: 0.85rem;
   background: var(--surface);
   border: 1px solid var(--border);
-  border-radius: 9px;
-  padding: 0.58rem 0.85rem;
-  font-family: var(--font-mono);
-  font-size: 0.82rem;
-  font-variant-numeric: lining-nums tabular-nums;
+  border-radius: 10px;
+  padding: 0.7rem 0.95rem;
 }
-.cmd-box > span {
+.cmd-box pre {
+  margin: 0;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  font-size: 0.81rem;
+  line-height: 1.5;
+  white-space: pre;
+  overflow-x: auto;
   min-width: 0;
-  white-space: pre-wrap;
-  overflow-wrap: anywhere;
-  line-height: 1.45;
+  flex: 1;
 }
 .copy-btn {
   border: 1px solid var(--border);
   background: var(--card);
   color: var(--fg);
   font-family: var(--font-sans);
-  font-size: 0.7rem;
+  font-size: 0.69rem;
   font-weight: 600;
   letter-spacing: 0.065em;
   text-transform: uppercase;
-  padding: 0.3rem 0.65rem;
+  padding: 0.32rem 0.68rem;
   border-radius: 6px;
   cursor: pointer;
   flex-shrink: 0;
 }
 .copy-btn:hover { border-color: var(--border-strong); }
 
-.stats-bar {
-  margin-top: 1rem;
-  display: flex;
-  flex-wrap: wrap;
-  gap: 0.5rem;
+.stat-pill {
   font-family: var(--font-sans);
-  font-size: 0.73rem;
+  font-size: 0.71rem;
   font-weight: 550;
-  letter-spacing: 0.04em;
+  letter-spacing: 0.03em;
   color: var(--subtle);
   font-variant-numeric: lining-nums tabular-nums;
-}
-.stat-pill {
   background: var(--surface);
   border: 1px solid var(--border);
   border-radius: 999px;
-  padding: 0.18rem 0.68rem;
+  padding: 0.14rem 0.62rem;
 }
 
-/* Outset search & topical filter controls (--col-wide) */
+/* Outset search & filter controls (--col-wide) */
 .toolbar {
-  margin-block: 2rem 1.5rem;
+  margin-block: 1.85rem 1.4rem;
   display: flex;
   flex-wrap: wrap;
   gap: 0.75rem;
@@ -449,13 +483,13 @@ main {
 .search {
   flex: 1;
   min-width: min(240px, 100%);
-  padding: 0.62rem 0.9rem;
+  padding: 0.6rem 0.88rem;
   border-radius: 9px;
   border: 1px solid var(--border);
   background: var(--card);
   color: var(--fg);
   font-family: var(--font-sans);
-  font-size: 0.9rem;
+  font-size: 0.88rem;
 }
 .search:focus {
   outline: 1.5px solid var(--border-strong);
@@ -471,12 +505,12 @@ main {
   background: var(--card);
   color: var(--muted);
   font-family: var(--font-sans);
-  font-size: 0.7rem;
+  font-size: 0.69rem;
   font-weight: 600;
   letter-spacing: 0.065em;
   text-transform: uppercase;
   font-variant-numeric: lining-nums tabular-nums;
-  padding: 0.4rem 0.66rem;
+  padding: 0.38rem 0.64rem;
   border-radius: 7px;
   cursor: pointer;
 }
@@ -492,27 +526,27 @@ main {
   align-items: baseline;
   justify-content: space-between;
   gap: 0.75rem;
-  margin-block: 2.4rem 1rem;
-  padding-bottom: 0.55rem;
+  margin-block: 2.25rem 1rem;
+  padding-bottom: 0.5rem;
   border-bottom: 1px solid var(--border);
 }
 .section-head h2 {
   margin: 0;
   font-family: var(--font-serif);
-  font-size: 1.55rem;
+  font-size: 1.5rem;
   font-weight: 400;
   line-height: 1.2;
 }
 .section-head .section-note {
   font-family: var(--font-sans);
-  font-size: 0.73rem;
+  font-size: 0.72rem;
   font-weight: 600;
   letter-spacing: 0.065em;
   text-transform: uppercase;
   color: var(--subtle);
 }
 
-/* Outset catalog tile grid (--col-wide, extending symmetrically past --col-prose) */
+/* Outset catalog tile grid (--col-wide) */
 .grid {
   display: grid;
   grid-template-columns: repeat(auto-fill, minmax(min(300px, 100%), 1fr));
@@ -521,11 +555,11 @@ main {
 .card {
   background: var(--card);
   border: 1px solid var(--border);
-  border-radius: 13px;
-  padding: 1.2rem 1.25rem;
+  border-radius: 12px;
+  padding: 1.15rem 1.2rem;
   display: flex;
   flex-direction: column;
-  gap: 0.68rem;
+  gap: 0.62rem;
   min-width: 0;
   transition: border-color 0.14s ease;
 }
@@ -537,7 +571,7 @@ main {
 }
 .card-top {
   display: flex;
-  gap: 0.85rem;
+  gap: 0.8rem;
   align-items: flex-start;
   min-width: 0;
 }
@@ -549,11 +583,11 @@ main {
   display: flex;
   flex-wrap: wrap;
   align-items: baseline;
-  gap: 0.45rem;
+  gap: 0.42rem;
 }
 .card-title {
   font-family: var(--font-serif);
-  font-size: 1.18rem;
+  font-size: 1.16rem;
   font-weight: 400;
   line-height: 1.22;
   text-decoration: none;
@@ -563,11 +597,11 @@ main {
 }
 .version-pill, .tier-badge, .facet-pill, .tag {
   font-family: var(--font-sans);
-  font-size: 0.68rem;
+  font-size: 0.67rem;
   font-weight: 600;
   letter-spacing: 0.06em;
   font-variant-numeric: lining-nums tabular-nums;
-  padding: 0.12rem 0.44rem;
+  padding: 0.11rem 0.42rem;
   border-radius: 4px;
 }
 .tier-badge {
@@ -594,14 +628,14 @@ main {
 }
 .card-sub {
   font-family: var(--font-mono);
-  font-size: 0.76rem;
+  font-size: 0.75rem;
   color: var(--subtle);
-  margin-top: 0.15rem;
+  margin-top: 0.12rem;
   overflow-wrap: anywhere;
 }
 .card-desc {
   font-family: var(--font-serif);
-  font-size: 0.98rem;
+  font-size: 0.96rem;
   line-height: 1.44;
   color: var(--muted);
   margin: 0;
@@ -609,7 +643,7 @@ main {
 .meta-row {
   display: flex;
   flex-wrap: wrap;
-  gap: 0.35rem;
+  gap: 0.32rem;
   align-items: center;
   margin-top: auto;
 }
@@ -617,21 +651,21 @@ main {
 .owner-row {
   display: flex;
   flex-wrap: wrap;
-  gap: 0.4rem;
-  margin-top: 0.35rem;
+  gap: 0.38rem;
+  margin-top: 0.32rem;
 }
 .person-link, .person-chip {
   display: inline-flex;
   align-items: center;
   gap: 0.28rem;
   font-family: var(--font-sans);
-  font-size: 0.72rem;
+  font-size: 0.71rem;
   font-weight: 550;
   color: var(--muted);
   background: var(--surface);
   border: 1px solid var(--border);
   border-radius: 999px;
-  padding: 0.1rem 0.5rem;
+  padding: 0.12rem 0.52rem;
   text-decoration: none;
 }
 .person-link:hover {
@@ -643,7 +677,7 @@ main {
   opacity: 0.75;
 }
 
-/* Editorial prose container: central --col-prose column with symmetric --col-media breakouts for images & tables */
+/* Editorial prose stream: central --col-prose column, symmetric --col-media breakouts */
 .prose {
   width: 100%;
 }
@@ -655,16 +689,18 @@ main {
   font-family: var(--font-serif);
   font-weight: 400;
   line-height: 1.2;
-  letter-spacing: normal;
-  margin-top: 2em;
+  margin-top: 1.9em;
   margin-bottom: 0.45em;
 }
-.prose h1 { font-size: 2.05rem; margin-top: 0.4em; }
-.prose h2 { font-size: 1.5rem; border-bottom: 1px solid var(--border); padding-bottom: 0.3rem; }
-.prose h3 { font-size: 1.22rem; font-style: italic; }
+.prose h1 { font-size: 2rem; margin-top: 0.2em; }
+.prose h2 { font-size: 1.45rem; border-bottom: 1px solid var(--border); padding-bottom: 0.28rem; }
+.prose h3 { font-size: 1.18rem; font-style: italic; }
 .prose p, .prose ul, .prose ol {
-  line-height: 1.5;
+  line-height: 1.54;
   margin-block: 0.85rem;
+}
+.prose ul, .prose ol {
+  padding-inline-start: 1.3em;
 }
 .prose li + li {
   margin-top: 0.35rem;
@@ -672,17 +708,60 @@ main {
 .prose hr {
   border: 0;
   border-top: 1px solid var(--border);
-  margin-block: 2.2rem;
+  margin-block: 2rem;
 }
 
-/* Symmetric outset figures, screenshots, diagrams & tables (taoofmac.com breakout rhythm) */
+/* Symmetric outset code blocks, Pele diagrams, figures, screenshots & tables (--col-media) */
+.prose > pre,
 .prose > figure,
+.prose > .diagram-wrap,
 .prose > .table-wrap,
 .prose > p:has(> img:only-child),
 .prose > p:has(> a:only-child > img:only-child) {
   width: min(var(--col-media), calc(100% - 2 * var(--gutter)));
   margin-inline: auto;
-  margin-block: 1.65rem;
+  margin-block: 1.5rem;
+}
+.diagram-wrap {
+  --pele-bg: var(--card);
+  --pele-fg: var(--fg);
+  --pele-fg-on-light: #171716;
+  --pele-fg-on-dark: #f2f2ee;
+  --pele-muted: var(--muted);
+  --pele-line: var(--muted);
+  --pele-surface: var(--pele-node-bg);
+  --pele-surface-alt: var(--pele-cluster-bg);
+  --pele-border: var(--border-strong);
+  --pele-accent: var(--pmw-blue);
+  --pele-critical: var(--pmw-coral);
+  --pele-error: var(--pmw-coral);
+  --pele-series-1: var(--pmw-blue);
+  --pele-series-2: var(--pmw-cyan);
+  --pele-series-3: var(--pmw-green);
+  --pele-series-4: var(--pmw-coral);
+  --pele-series-5: var(--pmw-yellow);
+  --pele-series-6: var(--pmw-violet);
+  --pele-series-7: var(--pmw-claw);
+  --pele-series-8: var(--pmw-blue);
+  --pele-font: var(--font-sans);
+  --pele-font-mono: var(--font-mono);
+  --pele-radius: 8px;
+  --pele-title-weight: 600;
+  --pele-heading-weight: 600;
+  --pele-bold-weight: 600;
+
+  background: var(--card);
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  padding: 1.15rem 1.25rem;
+  overflow-x: auto;
+  -webkit-overflow-scrolling: touch;
+}
+.diagram-wrap > svg.pele {
+  display: block;
+  width: 100%;
+  min-width: var(--diagram-min);
+  height: auto;
 }
 .prose img {
   display: block;
@@ -690,6 +769,18 @@ main {
   height: auto;
   margin-inline: auto;
   border-radius: 12px;
+  border: 1px solid var(--border);
+}
+
+/* Contact sheet specimen breaks out to --col-wide */
+.prose > .sheet-preview,
+.sheet-preview {
+  display: block;
+  width: min(var(--col-wide), calc(100% - 2 * var(--gutter)));
+  max-width: none;
+  height: auto;
+  margin: 1.65rem auto 2.2rem;
+  border-radius: 14px;
   border: 1px solid var(--border);
 }
 
@@ -702,12 +793,12 @@ main {
   border-collapse: collapse;
   font-family: var(--font-sans);
   font-size: 0.84rem;
-  line-height: 1.4;
+  line-height: 1.42;
   font-variant-numeric: lining-nums tabular-nums;
 }
 .prose th, .prose td {
   border-bottom: 1px solid var(--border);
-  padding: 0.52rem 0.65rem;
+  padding: 0.5rem 0.65rem;
   text-align: left;
   vertical-align: top;
 }
@@ -720,41 +811,17 @@ main {
   background: var(--surface);
 }
 
-.prose > .sheet-preview,
-.sheet-preview {
-  display: block;
-  width: min(var(--col-wide), calc(100% - 2 * var(--gutter)));
-  max-width: none;
-  height: auto;
-  margin: 1.75rem auto 2.25rem;
-  border-radius: 14px;
-  border: 1px solid var(--border);
-}
-
-.back-nav {
-  margin-block: 0 1.15rem;
-  font-family: var(--font-sans);
-  font-size: 0.76rem;
-  font-weight: 600;
-  letter-spacing: 0.06em;
-  text-transform: uppercase;
-}
-.back-nav a {
-  color: var(--muted);
-  text-decoration: none;
-}
-.back-nav a:hover { color: var(--fg); }
-
 /* Full-bleed footer matching .topbar */
 .site-footer {
   width: 100%;
   border-top: 1px solid var(--border);
   background: var(--surface);
+  margin-top: auto;
 }
 .site-footer-inner {
   width: min(var(--col-wide), calc(100% - 2 * var(--gutter)));
   margin-inline: auto;
-  padding-block: 1.5rem 2.25rem;
+  padding-block: 1.4rem 2rem;
   font-family: var(--font-sans);
   color: var(--subtle);
   font-size: 0.78rem;
@@ -766,11 +833,23 @@ main {
 
 @media (max-width: 640px) {
   body { font-size: 1.0625rem; }
-  .hero-head { flex-direction: column; }
+  .nav-links { gap: 0.75rem; font-size: 0.7rem; }
+  .hero-title-row { flex-wrap: wrap; }
+  .prose > .diagram-wrap {
+    width: 100%;
+    border-inline: 0;
+    border-radius: 0;
+    padding: 0.5rem;
+  }
+  .cmd-box { flex-direction: column; align-items: stretch; }
+  .copy-btn { align-self: flex-end; }
 }
 `;
 
+const cssHash = createHash("sha256").update(CSS).digest("hex").slice(0, 10);
 writeFileSync(join(OUT, "assets", "style.css"), CSS);
+writeFileSync(join(OUT, "assets", `style.${cssHash}.css`), CSS);
+
 writeFileSync(
 	join(OUT, "assets", "og", "index.svg"),
 	ogSvg("pi-roam-plugins", "Community & operator plugins for Pi Roam", catalog.source, "brand"),
@@ -805,13 +884,13 @@ function renderShell(opts: {
   <meta property="og:description" content="${esc(opts.description)}"/>
   <meta property="og:image" content="${SITE_URL}/${esc(opts.ogImage)}"/>
   <link rel="icon" type="image/svg+xml" href="${r}assets/icons/brand.svg"/>
-  <link rel="stylesheet" href="${r}assets/style.css"/>
+  <link rel="stylesheet" href="${r}assets/style.css?v=${cssHash}"/>
 </head>
 <body>
   <header class="topbar">
     <nav class="topbar-inner" aria-label="Site navigation">
       <a class="brand-link" href="${r}">
-        ${inlineIcon("brand", 32)}
+        ${inlineIcon("brand", 30)}
         <span>pi-roam-plugins</span>
       </a>
       <div class="nav-links">
@@ -860,12 +939,17 @@ function renderPluginPage(entry: CatalogEntry): string {
 		cpSync(srcIconPath, join(outPluginDir, "icon.svg"));
 	}
 
+	const installCmdLines = `pi-roam plugin install ${entry.install.source} --yes\n${entry.install.enable}`;
 	const rawReadme = readFileSync(join(pluginSrcDir, "README.md"), "utf8")
 		.replace(/^# .+\r?\n+/, "")
 		.replace(/^<picture>[\s\S]*?<\/picture>\r?\n+/, "")
-		.replace(/^<p><img[^>]+icon\.svg[^>]*><\/p>\r?\n+/, "");
+		.replace(/^<p><img[^>]+icon\.svg[^>]*><\/p>\r?\n+/, "")
+		.replace(/\r?\n## Installation\r?\n+```(?:sh|bash)?\r?\n([^`]+)```\s*$/, (section, commands: string) =>
+			commands.trim().replaceAll("\r\n", "\n") === installCmdLines ? "\n" : section,
+		);
 	const changelogMd = readFileSync(join(pluginSrcDir, "CHANGELOG.md"), "utf8").replace(/^# Changelog\r?\n+/, "");
 	const htmlBody = postProcessMarkdownHtml(marked.parse(rawReadme) as string, "../../");
+	const { lead, rest } = splitLeadParagraph(htmlBody);
 	const changelogHtml = postProcessMarkdownHtml(marked.parse(changelogMd) as string, "../../");
 
 	writeFileSync(
@@ -873,42 +957,46 @@ function renderPluginPage(entry: CatalogEntry): string {
 		ogSvg(entry.title, entry.description, `${entry.pluginName} · v${entry.version}`, entry.slug),
 	);
 
-	const installCmd = `pi-roam plugin install ${entry.install.source} --yes && ${entry.install.enable}`;
-	const installCmdDisplay = `pi-roam plugin install ${entry.install.source} --yes\n${entry.install.enable}`;
+	const installCmdCopy = `pi-roam plugin install ${entry.install.source} --yes && ${entry.install.enable}`;
 	const metaItem = iconBySlug.get(entry.slug);
 	const tierToken = metaItem ? TIER_COLOR_TOKEN[metaItem.tier] : "blue";
 	const tierVar = `var(--pmw-${tierToken})`;
 	const tierLabel = metaItem?.tierLabel ?? "PLUGIN";
 
-	const body = `    <p class="back-nav col-prose"><a href="../../">← All plugins</a></p>
-    <section class="hero col-prose">
-      <div class="hero-head">
-        ${inlineIcon(entry.slug, 64)}
-        <div style="flex:1;min-width:0">
-          <div class="topical">${esc(tierLabel)} · ${esc(entry.pluginName)}</div>
-          <div class="card-title-row">
-            <h1>${esc(entry.title)}</h1>
-            <span class="version-pill">v${esc(entry.version)}</span>
-            <span class="tier-badge" style="background:color-mix(in srgb, ${tierVar} 14%, transparent);color:${tierVar}">${esc(tierLabel)}</span>
-          </div>
-          <p>${esc(entry.description)}</p>
-          ${ownerLinksRow(entry)}
-          <div class="stats-bar">
-            <span class="stat-pill">Pi Roam ${esc(entry.compatibleVersions)}</span>
-            <span class="stat-pill">Facets: ${esc(entry.facets.join(", "))}</span>
-            <span class="stat-pill">Default: ${esc(entry.default)}</span>
-          </div>
-        </div>
+	const ownerLinks: string[] = [];
+	if (entry.owner) ownerLinks.push(personLink(entry.owner));
+	for (const c of entry.contributors ?? []) ownerLinks.push(personLink(c, true));
+
+	const body = `    <section class="hero col-prose">
+      <div class="topical">
+        <a href="../../">← All plugins</a>
+        <span>·</span>
+        <span>${esc(entry.pluginName)}</span>
       </div>
-      <div class="cmd-row">
-        <div class="cmd-box">
-          <span>${esc(installCmdDisplay)}</span>
-          <button class="copy-btn" type="button" data-copy="${esc(installCmd)}">Copy</button>
-        </div>
+      <div class="hero-title-row">
+        ${inlineIcon(entry.slug, 48)}
+        <h1>${esc(entry.title)}</h1>
+        <span class="hero-badges">
+          <span class="version-pill">v${esc(entry.version)}</span>
+          <span class="tier-badge" style="background:color-mix(in srgb, ${tierVar} 14%, transparent);color:${tierVar}">${esc(tierLabel)}</span>
+        </span>
+      </div>
+      ${lead || `<p class="hero-lead">${esc(entry.description)}</p>`}
+      <div class="hero-meta">
+        ${ownerLinks.join("")}
+        <span class="stat-pill">Pi Roam ${esc(entry.compatibleVersions)}</span>
+        <span class="stat-pill">Facets: ${esc(entry.facets.join(", "))}</span>
+        <span class="stat-pill">Default: ${esc(entry.default)}</span>
       </div>
     </section>
-    <article class="prose" style="margin-top:2rem">${htmlBody}</article>
-    <section class="prose" style="margin-top:2rem">
+
+    <div class="cmd-box col-media">
+      <pre><code>${esc(installCmdLines)}</code></pre>
+      <button class="copy-btn" type="button" data-copy="${esc(installCmdCopy)}">Copy</button>
+    </div>
+
+    <article class="prose">${rest}</article>
+    <section class="prose">
       <h2>Changelog</h2>
       ${changelogHtml}
     </section>`;
@@ -940,7 +1028,7 @@ writeFileSync(
 		ogImage: "assets/og/design.svg",
 		rootRel: "../",
 		activeNav: "design",
-		body: `    <div class="col-prose"><div class="topical">Visual Specification</div></div>
+		body: `    <div class="col-prose"><div class="topical"><a href="../">← All plugins</a><span>·</span><span>Visual Specification</span></div></div>
     <article class="prose">${designHtml}</article>`,
 	}),
 );
@@ -955,10 +1043,11 @@ const shippedCardsHtml = catalog.plugins
 		const tierToken = meta ? TIER_COLOR_TOKEN[meta.tier] : "cyan";
 		const tierVar = `var(--pmw-${tierToken})`;
 		const ownerLogin = p.owner?.login ?? "";
-		const searchBlob = `${p.slug} ${p.title} ${p.pluginName} ${p.description} ${tierLabel} ${ownerLogin} ${p.tags.join(" ")}`.toLowerCase();
+		const searchBlob =
+			`${p.slug} ${p.title} ${p.pluginName} ${p.description} ${tierLabel} ${ownerLogin} ${p.tags.join(" ")}`.toLowerCase();
 		return `      <article class="card" data-status="shipped" data-tier="${esc(tierLabel)}" data-search="${esc(searchBlob)}">
         <div class="card-top">
-          <a href="plugins/${esc(p.slug)}/" aria-label="${esc(p.title)}">${inlineIcon(p.slug, 50)}</a>
+          <a href="plugins/${esc(p.slug)}/" aria-label="${esc(p.title)}">${inlineIcon(p.slug, 48)}</a>
           <div style="min-width:0">
             <div class="card-title-row">
               <a class="card-title" href="plugins/${esc(p.slug)}/">${esc(p.title)}</a>
@@ -983,10 +1072,11 @@ const roadmapCardsHtml = plannedItems
 		const tierToken = TIER_COLOR_TOKEN[item.tier];
 		const tierVar = `var(--pmw-${tierToken})`;
 		const issueHref = item.issueNumber !== null ? `${REPO_URL}/issues/${item.issueNumber}` : REPO_URL;
-		const searchBlob = `${item.slug} ${item.title} ${item.pluginName ?? ""} ${item.subtitle} ${item.summary} ${item.tierLabel}`.toLowerCase();
+		const searchBlob =
+			`${item.slug} ${item.title} ${item.pluginName ?? ""} ${item.subtitle} ${item.summary} ${item.tierLabel}`.toLowerCase();
 		return `      <article class="card roadmap-card" data-status="roadmap" data-tier="${esc(item.tierLabel)}" data-search="${esc(searchBlob)}">
         <div class="card-top">
-          ${inlineIcon(item.slug, 48)}
+          ${inlineIcon(item.slug, 46)}
           <div style="min-width:0">
             <div class="card-title-row">
               <a class="card-title" href="${esc(issueHref)}">${esc(item.title)}</a>
@@ -1004,33 +1094,30 @@ const roadmapCardsHtml = plannedItems
 const installRootCmd = `pi-roam plugin install ${catalog.source} --yes`;
 
 const indexBody = `    <section class="hero col-prose">
-      <div class="hero-head">
-        ${inlineIcon("brand", 64)}
-        <div style="min-width:0">
-          <div class="topical">
-            <span class="mosaic-pips" aria-hidden="true">
-              <span style="background:var(--pmw-coral)"></span>
-              <span style="background:var(--pmw-yellow)"></span>
-              <span style="background:var(--pmw-blue)"></span>
-              <span style="background:var(--pmw-cyan)"></span>
-            </span>
-            <span>Pi Roam Plugin Suite</span>
-          </div>
-          <h1>pi-roam-plugins</h1>
-          <p>Community and operator plugins for <strong>Pi Roam</strong>. Point your server once at this multi-plugin Git repository—every plugin ships with <code>"default": "off"</code> so you can inspect documentation and switch individual capabilities on or off without restarting.</p>
-        </div>
+      <div class="topical">
+        <span class="mosaic-pips" aria-hidden="true">
+          <span style="background:var(--pmw-coral)"></span>
+          <span style="background:var(--pmw-yellow)"></span>
+          <span style="background:var(--pmw-blue)"></span>
+          <span style="background:var(--pmw-cyan)"></span>
+        </span>
+        <span>Pi Roam Plugin Suite</span>
       </div>
-      <div class="cmd-row">
-        <div class="cmd-box">
-          <span>${esc(installRootCmd)}</span>
-          <button class="copy-btn" type="button" data-copy="${esc(installRootCmd)}">Copy</button>
-        </div>
+      <div class="hero-title-row">
+        ${inlineIcon("brand", 48)}
+        <h1>pi-roam-plugins</h1>
       </div>
-      <div class="stats-bar">
+      <p class="hero-lead">Community and operator plugins for <strong>Pi Roam</strong>. Point your server once at this multi-plugin Git repository—every plugin ships with <code>"default": "off"</code> so you can inspect documentation and switch individual capabilities on or off without restarting.</p>
+      <div class="hero-meta">
         <span class="stat-pill">${catalog.plugins.length} Available</span>
         <span class="stat-pill">${plannedItems.length} Planned</span>
       </div>
     </section>
+
+    <div class="cmd-box col-media">
+      <pre><code>${esc(installRootCmd)}</code></pre>
+      <button class="copy-btn" type="button" data-copy="${esc(installRootCmd)}">Copy</button>
+    </div>
 
     <div class="toolbar col-wide">
       <input class="search" id="q" type="search" placeholder="Filter plugins by name, capability, maintainer, or tier…"/>
@@ -1108,5 +1195,5 @@ writeFileSync(
 );
 
 console.log(
-	`Built light/dark system-adaptive catalog site in ./docs (${catalog.plugins.length} available, ${plannedItems.length} roadmap).`,
+	`Built light/dark system-adaptive catalog site in ./docs (v=${cssHash}, ${catalog.plugins.length} available, ${plannedItems.length} roadmap).`,
 );
