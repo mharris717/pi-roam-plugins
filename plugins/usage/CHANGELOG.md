@@ -1,5 +1,9 @@
 # Changelog
 
+## [0.1.1] - 2026-12-24
+
+- What the agent did with a tool reads as a short line in the session, such as **Read the usage ledger**, in place of the tool's full name and an id.
+
 ## [0.1.0] - 2026-12-23
 
 - Initial release of `rcarmo.usage` (`Usage`): an owner-only app with tokens, cache hit rate and API-equivalent cost per provider, model, workspace and session.

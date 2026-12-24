@@ -124,5 +124,14 @@ export const messages = schedulerPlugin.messages({
 		paneName: "Name",
 		make: "Create",
 		entryLabel: "Scheduled prompt",
+
+		cardList: "Listed scheduled tasks",
+		cardMake: "Made a scheduled task",
+		cardUpdate: "Changed a scheduled task",
+		cardPause: "Paused a scheduled task",
+		cardResume: "Resumed a scheduled task",
+		cardRunNow: "Ran a scheduled task now",
+		cardRuns: "Read a scheduled task's runs",
+		cardRemove: "Removed a scheduled task",
 	},
 });

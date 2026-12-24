@@ -1,5 +1,10 @@
 # Changelog
 
+## [0.1.1] - 2026-12-24
+
+- What the agent did with a tool reads as a short line in the session, such as **Searched the mail account**, in place of the tool's full name and an id.
+- The `list` tool's description says that it finds new mail, so an agent with many tools finds it.
+
 ## [0.1.0] - 2026-12-23
 
 - Initial release of `rcarmo.mail` (`Mail`): mailboxes that triage inbound email from `.eml` files, an IMAP folder or Microsoft 365, with statuses, notes, search and attachment extraction.

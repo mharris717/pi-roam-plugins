@@ -1,6 +1,6 @@
 {
 	"name": "@rcarmo/pi-roam-plugin-keepass",
-	"version": "0.1.0",
+	"version": "0.1.1",
 	"description": "Looks up, creates and rotates credentials, live TOTP codes and SSH keys in a KeePass .kdbx vault through keepass-mcp.",
 	"type": "module",
 	"license": "MIT",

@@ -4,6 +4,7 @@
 import { defineFacet, Translations } from "@earendil-works/pi-roam/v1";
 import { thingPage } from "@earendil-works/pi-roam/v1/web";
 import { entryRenderer, SessionParts, sidePart } from "@earendil-works/pi-roam/v1/web/transcript";
+import { toolCards } from "./cards.ts";
 import { ScheduledPrompt, TaskKind, TaskView } from "./contract.ts";
 import { SchedulesPane } from "./contract.web.ts";
 import { SchedulerIcon } from "./icon.tsx";
@@ -15,6 +16,7 @@ import { TASK_READ, TaskScreen } from "./task-view.tsx";
 
 export default defineFacet((_host, self) => {
 	self.contribute(Translations, messages.translations);
+	toolCards(self);
 	thingPage(self, TaskKind, {
 		title: messages.message("kindTitle"),
 		icon: SchedulerIcon,

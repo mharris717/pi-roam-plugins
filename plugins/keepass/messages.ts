@@ -5,6 +5,8 @@ import { keepassPlugin } from "./plugin.ts";
 export const messages = keepassPlugin.messages({
 	en: {
 		kindTitle: "KeePass vault",
+		// A host often runs other services too, so its name alone would not tell them apart.
+		nameOn: (host: string) => `KeePass on ${host}`,
 		viewTitle: "Entries",
 		tickRead: "Look up",
 		tickUse: "Use secrets and codes",

@@ -9,6 +9,9 @@ export const messages = browserPlugin.messages({
 		tickWatch: "Watch",
 		tickControl: "Control",
 
+		// Several services on one host would otherwise all be named by it.
+		browserName: (host: string) => `Browser: ${host}`,
+		displayName: (host: string) => `Display: ${host}`,
 		homeLabel: "Home page",
 		homePlaceholder: "https://example.com",
 		homeMissing: "Enter a web address, such as https://example.com",
@@ -72,5 +75,21 @@ export const messages = browserPlugin.messages({
 		displayNeedsPassword: "The display asks for a password. Make it again with one.",
 		displayBadPassword: "The display refused the password.",
 		displayNoSecurity: "The display only offers sign-ins Pi Roam does not support.",
+
+		cardMake: "Made a browser",
+		cardListTabs: "Listed the browser's tabs",
+		cardOpen: "Opened a browser tab",
+		cardNavigate: "Went to a page",
+		cardTravel: "Moved in the tab's history",
+		cardInspect: "Read the page",
+		cardScreenshot: "Took a screenshot of the page",
+		cardWaitFor: "Waited for the page",
+		cardConsole: "Read the page's console",
+		cardClick: "Clicked in the page",
+		cardHover: "Pointed at the page",
+		cardType: "Typed in the page",
+		cardPress: "Pressed a key in the page",
+		cardClose: "Closed a browser tab",
+		cardStop: "Stopped the browser",
 	},
 });

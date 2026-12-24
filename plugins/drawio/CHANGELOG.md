@@ -1,3 +1,9 @@
+## [0.1.2]
+
+### Changed
+
+- What the agent did with a tool reads as a short line in the session, such as **Checked a diagram**, in place of the tool's full name and an id.
+
 ## [0.1.1]
 
 ### Fixed

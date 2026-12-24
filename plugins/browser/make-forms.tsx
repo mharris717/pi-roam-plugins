@@ -27,7 +27,7 @@ export function BrowserMake({ onState, blocked, prefill }: MakeProps<BrowserInpu
 		(): MakeState<BrowserInput> =>
 			url === undefined
 				? { kind: "missing", line: t("homeMissing") }
-				: { kind: "ready", input: { home: url }, name: new URL(url).hostname },
+				: { kind: "ready", input: { home: url }, name: t("browserName", new URL(url).host) },
 		[url, t],
 	);
 	return (
@@ -76,20 +76,21 @@ export function DisplayMake({ workspace, onState, blocked, prefill }: MakeProps<
 		return () => clearTimeout(timer);
 	}, [password, ready]);
 	const name = host.trim();
+	const title = name === "" ? name : t("displayName", name);
 	const named = /^[A-Za-z0-9_.:-]+$/.test(name);
 	const number = port.trim() === "" ? VNC_PORT : Number(port);
 	const numbered = Number.isInteger(number) && number > 0 && number < 65_536;
 	const handle = staged?.password === password ? staged.handle : undefined;
 	useMakeState(onState, (): MakeState<DisplayInput> => {
-		if (!named) return { kind: "missing", line: t("hostMissing"), name };
-		if (!numbered) return { kind: "missing", line: t("portMissing"), name };
+		if (!named) return { kind: "missing", line: t("hostMissing"), name: title };
+		if (!numbered) return { kind: "missing", line: t("portMissing"), name: title };
 		const address = { host: name, port: number };
-		if (password === "") return { kind: "ready", input: { address }, name };
-		if (handle !== undefined) return { kind: "ready", input: { address, password: handle }, name };
+		if (password === "") return { kind: "ready", input: { address }, name: title };
+		if (handle !== undefined) return { kind: "ready", input: { address, password: handle }, name: title };
 		return drafting.kind === "unavailable"
-			? { kind: "missing", line: drafting.why ?? t("draftUnavailable"), name }
-			: { kind: "waiting", name };
-	}, [name, named, number, numbered, password, handle, drafting, t]);
+			? { kind: "missing", line: drafting.why ?? t("draftUnavailable"), name: title }
+			: { kind: "waiting", name: title };
+	}, [name, title, named, number, numbered, password, handle, drafting, t]);
 	return (
 		<Stack align="stretch" gap="small">
 			<Field.Root invalid={name !== "" && !named}>

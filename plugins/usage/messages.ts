@@ -87,5 +87,7 @@ export const messages = usagePlugin.messages({
 		sessionsHeading: "Most expensive sessions",
 		session: "Session",
 		unknownSession: "Deleted session",
+
+		cardRead: "Read the usage ledger",
 	},
 });

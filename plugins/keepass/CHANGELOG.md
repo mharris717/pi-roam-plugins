@@ -1,5 +1,11 @@
 # Changelog
 
+## [0.1.1]
+
+- A new vault is named **KeePass on host** in place of the bare host.
+- A request to replace a password shows KeePass's icon in the Inbox.
+- The `code` tool's description names one-time codes, so an agent with many tools finds it.
+
 ## [0.1.0]
 
 - Add KeePass vaults over a keepass-mcp server or a local keepass-mcp program: search by folder, live TOTP codes, SSH and TLS key inspection, and per-field reveal, for people and agents.

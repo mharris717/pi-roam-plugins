@@ -1,6 +1,6 @@
 {
 	"name": "@rcarmo/pi-roam-plugin-mail",
-	"version": "0.1.0",
+	"version": "0.1.1",
 	"description": "Read .eml files, triage and file mail from IMAP or Microsoft 365, and send drafts only after a person approves them.",
 	"type": "module",
 	"license": "MIT",

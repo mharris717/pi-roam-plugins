@@ -92,7 +92,7 @@ function list() {
 	return defineTool({
 		name: "list",
 		description:
-			`Lists a mailbox's messages, the newest first (${MAILBOX_FROM}): by triage \`status\`, by the words of \`query\` ` +
+			`Lists a mailbox's messages, such as new mail in its inbox, the newest first (${MAILBOX_FROM}): by triage \`status\`, by the words of \`query\` ` +
 			"(all of them, in the sender, subject, first line or note), from after message `after`. Answers " +
 			`\`{ rows, more, counts }\`. ${UNTRUSTED}`,
 		parameters: obj({

@@ -16,6 +16,7 @@ import {
 import { switchesPage } from "@earendil-works/pi-roam/v1/web/harness";
 import { SessionParts, type SideCommandsProps, sidePart } from "@earendil-works/pi-roam/v1/web/transcript";
 import { UsageAppView } from "./app.tsx";
+import { toolCards } from "./cards.ts";
 import { LEDGER_SWITCHES, LedgerKind, UsageApp } from "./contract.ts";
 import { UsagePane } from "./contract.web.ts";
 import { UsageIcon } from "./icon.tsx";
@@ -37,6 +38,7 @@ export const OpenSessionUsageCommand: Command = {
 
 export default defineFacet((_host, self) => {
 	self.contribute(Translations, messages.translations);
+	toolCards(self);
 	appView(self, {
 		id: UsageApp,
 		title: messages.message("title"),

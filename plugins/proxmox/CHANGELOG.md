@@ -1,5 +1,9 @@
 # Changelog
 
+## [0.1.1] - 2026-12-24
+
+- What the agent did with a tool reads as a short line in the session, such as **Ran Proxmox workflow vm.restart**, in place of the tool's full name and an id.
+
 ## [0.1.0] - 2026-12-23
 
 - Initial release of `rcarmo.proxmox` (`Proxmox`): live Proxmox VE cluster dashboard with nodes, virtual machines, containers, storage and recent tasks.

@@ -190,5 +190,11 @@ export const messages = proxmoxPlugin.messages({
 		problem_unauthorized: (detail: string) => `Proxmox refuses the token: ${detail}`,
 		problem_forbidden: (detail: string) => `The token lacks a permission: ${detail}`,
 		problem_error: (detail: string) => `Proxmox answered: ${detail}`,
+
+		cardDiscover: "Looked over the Proxmox cluster",
+		cardCapabilities: "Listed Proxmox workflows",
+		cardWorkflowHelp: "Read about Proxmox workflow",
+		cardWorkflow: "Ran Proxmox workflow",
+		cardRequest: "Sent a Proxmox request",
 	},
 });

@@ -9,6 +9,7 @@ import {
 	SessionParts,
 	sidePart,
 } from "@earendil-works/pi-roam/v1/web/transcript";
+import { toolCards } from "./cards.ts";
 import { GoalKind, GoalScreen, GoalTold, GoalTurn } from "./contract.ts";
 import { GoalPane } from "./contract.web.ts";
 import { GOAL_READ, GoalScreenView } from "./goal-card.tsx";
@@ -21,6 +22,7 @@ import { goalsPlugin } from "./plugin.ts";
 
 export default defineFacet((_host, self) => {
 	self.contribute(Translations, messages.translations);
+	toolCards(self);
 	thingPage(self, GoalKind, {
 		title: messages.message("kindTitle"),
 		icon: GoalsIcon,

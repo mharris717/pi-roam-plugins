@@ -279,7 +279,7 @@ function make(here: SessionObjects["here"]) {
 	return defineTool({
 		name: "make",
 		description:
-			"Makes a scheduled task: `prompt` sent to `session` (your own when left out) on `schedule` in `timezone` " +
+			"Makes a scheduled task, such as a reminder or a nightly job: `prompt` sent to `session` (your own when left out) on `schedule` in `timezone` " +
 			'(read this namespace\'s instructions first: `api("rcarmo__scheduler__task")`). It lives in your session, or in ' +
 			`a place (${WORKSPACE_FROM}). Answers \`{ task }\`. ${MAKER_NOTE}`,
 		parameters: obj({

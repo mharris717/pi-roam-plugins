@@ -79,5 +79,11 @@ export const messages = goalsPlugin.messages({
 		sessionOnly: "A goal belongs in a session: open a session and set it there.",
 		oneGoal: "This session already has an unfinished goal: stop it first.",
 		personTurns: "Only a person can set a goal without a turn limit.",
+
+		cardMake: "Set a goal",
+		cardRead: "Read the goal",
+		cardCheckpoint: "Reported on the goal",
+		cardBlock: "Marked the goal as blocked",
+		cardComplete: "Asked to complete the goal",
 	},
 });

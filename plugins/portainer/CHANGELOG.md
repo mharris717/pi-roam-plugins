@@ -1,5 +1,10 @@
 # Changelog
 
+## [0.1.1] - 2026-12-24
+
+- What the agent did with a tool reads as a short line in the session, such as **Restarted container shop-web**, in place of the tool's full name and an id.
+- A new endpoint is named **Portainer on host** in place of the bare host.
+
 ## [0.1.0] - 2026-12-23
 
 - Initial release of `rcarmo.portainer` (`Portainer`): a Portainer endpoint with its API key kept by `pi.secrets`, a connection test, and permissions from See the fleet to raw API requests.

@@ -205,5 +205,22 @@ export const messages = mailPlugin.messages({
 		skippedMail: (count: number) =>
 			`${count} ${count === 1 ? "message was" : "messages were"} skipped: over 25 MiB or not readable`,
 		connectionFailed: (why: string) => `Connection failed: ${why}`,
+
+		cardList: "Listed mail",
+		cardRead: "Read a message",
+		cardSetStatus: "Set a message's status",
+		cardSetNote: "Wrote a note on a message",
+		cardCheck: "Checked for new mail",
+		cardFolders: "Listed mail folders",
+		cardSearch: "Searched the mail account",
+		cardFetch: "Fetched a message",
+		cardFlag: "Flagged messages",
+		cardMove: "Moved messages to",
+		cardImport: "Imported a mail file",
+		cardSaveAttachment: "Saved an attachment",
+		cardOutbox: "Read the outbox",
+		cardCreateDraft: "Wrote a draft email",
+		cardChangeDraft: "Changed a draft email",
+		cardAskSend: "Asked to send an email",
 	},
 });

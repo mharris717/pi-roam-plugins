@@ -1,5 +1,10 @@
 # Changelog
 
+## [0.1.2] - 2026-12-24
+
+- What the agent did with a tool reads as a short line in the session, such as **Searched Dream notes**, in place of the tool's full name and an id.
+- The `query` tool's description says that it tells what earlier sessions did and decided, so an agent with many tools finds it.
+
 ## [0.1.1] - 2026-12-24
 
 - Dreams read what a schedule or a goal had an agent do, shown as automatic, so the answers make sense. What a person wrote in a chat app is read as a person's.

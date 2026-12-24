@@ -1,5 +1,11 @@
 # Changelog
 
+## [0.1.1] - 2026-12-24
+
+- What the agent did with a tool reads as a short line in the session, such as **Opened a browser tab https://shop.example**, in place of the tool's full name and an id.
+- A line shows an address without its user, query and fragment, and never what was typed.
+- A new browser is named **Browser: host** and a new display **Display: host**, so another plugin's tab on the same host isn't mistaken for it.
+
 ## [0.1.0] - 2026-12-23
 
 - Initial release of `rcarmo.browser` (`Browser`): managed Chromium browsers beside a session, with a live view, tabs, an address bar, and mouse, keyboard and touch input for people with the **Control** permission.

@@ -6,6 +6,7 @@ import { fileTypes } from "@earendil-works/pi-roam/v1/files";
 import { requestForm, thingPage } from "@earendil-works/pi-roam/v1/web";
 import { fileViewer } from "@earendil-works/pi-roam/v1/web/files";
 import { ApprovalForm } from "./approval-form.tsx";
+import { toolCards } from "./cards.ts";
 import { EML_TYPE, MailboxKind, MailboxView, SendApproval } from "./contract.ts";
 import { EmlViewer } from "./eml-viewer.tsx";
 import { MailIcon } from "./icon.tsx";
@@ -42,4 +43,5 @@ export default defineFacet((_host, self) => {
 	});
 	fileTypes(self, [EML_TYPE]);
 	self.contribute(Translations, messages.translations);
+	toolCards(self);
 });

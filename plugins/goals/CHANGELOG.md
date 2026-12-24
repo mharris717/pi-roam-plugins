@@ -1,5 +1,10 @@
 # Changelog
 
+## [0.1.2] - 2026-12-24
+
+- What the agent did with a tool reads as a short line in the session, such as **Set a goal**, in place of the tool's full name and an id.
+- The `make` tool's description says when to use it, so an agent with many tools finds it.
+
 ## [0.1.1] - 2026-12-24
 
 - Fixed scheduled prompts and messages from chat apps that waited behind a turn: they are answered once a limit or a Stop cuts that turn off, not only at the next message.

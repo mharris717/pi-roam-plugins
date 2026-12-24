@@ -30,6 +30,9 @@ export const messages = drawioPlugin.messages({
 		toolsHidden: "Disabled here: agents here and below get no diagram tools.",
 		toolValidate: "Check diagram XML",
 		toolInspect: "Outline pages, shapes and connectors",
+
+		cardValidate: "Checked a diagram",
+		cardInspect: "Read a diagram's pages and shapes",
 	},
 	de: {
 		viewer: "Diagramm",
@@ -57,5 +60,8 @@ export const messages = drawioPlugin.messages({
 		toolsHidden: "Hier deaktiviert: Agenten hier und darunter bekommen keine Diagrammwerkzeuge.",
 		toolValidate: "Diagramm-XML prüfen",
 		toolInspect: "Seiten, Formen und Verbinder auflisten",
+
+		cardValidate: "Diagramm geprüft",
+		cardInspect: "Seiten und Formen eines Diagramms gelesen",
 	},
 });

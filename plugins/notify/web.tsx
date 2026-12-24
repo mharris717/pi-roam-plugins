@@ -4,6 +4,7 @@
 import { defineFacet, Translations } from "@earendil-works/pi-roam/v1";
 import { thingPage } from "@earendil-works/pi-roam/v1/web";
 import { composerPart } from "@earendil-works/pi-roam/v1/web/transcript";
+import { toolCards } from "./cards.ts";
 import { PushKind } from "./contract.ts";
 import { NotifyIcon } from "./icon.tsx";
 import { messages } from "./messages.ts";
@@ -23,4 +24,5 @@ export default defineFacet((_host, self) => {
 	});
 	composerPart(self, { slot: "below", part: notifyPlugin.id("viewing"), component: ViewingPart });
 	self.contribute(Translations, messages.translations);
+	toolCards(self);
 });

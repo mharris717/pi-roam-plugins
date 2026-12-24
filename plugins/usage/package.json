@@ -1,6 +1,6 @@
 {
 	"name": "@rcarmo/pi-roam-plugin-usage",
-	"version": "0.1.0",
+	"version": "0.1.1",
 	"description": "Token and cost ledger per provider, model, workspace and session, with prompt-cache re-bill diagnostics and a monthly budget for Pi Roam.",
 	"type": "module",
 	"license": "MIT",

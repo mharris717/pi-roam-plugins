@@ -97,5 +97,8 @@ export const messages = dreamPlugin.messages({
 		causeInterrupted: "The server stopped while it ran.",
 		causeStopped: "It was stopped before it was done.",
 		causeFailed: "Something went wrong.",
+
+		cardQuery: "Searched Dream notes",
+		cardGet: "Read a passage of Dream notes",
 	},
 });

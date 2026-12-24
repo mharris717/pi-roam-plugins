@@ -244,5 +244,16 @@ export const messages = resticPlugin.messages({
 		savePolicy: "Save policy",
 		badWithin: "Use a time such as 30d, 6m or 1y6m for Keep within.",
 		badNumber: "Use whole numbers from 0 to 9999.",
+
+		cardSnapshots: "Listed backup snapshots",
+		cardList: "Listed a snapshot's folder",
+		cardDiff: "Compared two snapshots",
+		cardRetention: "Checked the backups against the retention policy",
+		cardBackup: "Started a backup",
+		cardCheck: "Started a check of the backups",
+		cardDrill: "Started a restore drill",
+		cardRestore: "Started a restore",
+		cardCancel: "Cancelled the backup run",
+		cardStatus: "Read the backups' state",
 	},
 });

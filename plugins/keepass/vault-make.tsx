@@ -26,7 +26,8 @@ type Draft = {
 const EMPTY: Draft = { kind: "http", url: "", webUrl: "", command: "keepass-mcp", vault: "", keyFile: "" };
 
 type Checked =
-	| { readonly kind: "ready"; readonly source: VaultSource; readonly name: string }
+	| { readonly kind: "ready"; readonly source: VaultSource; readonly host: string }
+	| { readonly kind: "ready"; readonly source: VaultSource; readonly host?: undefined; readonly name: string }
 	| { readonly kind: "missing"; readonly key: "missingUrl" | "missingVault" | "missingCommand" | "badKeyFile" };
 
 function checked(draft: Draft): Checked {
@@ -36,7 +37,7 @@ function checked(draft: Draft): Checked {
 		if (url === null || !/^https?:$/.test(url.protocol)) return { kind: "missing", key: "missingUrl" };
 		if (webUrl !== "" && !URL.canParse(webUrl)) return { kind: "missing", key: "missingUrl" };
 		const source: VaultSource = { kind: "http", url: url.href, ...(webUrl === "" ? {} : { webUrl }) };
-		return { kind: "ready", source, name: url.hostname };
+		return { kind: "ready", source, host: url.hostname };
 	}
 	const command = draft.command.trim();
 	const vault = draft.vault.trim();
@@ -57,7 +58,11 @@ export function VaultMake({ onState }: MakeProps<{ source: VaultSource }>) {
 		onState,
 		() =>
 			result.kind === "ready"
-				? { kind: "ready", input: { source: result.source }, name: result.name }
+				? {
+						kind: "ready",
+						input: { source: result.source },
+						name: result.host === undefined ? result.name : t("nameOn", result.host),
+					}
 				: { kind: "missing", line: t(result.key) },
 		[result, t],
 	);

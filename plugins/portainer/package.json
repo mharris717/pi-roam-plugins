@@ -1,6 +1,6 @@
 {
 	"name": "@rcarmo/pi-roam-plugin-portainer",
-	"version": "0.1.0",
+	"version": "0.1.1",
 	"description": "Docker fleet overview, live container logs, Compose stack redeploys, and rollback-safe container upgrades through a Portainer server.",
 	"type": "module",
 	"license": "MIT",

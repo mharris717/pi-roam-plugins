@@ -2,6 +2,7 @@
 
 import { defineFacet, Translations } from "@earendil-works/pi-roam/v1";
 import { thingPage } from "@earendil-works/pi-roam/v1/web";
+import { toolCards } from "./cards.ts";
 import { EndpointKind, FleetView } from "./contract.ts";
 import { EndpointMake, EndpointSettings, EndpointStatus, SETTINGS_READ } from "./endpoint-settings.tsx";
 import { FLEET_READ, FleetScreen } from "./fleet.tsx";
@@ -26,4 +27,5 @@ export default defineFacet((_host, self) => {
 		make: { component: EndpointMake },
 	});
 	self.contribute(Translations, messages.translations);
+	toolCards(self);
 });

@@ -47,6 +47,6 @@ export default defineFacet((_host, self) => {
 	for (const [tool, verb] of CARDS) {
 		toolCard(self, agentTool(VaultKind.name, tool), { describe: () => ({ kind: "read", verb, object: undefined }) });
 	}
-	requestForm(self, RotateApproval);
+	requestForm(self, RotateApproval, undefined, { icon: KeepassIcon });
 	self.contribute(Translations, messages.translations);
 });

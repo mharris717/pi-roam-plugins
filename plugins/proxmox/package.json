@@ -1,6 +1,6 @@
 {
 	"name": "@rcarmo/pi-roam-plugin-proxmox",
-	"version": "0.1.0",
+	"version": "0.1.1",
 	"description": "Proxmox VE cluster status dashboard, QEMU and LXC lifecycle controls, snapshot management, and safety-gated agent tools.",
 	"type": "module",
 	"license": "MIT",

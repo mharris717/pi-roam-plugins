@@ -141,5 +141,7 @@ export const messages = notifyPlugin.messages({
 		noteSession: "A session",
 		noteTestTitle: "Pi Roam test",
 		noteTest: "Notifications from this channel work.",
+
+		cardSend: "Sent a notification",
 	},
 });
