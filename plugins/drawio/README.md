@@ -58,6 +58,7 @@ draw.io is under the Apache License 2.0; its icons and stencils may not be used 
 ## Good to know
 
 - Pi Roam's own Canvas is the quicker choice for a sketch in a conversation. Use this plugin when the diagram should be a `.drawio` file that other tools open too.
+- A save checks the file for newer edits right before it lands. An agent's write that hits the few milliseconds in between is overwritten, because Pi Roam's file access has no way to save only if the file is unchanged. If an agent says it made an edit you can't see, ask it to look at the file again.
 - The editor can't print or export a PDF, because it may not write into a window outside its frame, so those menu entries are hidden. Export an SVG or PNG and print that. draw.io's page of keyboard shortcuts is not included.
 - Pi Roam picks a viewer by a file name's last extension, so with this plugin on every `.svg` file opens as a picture or diagram first. **Source** is still in the viewer menu.
 - An agent that edits the diagram inside an `.svg` file changes the diagram, not the picture around it. The picture is drawn again on the next save from the editor. Prefer `.drawio` for diagrams that agents edit.

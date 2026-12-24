@@ -17,6 +17,8 @@ function world(text: string | undefined, options: { editable?: boolean; blank?: 
 		states: [] as SyncState[],
 		refuse: undefined as string | undefined,
 		beforeWrite: undefined as (() => void) | undefined,
+		/** Someone writes while the editor asks where to save. */
+		whileAsking: undefined as (() => void) | undefined,
 		/** The person draws in the moment a merge reaches the editor. */
 		beforeApply: undefined as (() => void) | undefined,
 		agent(next: string | undefined) {
@@ -61,11 +63,16 @@ function world(text: string | undefined, options: { editable?: boolean; blank?: 
 				return w.text === undefined ? undefined : `${version}`;
 			},
 			read: async () => w.text!,
-			write: async (next) => {
+			writer: async () => {
 				if (w.refuse !== undefined) throw new Error(w.refuse);
-				w.writes++;
-				w.text = next;
-				version++;
+				const hook = w.whileAsking;
+				w.whileAsking = undefined;
+				hook?.();
+				return async (next) => {
+					w.writes++;
+					w.text = next;
+					version++;
+				};
 			},
 		},
 		editable: options.editable ?? true,
@@ -139,6 +146,15 @@ describe("a diagram file and its editor", () => {
 		w.draw(file(shape("a", "A", 70)));
 		await sync.look();
 		await holds(w.text, file(shape("a", "A", 70), shape("b", "B")));
+	});
+
+	it("merges a write that lands while it asks where to save", async () => {
+		const { w, sync } = await opened(A);
+		w.whileAsking = () => w.agent(file(shape("a", "A"), shape("b", "B")));
+		w.draw(file(shape("a", "A", 70)));
+		await sync.look();
+		await holds(w.text, file(shape("a", "A", 70), shape("b", "B")));
+		assert.equal(w.writes, 1);
 	});
 
 	it("keeps what the person draws while an agent's edit is being shown", async () => {

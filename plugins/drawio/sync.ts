@@ -10,11 +10,14 @@ import { type DiagramFile, readDiagram, same, withDiagram, writeDiagram } from "
 import { mergeDiagrams } from "./merge.ts";
 import type { XmlElement } from "./xml.ts";
 
-/** The file: what tells one writing of it from another (none: it is gone), its text, and landing it whole. */
+/**
+ * The file: what tells one writing of it from another (none: it is gone), its text, and what lands a text whole, once.
+ * That is asked for ahead, so that little time passes between the last look at the file and the landing.
+ */
 export type FilePort = {
 	stamp(): Promise<string | undefined>;
 	read(): Promise<string>;
-	write(text: string): Promise<void>;
+	writer(): Promise<(text: string) => Promise<void>>;
 };
 
 /** The editor, answering its diagram as it spells it. */
@@ -174,16 +177,18 @@ export class DiagramSync {
 		if (!this.#editable) return;
 		this.#say({ kind: "saving" });
 		const text = await this.#textOf(theirs, target, editor);
+		const land = await this.#file.writer();
 		// Written meanwhile by someone else: their text is merged first.
 		if ((await this.#file.stamp()) !== this.#stamp) {
 			this.#again = true;
 			return;
 		}
-		await this.#file.write(text);
+		await land(text);
 		const written = (await readDiagram(text))!;
 		this.#theirs = written;
 		this.#text = text;
-		// Whatever was written between the check and the landing is read at the next look.
+		// Read anew at the next look: someone may have written since. What they wrote between the check and the landing is
+		// lost, though: Pi Roam's files have no write that asks whether the file is still the one read.
 		this.#stamp = undefined;
 		if (this.#editor === editor && this.#held !== undefined) this.#held = written.root;
 		this.#shown = this.#spelled ?? this.#pending ?? this.#shown;

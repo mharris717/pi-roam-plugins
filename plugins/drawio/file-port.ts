@@ -44,11 +44,13 @@ export function filePort(held: Held<typeof Files>, path: string, call: Call, ref
 				if (!response.ok) throw new Error(refused());
 				return await response.text();
 			}),
-		write: (text) =>
-			call(async (ctx) => {
-				const { url } = await files.upload({ folder, name }, ctx);
-				const response = await fetch(url, { method: "PUT", body: text, signal: ctx.abortSignal });
-				if (!response.ok) throw new Error(refused());
-			}),
+		writer: async () => {
+			const { url } = await call((ctx) => files.upload({ folder, name }, ctx));
+			return (text) =>
+				call(async (ctx) => {
+					const response = await fetch(url, { method: "PUT", body: text, signal: ctx.abortSignal });
+					if (!response.ok) throw new Error(refused());
+				});
+		},
 	};
 }
