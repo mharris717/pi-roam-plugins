@@ -1,0 +1,32 @@
+{
+	"name": "@rcarmo/pi-roam-plugin-portainer",
+	"version": "0.1.0",
+	"description": "Docker fleet overview, live container logs, Compose stack redeploys, and rollback-safe container upgrades through a Portainer server.",
+	"type": "module",
+	"license": "MIT",
+	"homepage": "https://rcarmo.github.io/pi-roam-plugins/plugins/portainer/",
+	"exports": {
+		"./contract": "./contract.ts"
+	},
+	"engines": {
+		"node": ">=26.15.1"
+	},
+	"peerDependencies": {
+		"@earendil-works/pi-roam": "^1.10.0"
+	},
+	"devDependencies": {
+		"@earendil-works/pi-roam": "^1.11.0"
+	},
+	"roam": {
+		"owner": "rcarmo",
+		"contributors": [],
+		"tags": [
+			"compose",
+			"containers",
+			"docker",
+			"infrastructure",
+			"portainer",
+			"stacks"
+		]
+	}
+}

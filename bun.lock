@@ -43,6 +43,16 @@
         "@earendil-works/pi-roam": "^1.10.0",
       },
     },
+    "plugins/portainer": {
+      "name": "@rcarmo/pi-roam-plugin-portainer",
+      "version": "0.1.0",
+      "devDependencies": {
+        "@earendil-works/pi-roam": "^1.11.0",
+      },
+      "peerDependencies": {
+        "@earendil-works/pi-roam": "^1.10.0",
+      },
+    },
     "plugins/powertoys": {
       "name": "@rcarmo/pi-roam-plugin-powertoys",
       "version": "0.2.2",
@@ -340,6 +350,8 @@
     "@rcarmo/pi-roam-plugin-images": ["@rcarmo/pi-roam-plugin-images@workspace:plugins/images"],
 
     "@rcarmo/pi-roam-plugin-keepass": ["@rcarmo/pi-roam-plugin-keepass@workspace:plugins/keepass"],
+
+    "@rcarmo/pi-roam-plugin-portainer": ["@rcarmo/pi-roam-plugin-portainer@workspace:plugins/portainer"],
 
     "@rcarmo/pi-roam-plugin-powertoys": ["@rcarmo/pi-roam-plugin-powertoys@workspace:plugins/powertoys"],
 
