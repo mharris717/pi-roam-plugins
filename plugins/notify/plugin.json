@@ -1,0 +1,10 @@
+{
+	"$schema": "https://pi.dev/schemas/pi-roam-plugin.schema.json",
+	"name": "rcarmo.notify",
+	"version": "0.1.0",
+	"title": "Notify",
+	"description": "Sends Pushover, ntfy, Web Push, and webhook alerts when sessions finish, fail, or need you, with priorities and quiet hours.",
+	"icon": "bolt",
+	"requires": ["pi.harness", "pi.secrets", "pi.sessions", "pi.transcript"],
+	"default": "off"
+}
