@@ -174,6 +174,15 @@ export default defineFacet((host) => {
 					if (caller.kind !== "person") throw forbidden("dream: only a person changes the settings");
 					const moved = location === undefined ? {} : { location: await placed(workspace, location, caller, ctx) };
 					const before = config.value.value;
+					const folderMoved =
+						moved.location !== undefined &&
+						(moved.location.machine !== before.location?.machine ||
+							moved.location.folder !== before.location.folder);
+					if (folderMoved) {
+						(await theService(ctx)).checkIdle(thing);
+						// The last Dream's backups are in the old folder: it can't be undone in the new one.
+						await record.update((now) => ({ ...now, changes: null }), ctx);
+					}
 					const nightly = patch.nightly ?? before.nightly;
 					const at = patch.nightlyAt ?? before.nightlyAt;
 					// Whoever turns it on or moves it is the person it reads for, from the next slot on.

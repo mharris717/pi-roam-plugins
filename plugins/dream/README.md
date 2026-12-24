@@ -60,7 +60,8 @@ Agents search them`"]
 ## Limits
 
 - A nightly Dream runs as the person who turned it on and reads only sessions that person can read. Private and archived sessions are left out, and so are subagents' conversations.
-- One Dream reads at most 240,000 characters of sessions and 40,000 of any one session, whose newest words it keeps. Sessions that don't fit wait for the next Dream.
+- One Dream reads at most 240,000 characters of sessions and 40,000 of any one session, whose newest words it keeps. Sessions that don't fit are counted on the page, and the next Dream reads them first.
+- Undo ends when the notes move to another folder: the backups stay in the old one.
 - Notes are `.md` files up to 1 MB, at most 5,000 in a folder. Hidden files and links are ignored.
 
 ## Installation

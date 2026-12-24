@@ -60,6 +60,7 @@ export const messages = dreamPlugin.messages({
 		dreamsHeading: "Dreams",
 		startedBy: "Started",
 		sessionsRead: "Sessions read",
+		sessionsWaiting: "Sessions left for the next Dream",
 		notesWritten: "Notes written",
 		notesPruned: "Notes pruned",
 		refusedHeading: "Changes left out",

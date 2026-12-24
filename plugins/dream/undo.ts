@@ -2,9 +2,9 @@
 
 import type { Context } from "@earendil-works/pi-roam/v1";
 import type { Changes } from "./book.ts";
-import { NoteChanged, type NotesFolder } from "./notes-folder.ts";
+import { isOfPath, NoteChanged, type NotesFolder } from "./notes-folder.ts";
 
-/** Takes `changes` back in `folder`; answers the paths left as they are, changed since. */
+/** Takes `changes` back in `folder`; answers the paths left as they are: changed since, or without a backup. */
 export async function takeBack(
 	folder: NotesFolder,
 	{ stamp, files }: Omit<Changes, "at">,
@@ -14,10 +14,14 @@ export async function takeBack(
 	for (const { path, revision, before } of files) {
 		try {
 			// Each checks that the file is still the one the Dream left.
-			if (before) await folder.write(path, await folder.backedUp(path, stamp, context), revision, context);
-			else if (revision !== null) await folder.remove(path, revision, context);
+			if (before) {
+				const text = await folder.backedUp(path, stamp, context);
+				if (text === undefined) kept.push(path);
+				else await folder.write(path, text, revision, context);
+			} else if (revision !== null) await folder.remove(path, revision, context);
 		} catch (error) {
-			if (!(error instanceof NoteChanged)) throw error;
+			context.abortSignal?.throwIfAborted();
+			if (!(error instanceof NoteChanged) && !isOfPath(error)) throw error;
 			kept.push(path);
 		}
 	}

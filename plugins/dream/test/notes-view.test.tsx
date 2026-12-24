@@ -38,6 +38,7 @@ const DONE: DreamResult = {
 	startedAt: AT,
 	endedAt: AT,
 	sessions: 3,
+	waiting: 2,
 	written: ["topics/db.md", "MEMORY.md"],
 	pruned: ["topics/old.md"],
 	refused: ["huge.md: it was not shown whole"],
@@ -159,7 +160,13 @@ it("shows the phase of a Dream under way, and stops it", async () => {
 
 it("shows what a Dream wrote, pruned and left out, and why one failed", async () => {
 	status.set({ ...IDLE, last: DONE, lastDreamAt: AT });
-	for (const text of ["topics/db.md", "topics/old.md", "huge.md: it was not shown whole", "Nightly"]) {
+	for (const text of [
+		"topics/db.md",
+		"topics/old.md",
+		"huge.md: it was not shown whole",
+		"Nightly",
+		"Sessions left for the next Dream",
+	]) {
 		await page.screen.findByText(text);
 	}
 	assert.ok(document.querySelector("[data-dream-session]") === null, "a finished Dream's session is archived");

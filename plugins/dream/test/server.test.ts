@@ -2,7 +2,7 @@
 // to notes on disk, what it never reads or overwrites, the nightly round, failures, and a restart.
 import assert from "node:assert/strict";
 import { existsSync } from "node:fs";
-import { mkdir, readdir, rename, stat, symlink, utimes, writeFile } from "node:fs/promises";
+import { mkdir, mkdtemp, readdir, realpath, rename, stat, symlink, utimes, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, beforeEach, describe, it } from "node:test";
@@ -304,6 +304,66 @@ describe("a Dream", () => {
 		assert.ok((await w.read("huge.md")).startsWith("# Huge"));
 		assert.ok(!existsSync(join(w.folder, "../out.md")));
 		assert.equal(await w.read("new/one.md"), "# One\n");
+	});
+
+	it("leaves out a note whose place the folder refuses, and goes on with the others", async () => {
+		const outside = await mkdtemp(join(tmpdir(), "dream-outside-"));
+		await symlink(outside, join(w.folder, "linked"));
+		await writeFile(join(outside, "MEMORY.md"), "Theirs.\n");
+		await symlink(join(outside, "MEMORY.md"), join(w.folder, "MEMORY.md"));
+		await w.write("topics/deploys.md", "# Deploys\n");
+		await w.session("Work", "Remember this.", ["Yes."]);
+		const model = await w.model([
+			`${JOURNAL}<note path="linked/evil.md">\nx\n</note>\n<note path="topics/deploys.md/x.md">\nx\n</note>\n<note path="good.md">\n# Good\n</note>`,
+		]);
+		const notes = await w.notes({ model });
+		const result = await w.dream(notes);
+		assert.equal(result.outcome, "done", JSON.stringify(result));
+		assert.deepEqual(result.refused, [
+			"linked/evil.md: linked is not a folder",
+			"topics/deploys.md/x.md: topics/deploys.md is not a folder",
+			"MEMORY.md is there already",
+		]);
+		assert.equal(await w.read("good.md"), "# Good\n");
+		assert.equal(result.written.length, 2, "the note and the journal");
+		assert.deepEqual(await readdir(outside), ["MEMORY.md"]);
+		assert.equal(await w.read("MEMORY.md"), "Theirs.\n");
+	});
+
+	it("by hand reads first what no Dream has read, and says how many sessions are left", async () => {
+		// Eight sessions of about 32,000 characters each: seven fit.
+		const long = (word: string) => `${word} `.repeat(Math.floor(7_900 / (word.length + 1)));
+		for (let at = 1; at <= 8; at++) {
+			const session = await w.emptySession(`S${at}`, [long("answer"), long("reply")]);
+			await w.say(session, long(`first${at}`));
+			await w.say(session, long(`second${at}`));
+		}
+		const notes = await w.notes({ model: await w.model([JOURNAL]) });
+		const read = async () => {
+			const { sessions, waiting } = await w.dream(notes);
+			const [day] = await readdir(join(w.folder, "journal"));
+			const last = (await w.read(`journal/${day}`)).split("Sessions read:").at(-1)!;
+			return { sessions, waiting, names: [...last.matchAll(/^- (S\d)$/gm)].map(([, name]) => name) };
+		};
+		assert.deepEqual(await read(), { sessions: 7, waiting: 1, names: ["S1", "S2", "S3", "S4", "S5", "S6", "S7"] });
+		assert.deepEqual(await read(), { sessions: 7, waiting: 0, names: ["S8", "S1", "S2", "S3", "S4", "S5", "S6"] });
+	});
+
+	it("can't be taken back once the notes are in another folder", async () => {
+		await w.write("a.md", "# A\n");
+		await w.session("Work", "Hello.", ["Hi."]);
+		const notes = await w.notes({ model: await w.model([`${JOURNAL}<note path="a.md">\n# Dreamed\n</note>`]) });
+		await w.dream(notes);
+		const other = await realpath(await mkdtemp(join(tmpdir(), "dream-other-")));
+		await w.holding(w.owner, notes, async (ref, ctx) => {
+			await until(ref.status!, ({ undoAt }) => undoAt !== 0, within("the changes", ctx));
+			await ref.configure!({ location: { machine: w.device, folder: w.folder } }, ctx);
+			assert.notEqual(ref.status!.value.undoAt, 0, "the same folder changes nothing");
+			await ref.configure!({ location: { machine: w.device, folder: other } }, ctx);
+			await until(ref.status!, ({ undoAt }) => undoAt === 0, within("no Undo", ctx));
+			assert.deepEqual((await ref.undo!({}, ctx)).kept, []);
+		});
+		assert.equal(await w.read("a.md"), "# Dreamed\n");
 	});
 
 	it("skips when nothing was said, and reads its own sessions never", async () => {

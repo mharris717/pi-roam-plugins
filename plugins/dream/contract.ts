@@ -103,6 +103,8 @@ export const DreamResult = obj({
 	endedAt: EpochMs,
 	/** Sessions whose text was read. */
 	sessions: int({ min: 0 }),
+	/** Sessions with unread words that no longer fitted: the next Dream reads them first. */
+	waiting: int({ min: 0 }),
 	/** Notes written, the journal and the index file included. */
 	written: arr(str(), { max: 100 }),
 	/** Notes moved to the backup folder. */

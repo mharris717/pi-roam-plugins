@@ -71,9 +71,9 @@ import {
 	revisionOf,
 	titleOf,
 } from "./notes.ts";
-import { NoteChanged, NotesFolder, type NoteText } from "./notes-folder.ts";
+import { isOfPath, NoteChanged, NotesFolder, type NoteText } from "./notes-folder.ts";
 import { dreamPlugin } from "./plugin.ts";
-import { everyNotes, readableSessions, saidSince } from "./sessions.ts";
+import { everyNotes, readableSessions, type SessionBelow, saidSince } from "./sessions.ts";
 import { takeBack } from "./undo.ts";
 
 type ServerCtx = Ctx<PiRoamPrincipal>;
@@ -319,6 +319,11 @@ export class DreamService {
 
 	// Dreams
 
+	/** Refuses while a Dream is under way: it would write what it read in one folder into another. */
+	checkIdle(notes: NotesId): void {
+		if (this.running(notes) !== null) throw dreaming();
+	}
+
 	/** Starts a Dream for `person`; refused while one is under way. It goes on after this answers. */
 	async start(at: At, person: PersonId, trigger: Trigger, days: number, ctx: ServerCtx): Promise<void> {
 		const live = this.#of(at.notes);
@@ -376,7 +381,7 @@ export class DreamService {
 
 	/** Takes back the files the last Dream that changed any wrote; answers those left, changed since. */
 	async undo(at: At, ctx: ServerCtx): Promise<string[]> {
-		if (this.running(at.notes) !== null) throw dreaming();
+		this.checkIdle(at.notes);
 		const book = await ctx.get(DreamBook, { notes: at.notes });
 		const { changes } = book.record.value;
 		if (changes === null) return [];
@@ -393,7 +398,7 @@ export class DreamService {
 		run: { readonly trigger: Trigger; readonly startedAt: EpochMs; readonly days: number },
 		ctx: ServerCtx,
 	): Promise<void> {
-		const tally: Tally = { sessions: 0, written: [], pruned: [], refused: [], session: null };
+		const tally: Tally = { sessions: 0, waiting: 0, written: [], pruned: [], refused: [], session: null };
 		const changed: Changed = { stamp: stampOf(run.startedAt), files: [] };
 		let end: DreamEnd | undefined;
 		try {
@@ -458,27 +463,39 @@ export class DreamService {
 		const from = run.startedAt - run.days * DAY_MS;
 		const signals: SessionSignal[] = [];
 		const through: { readonly session: SessionId; readonly through: EpochMs }[] = [];
-		const candidates = await readableSessions(this.#deps.host, at.workspace, person, from, ctx);
-		let left = SESSIONS_CHARS;
-		// The oldest first: what doesn't fit keeps its place for the next Dream.
-		for (const candidate of candidates.toSorted((a, b) => a.touchedAt - b.touchedAt)) {
-			if (left < 1_000) break;
-			const { session, name } = candidate;
-			if (await sessions.isDream({ session }, ctx)) continue;
-			// By night only what no Dream has read; by hand all of the days asked for.
-			const since =
-				run.trigger === "manual" ? from : Math.max(from, await sessions.through({ notes: at.notes, session }, ctx));
-			if (candidate.touchedAt <= since) continue;
-			const max = Math.min(left, SESSION_CHARS);
-			const said = await saidSince(candidate, since, max, ctx).catch((error: unknown) => {
+		/** One session that can't be read holds back no other; a later Dream tries it again. */
+		const saidIn = (candidate: SessionBelow, since: number, max: number) =>
+			saidSince(candidate, since, max, ctx).catch((error: unknown) => {
 				ctx.abortSignal?.throwIfAborted();
-				// One session that can't be read holds back no other; a later Dream tries it again.
-				reportError(`dream: session ${session} could not be read`, error, ctx);
+				reportError(`dream: session ${candidate.session} could not be read`, error, ctx);
 				return undefined;
 			});
-			if (said === undefined || said.text === "") continue;
+		const unread: Candidate[] = [];
+		const known: Candidate[] = [];
+		const candidates = await readableSessions(this.#deps.host, at.workspace, person, from, ctx);
+		// The oldest first: what doesn't fit keeps its place for the next Dream.
+		for (const candidate of candidates.toSorted((a, b) => a.touchedAt - b.touchedAt)) {
+			const { session, touchedAt } = candidate;
+			if (await sessions.isDream({ session }, ctx)) continue;
+			const read = Math.max(from, await sessions.through({ notes: at.notes, session }, ctx));
+			// Asked for no text, it answers the newest message's time alone.
+			const isNew = touchedAt > read && ((await saidIn(candidate, read, 0))?.through ?? NO_TIME) > read;
+			// By night only what no Dream has read; by hand all of the days asked for.
+			if (isNew) unread.push({ ...candidate, since: run.trigger === "manual" ? from : read });
+			else if (run.trigger === "manual") known.push({ ...candidate, since: from });
+		}
+		let left = SESSIONS_CHARS;
+		// What no Dream has read goes first, so that Dreams by hand reach every session too.
+		for (const [at, candidate] of [...unread, ...known].entries()) {
+			const { session, name } = candidate;
+			const max = Math.min(left, SESSION_CHARS);
+			const said = left < 1_000 ? undefined : await saidIn(candidate, candidate.since, max);
 			// Cut only because the others took the room: whole in the next Dream.
-			if (said.cut && max < SESSION_CHARS) continue;
+			if (left < 1_000 || (said?.cut === true && max < SESSION_CHARS)) {
+				if (at < unread.length) tally.waiting++;
+				continue;
+			}
+			if (said === undefined || said.text === "") continue;
 			signals.push({ name, text: said.text, cut: said.cut });
 			through.push({ session, through: said.through });
 			left -= said.text.length;
@@ -618,6 +635,7 @@ export class DreamService {
 		ctx: ServerCtx,
 	): Promise<void> {
 		const folder = await this.#folder(at, ctx);
+		let blocked: Error | undefined;
 		/** Runs one change; one that is refused or no longer fits leaves its note alone and is told. */
 		const change = async (path: string, text: string | undefined, act: () => Promise<void>) => {
 			const refusal = refusalOf(path, text);
@@ -628,6 +646,12 @@ export class DreamService {
 			try {
 				await act();
 			} catch (error) {
+				ctx.abortSignal?.throwIfAborted();
+				if (isOfPath(error)) {
+					blocked ??= error;
+					tally.refused.push(`${path}: ${folderDetail(error)}`);
+					return;
+				}
 				if (!(error instanceof NoteChanged)) throw error;
 				const there = shown.has(path) || (await folder.read(path, ctx)) !== undefined;
 				if (!there) tally.refused.push(`${path}: there is no such note`);
@@ -659,7 +683,7 @@ export class DreamService {
 
 		const journal = `${JOURNAL_FOLDER}/${dayOf(now)}.md`;
 		const names = signals.map(({ name }) => name);
-		await rewrite(folder, journal, tally, { stamp, files }, ctx, (before) =>
+		const noJournal = await rewrite(folder, journal, tally, { stamp, files }, ctx, (before) =>
 			journalText(before, { day: dayOf(now), time: timeOf(now), journal: plan.journal, sessions: names }),
 		);
 		const listed: ShownNote[] = [];
@@ -668,7 +692,12 @@ export class DreamService {
 			listed.push({ path, text: (await folder.read(path, ctx))?.text ?? "" });
 		}
 		const titles = listed.map(({ path, text }) => ({ path, title: titleOf(text), gist: gistOf(text) }));
-		await rewrite(folder, INDEX_FILE, tally, { stamp, files }, ctx, (before) => indexText(before, titles));
+		const noIndex = await rewrite(folder, INDEX_FILE, tally, { stamp, files }, ctx, (before) =>
+			indexText(before, titles),
+		);
+		// A folder that takes nothing at all: the sessions wait for a Dream that can write.
+		const why = blocked ?? noJournal ?? noIndex;
+		if (why !== undefined && files.length === 0) throw new DreamEnd("failed", folderDetail(why));
 		await folder.trimBackups(ctx);
 		await this.sync(at, false, ctx);
 	}
@@ -719,6 +748,7 @@ export class DreamService {
 						startedAt: started.at,
 						endedAt: epochNow(),
 						sessions: 0,
+						waiting: 0,
 						written: [],
 						pruned: [],
 						refused: [],
@@ -762,6 +792,9 @@ export class DreamService {
 	}
 }
 
+/** A session to read, from `since` on. */
+type Candidate = SessionBelow & { readonly since: number };
+
 /** What a Dream did to the files so far. */
 interface Changed {
 	readonly stamp: string;
@@ -775,6 +808,7 @@ function stampOf(at: EpochMs): string {
 
 interface Tally {
 	sessions: number;
+	waiting: number;
 	readonly written: string[];
 	readonly pruned: string[];
 	readonly refused: string[];
@@ -786,7 +820,10 @@ function isDreams(path: string): boolean {
 	return path === INDEX_FILE || path.startsWith(`${JOURNAL_FOLDER}/`);
 }
 
-/** Rewrites one of Dream's own files from what is in it now, again when a person saved it meanwhile. */
+/**
+ * Rewrites one of Dream's own files from what is in it now, again when a person saved it meanwhile. Answers the error
+ * when its place can't hold it.
+ */
 async function rewrite(
 	folder: NotesFolder,
 	path: string,
@@ -794,19 +831,24 @@ async function rewrite(
 	{ stamp, files }: Changed,
 	ctx: ServerCtx,
 	next: (before: string | undefined) => string,
-): Promise<void> {
+): Promise<Error | undefined> {
 	for (let round = 0; ; round++) {
-		const before = await folder.read(path, ctx);
-		const text = next(before?.text);
-		if (before?.text === text) return;
-		if (before !== undefined) await folder.backUp(path, before.text, stamp, ctx);
 		try {
+			const before = await folder.read(path, ctx);
+			const text = next(before?.text);
+			if (before?.text === text) return undefined;
+			if (before !== undefined) await folder.backUp(path, before.text, stamp, ctx);
 			await folder.write(path, text, before?.revision ?? null, ctx);
 			files.push({ path, revision: revisionOf(text), before: before !== undefined });
 			tally.written.push(path);
-			return;
+			return undefined;
 		} catch (error) {
-			if (!(error instanceof NoteChanged) || round === 2) throw error;
+			ctx.abortSignal?.throwIfAborted();
+			if (error instanceof NoteChanged && round < 2) continue;
+			// Such as a link in its place: the notes themselves are written, so the Dream goes on.
+			if (!(error instanceof NoteChanged) && !isOfPath(error)) throw error;
+			tally.refused.push(error instanceof NoteChanged ? error.message : `${path}: ${folderDetail(error)}`);
+			return error;
 		}
 	}
 }

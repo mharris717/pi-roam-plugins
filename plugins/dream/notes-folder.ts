@@ -28,6 +28,20 @@ export interface NoteText {
 /** A note that isn't the one the caller read: changed, gone, or there where none was. */
 export class NoteChanged extends Error {}
 
+/** A path that can't hold a note: what is above it is a file, or a link that may lead out of the notes. */
+class PathBlocked extends Error {}
+
+/** Whether `error` is about the one path it came from, so that other notes may still be written. */
+export function isOfPath(error: unknown): error is Error {
+	if (error instanceof PathBlocked) return true;
+	if (!(error instanceof Error)) return false;
+	const { code } = error as { readonly code?: unknown };
+	return (
+		["not_directory", "is_directory", "permission_denied", "invalid"].includes(String(code)) ||
+		/\b(?:ENAMETOOLONG|ENOTDIR|EISDIR)\b/.test(error.message)
+	);
+}
+
 export class NotesFolder {
 	readonly #env: ExecutionEnv;
 	readonly #root: string;
@@ -121,10 +135,12 @@ export class NotesFolder {
 		unwrap(await this.#env.writeFile(await this.#join(parts, context), text, context));
 	}
 
-	/** The text of the note at `path` as backup `stamp` has it. */
-	async backedUp(path: string, stamp: string, context: Context): Promise<string> {
+	/** The text of the note at `path` as backup `stamp` has it; none when the backup is gone. */
+	async backedUp(path: string, stamp: string, context: Context): Promise<string | undefined> {
 		const file = await this.#join([DREAM_FOLDER, "backups", stamp, ...path.split("/")], context);
-		return unwrap(await this.#env.readTextFile(file, context));
+		const read = await this.#env.readTextFile(file, context);
+		if (!read.ok && isMissing(read.error)) return undefined;
+		return unwrap(read);
 	}
 
 	/** Removes the note at `path` while it is still at revision `expected`. Back it up first. */
@@ -169,7 +185,8 @@ export class NotesFolder {
 			const folder = await this.#join(parts.slice(0, depth), context);
 			const info = await this.#env.fileInfo(folder, context);
 			if (info.ok) {
-				if (info.value.kind !== "directory") throw new Error(`${parts.slice(0, depth).join("/")} is not a folder`);
+				if (info.value.kind !== "directory")
+					throw new PathBlocked(`${parts.slice(0, depth).join("/")} is not a folder`);
 			} else if (isMissing(info.error)) {
 				unwrap(await this.#env.createDir(folder, { recursive: true }, context));
 			} else throw info.error;

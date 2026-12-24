@@ -216,6 +216,7 @@ function LastRows({ last }: { readonly last: DreamResult }) {
 		<>
 			<ValueRow label={t("startedBy")} value={t(last.trigger === "manual" ? "byHand" : "byNight")} />
 			{last.sessions > 0 && <ValueRow label={t("sessionsRead")} value={t("count", last.sessions)} />}
+			{last.waiting > 0 && <ValueRow label={t("sessionsWaiting")} value={t("count", last.waiting)} />}
 			{last.written.length > 0 && <Paths label={t("notesWritten")} paths={last.written} />}
 			{last.pruned.length > 0 && <Paths label={t("notesPruned")} paths={last.pruned} />}
 			{last.refused.length > 0 && <Paths label={t("refusedHeading")} paths={last.refused} />}
