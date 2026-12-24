@@ -500,6 +500,52 @@
       "contributors": []
     },
     {
+      "slug": "plan",
+      "pluginName": "rcarmo.plan",
+      "packageName": "@rcarmo/pi-roam-plugin-plan",
+      "title": "Plan",
+      "version": "0.1.0",
+      "description": "A live session checklist with a side-pane editor that people and the agent keep together.",
+      "icon": "view_agenda",
+      "iconSvg": "plugins/plan/icon.svg",
+      "default": "off",
+      "path": "plugins/plan",
+      "facets": [
+        "server",
+        "worker",
+        "web"
+      ],
+      "requires": [
+        "pi.commands",
+        "pi.harness",
+        "pi.sessions",
+        "pi.transcript"
+      ],
+      "tags": [
+        "checklist",
+        "plan",
+        "session",
+        "tasks"
+      ],
+      "compatibleVersions": "^1.10.0",
+      "homepage": "https://rcarmo.github.io/pi-roam-plugins/plugins/plan/",
+      "install": {
+        "source": "git:github.com/rcarmo/pi-roam-plugins",
+        "enable": "pi-roam plugin on rcarmo.plan"
+      },
+      "updatedAt": "2026-12-24",
+      "owner": {
+        "login": "rcarmo",
+        "url": "https://github.com/rcarmo"
+      },
+      "contributors": [
+        {
+          "login": "mharris717",
+          "url": "https://github.com/mharris717"
+        }
+      ]
+    },
+    {
       "slug": "portainer",
       "pluginName": "rcarmo.portainer",
       "packageName": "@rcarmo/pi-roam-plugin-portainer",

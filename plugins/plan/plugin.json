@@ -1,0 +1,10 @@
+{
+	"$schema": "https://pi.dev/schemas/pi-roam-plugin.schema.json",
+	"name": "rcarmo.plan",
+	"version": "0.1.0",
+	"title": "Plan",
+	"description": "A live session checklist with a side-pane editor that people and the agent keep together.",
+	"icon": "view_agenda",
+	"requires": ["pi.commands", "pi.harness", "pi.sessions", "pi.transcript"],
+	"default": "off"
+}
