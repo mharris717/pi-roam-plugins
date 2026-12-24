@@ -109,6 +109,16 @@
         "@earendil-works/pi-roam": "^1.10.0",
       },
     },
+    "plugins/usage": {
+      "name": "@rcarmo/pi-roam-plugin-usage",
+      "version": "0.1.0",
+      "devDependencies": {
+        "@earendil-works/pi-roam": "^1.11.0",
+      },
+      "peerDependencies": {
+        "@earendil-works/pi-roam": "^1.10.0",
+      },
+    },
   },
   "packages": {
     "@anthropic-ai/sdk": ["@anthropic-ai/sdk@0.129.0", "", { "dependencies": { "json-schema-to-ts": "^3.1.1", "standardwebhooks": "^1.0.0" }, "peerDependencies": { "zod": "^3.25.0 || ^4.0.0" }, "optionalPeers": ["zod"], "bin": { "anthropic-ai-sdk": "bin/cli" } }, "sha512-MH7LB20kNpGLUpPTe2OG5XvL/KhX8HUO9XyBaFjgFk6TLS4Xjt0VPIuMKywe7POKKPslX+QxSlVok9e+8kG5Nw=="],
@@ -376,6 +386,8 @@
     "@rcarmo/pi-roam-plugin-telemetry": ["@rcarmo/pi-roam-plugin-telemetry@workspace:plugins/telemetry"],
 
     "@rcarmo/pi-roam-plugin-themes": ["@rcarmo/pi-roam-plugin-themes@workspace:plugins/themes"],
+
+    "@rcarmo/pi-roam-plugin-usage": ["@rcarmo/pi-roam-plugin-usage@workspace:plugins/usage"],
 
     "@replit/codemirror-vim": ["@replit/codemirror-vim@6.4.0", "", { "dependencies": { "@replit/codemirror-vim-core": "^0.1.0" }, "peerDependencies": { "@codemirror/commands": "6.x.x", "@codemirror/language": "6.x.x", "@codemirror/search": "6.x.x", "@codemirror/state": "6.x.x", "@codemirror/view": "6.x.x" } }, "sha512-t9UMDNhkmeAkl0uRbiJVotv97bGD6mf4GyJJoEbrjUqa/Pov0s9eL+4AaI0Xto3OGri17i9qwIpT0JbVlVXt8A=="],
 
