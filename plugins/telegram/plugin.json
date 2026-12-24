@@ -1,0 +1,10 @@
+{
+	"$schema": "https://pi.dev/schemas/pi-roam-plugin.schema.json",
+	"name": "rcarmo.telegram",
+	"version": "0.1.0",
+	"title": "Telegram",
+	"description": "Bridges a Telegram bot's chats and forum topics to Pi Roam sessions, for the people you allow.",
+	"icon": "forum",
+	"requires": ["pi.environments", "pi.files", "pi.harness", "pi.secrets", "pi.sessions"],
+	"default": "off"
+}
