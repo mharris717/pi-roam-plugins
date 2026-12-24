@@ -91,6 +91,8 @@ Each tool takes `endpoint`, and `environment` (an id or a name) where the server
 - Docker environments only, standalone or through a Portainer agent. Kubernetes and Azure environments are listed, not operated.
 - Swarm stacks are listed and redeployed, not created, and calls don't choose a node behind an agent.
 - `container_upgrade` refuses containers started with `--rm` and ones whose network other containers share. For a container in a Compose stack, redeploy the stack. A Swarm service's task is refused too, since Swarm would replace it.
+- While an upgrade runs, this endpoint refuses other changes to that container and to its stack. It can't hold back `request`, a second endpoint for the same Portainer, or Portainer's own pages.
+- An upgrade keeps a MAC address chosen on the container's first network, not one chosen on a second.
 - `image_update_check` can't ask a registry that needs a sign-in; Portainer uses its stored credentials for pulls only.
 - `container_exec` runs one command without a terminal or input. A command that outlasts its `timeout` keeps running in the container.
 - If this Pi stops in the middle of an upgrade, the old container stays as `<name>-before-upgrade-<hex>`. Remove the new one, rename the old one back and start it.

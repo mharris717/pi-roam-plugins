@@ -16,7 +16,7 @@ import {
 	toYaml,
 } from "./docker.ts";
 import type { ContainerRow, EnvironmentRow, StackRow } from "./rows.ts";
-import { RollbackFailure, recreate, refuseIrreplaceable, type UpgradeDocker } from "./upgrade.ts";
+import { RollbackFailure, recreate, refuseIrreplaceable, type UpgradeDocker, unparked } from "./upgrade.ts";
 import type { WorkflowName, WorkflowParams } from "./workflows.ts";
 
 export interface EngineOptions {
@@ -56,6 +56,14 @@ const DEPLOYING = 3;
 const DEPLOY_FAILED = 4;
 const MAX_LOG_BYTES = 4 * 1024 * 1024;
 const MAX_EXEC_BYTES = 256 * 1024;
+
+/**
+ * What a change of a container holds: its name, not its id. During an upgrade the new container has the name and the
+ * old one a parked name made from it, and nothing else may touch either.
+ */
+const containerKey = (env: Environment, name: string) => `container:${env.id}:${unparked(name)}`;
+/** What a change of a stack holds: its Compose project, which an upgrade of one of its containers knows it by. */
+const stackKey = (environment: unknown, name: unknown) => `stack:${environment}:${name}`;
 
 const isoSeconds = (seconds: unknown): string | null =>
 	typeof seconds === "number" && seconds > 0 ? new Date(seconds * 1000).toISOString() : null;
@@ -246,7 +254,7 @@ export class PortainerEngine {
 	): Promise<unknown> {
 		const id = Number(stack.Id);
 		if (stack.Type === 3) throw portainerError(`${stack.Name} is a Kubernetes stack. Redeploy it in Portainer.`);
-		return this.#options.exclusive(`stack:${id}`, async () => {
+		return this.#options.exclusive(stackKey(stack.EndpointId, stack.Name), async () => {
 			const env = change.env ?? stack.Env ?? [];
 			const common = {
 				Env: env,
@@ -341,7 +349,7 @@ export class PortainerEngine {
 				`${riders.map(containerName).join(", ")} runs on ${name}'s network and would lose it. Recreate them together by hand.`,
 			);
 		}
-		return this.#options.exclusive(`container:${env.id}:${id}`, async () => {
+		const upgrade = async () => {
 			const old = await this.#inspect(env, id);
 			refuseIrreplaceable(old);
 			await this.#chosenMac(env, old);
@@ -356,7 +364,10 @@ export class PortainerEngine {
 				suffix: randomBytes(3).toString("hex"),
 			});
 			return { ...outcome, image, previousImageId: old.Image, imageId: pulled.Id };
-		});
+		};
+		const alone = () => this.#options.exclusive(containerKey(env, name), upgrade);
+		// A redeploy of the stack in the middle would replace the containers this one works on.
+		return project ? this.#options.exclusive(stackKey(env.id, project), alone) : alone();
 	}
 
 	async #act(
@@ -365,7 +376,7 @@ export class PortainerEngine {
 	): Promise<unknown> {
 		const { env, row, id, name } = await this.#found(params);
 		if (verb !== "start") this.#guardPortainer(row, verb === "stop" ? "stopping" : "restarting");
-		return this.#options.exclusive(`container:${env.id}:${id}`, async () => {
+		return this.#options.exclusive(containerKey(env, name), async () => {
 			await this.#docker(env, `/containers/${seg(id)}/${verb}`, {
 				method: "POST",
 				query: { t: params.timeout },
@@ -466,7 +477,7 @@ export class PortainerEngine {
 		"stack.stop": async ({ environment, stack }) => this.#switchStack(await this.#stack(environment, stack), "stop"),
 		"stack.delete": async ({ environment, stack }) => {
 			const found = await this.#stack(environment, stack);
-			return this.#options.exclusive(`stack:${found.Id}`, async () => {
+			return this.#options.exclusive(stackKey(found.EndpointId, found.Name), async () => {
 				await this.#json(`/api/stacks/${found.Id}`, {
 					method: "DELETE",
 					query: { endpointId: found.EndpointId },
@@ -615,7 +626,7 @@ export class PortainerEngine {
 		"container.delete": async (params) => {
 			const { env, row, id, name } = await this.#found(params);
 			this.#guardPortainer(row, "deleting");
-			return this.#options.exclusive(`container:${env.id}:${id}`, async () => {
+			return this.#options.exclusive(containerKey(env, name), async () => {
 				await this.#docker(env, `/containers/${seg(id)}`, {
 					method: "DELETE",
 					query: { force: params.force === true ? 1 : undefined },
@@ -785,7 +796,7 @@ export class PortainerEngine {
 	};
 
 	async #switchStack(stack: DockerJson, verb: "start" | "stop"): Promise<unknown> {
-		return this.#options.exclusive(`stack:${stack.Id}`, async () => {
+		return this.#options.exclusive(stackKey(stack.EndpointId, stack.Name), async () => {
 			await this.#json(`/api/stacks/${stack.Id}/${verb}`, {
 				method: "POST",
 				query: { endpointId: stack.EndpointId },

@@ -89,6 +89,13 @@ export function refuseIrreplaceable(old: DockerJson): void {
 	if (old.State?.Paused === true) throw portainerError(`${name} is paused. Resume it before upgrading.`);
 }
 
+const PARKED = "-before-upgrade-";
+
+/** The name a container had before an upgrade parked it; any other name as it is. */
+export function unparked(name: string): string {
+	return name.replace(new RegExp(`${PARKED}[0-9a-f]+$`), "");
+}
+
 export async function recreate(
 	docker: UpgradeDocker,
 	old: DockerJson,
@@ -100,7 +107,7 @@ export async function recreate(
 	const wasRunning = old.State?.Running === true;
 	refuseIrreplaceable(old);
 	const { body, networks } = rebuildBody(old, await docker.inspectImage(String(old.Image)), image);
-	const parked = `${name}-before-upgrade-${options.suffix}`;
+	const parked = `${name}${PARKED}${options.suffix}`;
 
 	let newId: string | undefined;
 	let stopped = false;

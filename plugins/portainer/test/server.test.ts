@@ -249,6 +249,40 @@ it("upgrades a container, and puts the old one back when the new one stops", asy
 	});
 });
 
+it("lets nothing else change a container while its upgrade waits", async () => {
+	await as("editor", async (ref, ctx) => {
+		type Change = "container.upgrade" | "container.stop" | "container.restart" | "container.delete" | "stack.stop";
+		const run = (workflow: Change, params: DockerJson) => ref.run!({ workflow, params }, ctx);
+		const started = async (count: number) => {
+			const enough = () => requests("POST").filter((path) => /\/\d{64}\/start$/.test(path)).length >= count;
+			for (let tries = 0; !enough(); tries++) {
+				assert.ok(tries < 100, `upgrade ${count} never started its new container`);
+				await new Promise((resolve) => setTimeout(resolve, 20));
+			}
+		};
+		const first = result(run("container.upgrade", { container: "proxy", wait: 3 }));
+		await started(1);
+		const parked = (await result(ref.look!({ workflow: "container.list", params: {} }, ctx))).find(
+			(row: DockerJson) => row.name.startsWith("proxy-before-upgrade-"),
+		).name;
+		for (const container of ["proxy", parked]) {
+			await assert.rejects(run("container.upgrade", { container, force: true }), /still under way/);
+			await assert.rejects(run("container.stop", { container }), /still under way/);
+			await assert.rejects(run("container.restart", { container }), /still under way/);
+			await assert.rejects(run("container.delete", { container, confirm: true, force: true }), /still under way/);
+		}
+		const upgraded = await first;
+		assert.equal(upgraded.status, "upgraded");
+		assert.deepEqual(requests("DELETE"), [`/api/endpoints/1/docker/containers/${"a".repeat(64)}`]);
+		await run("container.stop", { container: "proxy" });
+
+		const inStack = result(run("container.upgrade", { container: "blog-web-1", allowStack: true, wait: 3 }));
+		await started(2);
+		await assert.rejects(run("stack.stop", { stack: "blog" }), /still under way/);
+		assert.equal((await inStack).status, "upgraded");
+	});
+});
+
 it("refuses what would break the fleet, before anything changes", async () => {
 	await as("editor", async (ref, ctx) => {
 		const run = (workflow: "container.stop" | "container.delete" | "container.upgrade", params: DockerJson) =>
