@@ -3,7 +3,9 @@
 ## [0.1.1] - 2026-12-24
 
 - What the agent did with a tool reads as a short line in the session, such as **Restarted container shop-web**, in place of the tool's full name and an id.
-- A new endpoint is named **Portainer on host** in place of the bare host.
+- A new endpoint is named **Portainer on host** in place of the bare host, with its port when the address has one.
+- While a tool runs or waits for your approval, its line says so (**Restarting container**), not that it is done.
+- A line names a stack or container by its name, never by its id.
 
 ## [0.1.0] - 2026-12-23
 

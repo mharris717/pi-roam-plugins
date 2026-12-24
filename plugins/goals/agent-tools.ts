@@ -46,6 +46,7 @@ function make(here: SessionObjects["here"]) {
 			`A session has one unfinished goal at a time. Answers \`{ goal }\`. ${MAKER_NOTE}`,
 		parameters: obj({ name: str({ min: 1, max: 200 }), ...INPUT_FIELDS }),
 		structuredOutputSchema: obj({ goal: GoalId }),
+		subject: ({ name }) => ({ name: name ?? null }),
 		execute: async ({ name, ...input }, _api, context) =>
 			answered({
 				goal: await chord((ctx) => makeAsAgents(here, undefined, GoalKind, { name, input }, ctx), context),

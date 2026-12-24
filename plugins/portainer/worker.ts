@@ -1,11 +1,20 @@
 // Worker facet for `rcarmo.portainer`: offers every workflow as a typed Code Mode tool of the endpoint kind. A tool opens
 // its endpoint for its call, as the session's agents, with the tick its workflow needs; no key ever reaches a worker.
 
-import { agentTool, defineFacet, type JsonValue, obj, type Schema, Workspace } from "@earendil-works/pi-roam/v1";
+import {
+	agentTool,
+	defineFacet,
+	type JsonObject,
+	type JsonValue,
+	obj,
+	type Schema,
+	Workspace,
+} from "@earendil-works/pi-roam/v1";
 import { chord } from "@earendil-works/pi-roam/v1/worker";
 import { answered, defineTool, getThingWith, thingTools } from "@earendil-works/pi-roam/v1/worker/harness";
 import { ANSWERS } from "./answers.ts";
 import { EndpointId, EndpointKind, REQUEST_FIELDS, RequestAnswer } from "./contract.ts";
+import { subjectOf } from "./shown-name.ts";
 import { WORKFLOW_NAMES, WORKFLOWS, type WorkflowName, workflowVerb } from "./workflows.ts";
 
 const ENDPOINT_FROM = `\`endpoint\` from ${agentTool(Workspace.name, "things")}`;
@@ -36,6 +45,8 @@ function workflowTool(name: WorkflowName) {
 		parameters: obj({ endpoint: EndpointId, ...spec.fields }),
 		structuredOutputSchema: obj({ result: ANSWERS[name] }) as Schema<{ result: JsonValue }>,
 		...(changes ? {} : { replay: "safe" as const }),
+		subject: ({ endpoint: _, ...params }, outcome) =>
+			subjectOf(params as JsonObject, (outcome?.structuredOutput as { result?: JsonValue } | undefined)?.result),
 		execute: async ({ endpoint, ...params }, _api, context) =>
 			answered(
 				(await chord(async (ctx) => {
@@ -61,6 +72,7 @@ function requestTool() {
 			`Needs Admin on the endpoint. Answers \`{ status, body }\`. ${ENDPOINT_FROM}.`,
 		parameters: obj({ endpoint: EndpointId, ...REQUEST_FIELDS }),
 		structuredOutputSchema: RequestAnswer,
+		subject: ({ path }) => ({ shown: path }),
 		execute: async ({ endpoint, ...call }, _api, context) =>
 			answered(
 				(await chord(

@@ -4,6 +4,8 @@
 
 - What the agent did with a tool reads as a short line in the session, such as **Sent a notification**, in place of the tool's full name and an id.
 - A new webhook channel is named **Webhook to host** in place of the bare host.
+- While a tool runs or waits for your approval, its line says so (**Sending a notification**), not that it is done.
+- A notification that the channel's settings held back reads **Held back a notification**.
 
 ## [0.1.2] - 2026-12-24
 

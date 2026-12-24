@@ -76,6 +76,7 @@ function list() {
 		parameters: obj({ repository: RepositoryId, snapshot: SnapshotRef, path: str({ min: 1, max: 4_096 }) }),
 		structuredOutputSchema: Listing,
 		replay: "safe",
+		subject: ({ path }) => ({ path: path ?? null }),
 		execute: async ({ repository, ...args }, _api, context) =>
 			answered(
 				await chord(
@@ -207,6 +208,7 @@ function restore() {
 			overwrite: opt(Overwrite),
 		}),
 		structuredOutputSchema: Started,
+		subject: ({ path }) => ({ path: path ?? null }),
 		execute: async ({ repository, overwrite, ...args }, _api, context) =>
 			answered({
 				run: await chord(

@@ -96,6 +96,7 @@ function query() {
 		}),
 		structuredOutputSchema: obj({ results: arr(Passage) }),
 		replay: "safe",
+		subject: ({ query }) => ({ query: query ?? null }),
 		execute: async ({ notes, ...args }, _api, context) =>
 			answered(
 				await chord(async (ctx) => (await getThingWith(NotesKind, notes, "read", ctx)).query(args, ctx), context),

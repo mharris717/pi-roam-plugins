@@ -37,7 +37,7 @@ function checked(draft: Draft): Checked {
 		if (url === null || !/^https?:$/.test(url.protocol)) return { kind: "missing", key: "missingUrl" };
 		if (webUrl !== "" && !URL.canParse(webUrl)) return { kind: "missing", key: "missingUrl" };
 		const source: VaultSource = { kind: "http", url: url.href, ...(webUrl === "" ? {} : { webUrl }) };
-		return { kind: "ready", source, host: url.hostname };
+		return { kind: "ready", source, host: url.host };
 	}
 	const command = draft.command.trim();
 	const vault = draft.vault.trim();

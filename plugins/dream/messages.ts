@@ -99,6 +99,8 @@ export const messages = dreamPlugin.messages({
 		causeFailed: "Something went wrong.",
 
 		cardQuery: "Searched Dream notes",
+		cardQueryNow: "Searching Dream notes",
 		cardGet: "Read a passage of Dream notes",
+		cardGetNow: "Reading a passage of Dream notes",
 	},
 });

@@ -143,6 +143,7 @@ function capabilitiesTool() {
 		}),
 		structuredOutputSchema: Json,
 		replay: "safe",
+		subject: ({ category }) => ({ category: category ?? null }),
 		execute: async ({ category, search }) => answered(capabilities(category, search)),
 	});
 }
@@ -159,6 +160,7 @@ function help() {
 		}),
 		structuredOutputSchema: Json,
 		replay: "safe",
+		subject: ({ workflow }) => ({ workflow: workflow ?? null }),
 		execute: async ({ workflow }) => answered(workflowHelp(workflow)),
 	});
 }
@@ -176,6 +178,7 @@ function workflow() {
 			fields: opt(described(Fields, "By the names workflow_help gives, such as { vmid: 101 }")),
 		}),
 		structuredOutputSchema: Json,
+		subject: ({ workflow }) => ({ workflow: workflow ?? null }),
 		execute: async (args, api, context) => {
 			const act = workflowAct(args);
 			if (asks(act)) return answered(await doAsked(await api.memo<Asked>(ASKED, context), context));
@@ -205,6 +208,7 @@ function request() {
 			params: opt(Fields),
 		}),
 		structuredOutputSchema: Json,
+		subject: ({ path }) => ({ path: path ?? null }),
 		execute: async (args, api, context) => {
 			const act = requestAct(args);
 			if (asks(act)) return answered(await doAsked(await api.memo<Asked>(ASKED, context), context));

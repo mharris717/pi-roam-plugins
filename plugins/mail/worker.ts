@@ -108,6 +108,7 @@ function list() {
 			counts: obj({ new: int(), todo: int(), waiting: int(), done: int(), junk: int() }),
 		}),
 		replay: "safe",
+		subject: ({ query }) => ({ query: query ?? null }),
 		execute: async ({ mailbox, limit, ...rest }, _api, context) =>
 			answered(
 				await chord(async (ctx) => {
@@ -261,6 +262,7 @@ function search() {
 		parameters: obj({ mailbox: MailboxId, ...SEARCH_FIELDS, limit: opt(int({ min: 1, max: 50 })) }),
 		structuredOutputSchema: ServerPage,
 		replay: "safe",
+		subject: ({ query }) => ({ query: query ?? null }),
 		execute: async ({ mailbox, limit, ...asked }, _api, context) =>
 			answered(
 				await chord(
@@ -353,6 +355,7 @@ function importEml() {
 		parameters: obj({ mailbox: MailboxId, path: str({ min: 1, max: 4_096 }) }),
 		structuredOutputSchema: obj({ mail: MailId, known: bool() }),
 		replay: "safe",
+		subject: ({ path }) => ({ path: path ?? null }),
 		execute: async ({ mailbox, path }, api, context) => {
 			const env = machine(api.env);
 			const file = done(await env.absolutePath(path, context));

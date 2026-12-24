@@ -47,6 +47,7 @@ import {
 	WaitAnswer,
 	WebAddress,
 } from "./contract.ts";
+import { shownAddress } from "./shown-address.ts";
 
 /** The things tool's name that shows a thing to a person. */
 const OPEN = agentTool(Workspace.name, "open");
@@ -109,7 +110,7 @@ function onBrowser({ browser }: { readonly browser: BrowserId }): JsonObject {
 }
 
 /** A make's subject: the browser it made, from its answer (none for a make that failed or was stopped). */
-function madeBrowser(_args: object, outcome: ToolOutcome | undefined): JsonObject {
+function madeBrowser(outcome: ToolOutcome | undefined): JsonObject {
 	const answer = outcome?.structuredOutput;
 	const browser = answer !== null && typeof answer === "object" && !Array.isArray(answer) ? answer.browser : undefined;
 	return typeof browser === "string" ? { browser } : {};
@@ -157,7 +158,7 @@ function make(here: SessionObjects["here"]) {
 			`\`{ browser }\`. It starts when you first look or act. In your session or in a place (${WORKSPACE_FROM}). ${MAKER_NOTE}`,
 		parameters: obj({ workspace: opt(WorkspaceId), name: str({ min: 1, max: 200 }), home: WebAddress }),
 		structuredOutputSchema: obj({ browser: BrowserId }),
-		subject: madeBrowser,
+		subject: ({ name }, outcome) => ({ name, ...madeBrowser(outcome) }),
 		execute: async ({ workspace, name, home }, _api, context) =>
 			answered({
 				browser: await chord(
@@ -191,7 +192,7 @@ function listTabs() {
 function open() {
 	return defineTool({
 		name: "open",
-		subject: onBrowser,
+		subject: ({ browser, url }) => ({ browser, url: shownAddress(url) ?? null }),
 		description:
 			"Opens a new tab at `url` (empty without it) and waits for the page. Answers `{ tab, url, title, notices }`. " +
 			`Starts a stopped browser. ${BROWSER_FROM}`,
@@ -205,7 +206,7 @@ function open() {
 function navigate() {
 	return defineTool({
 		name: "navigate",
-		subject: onBrowser,
+		subject: ({ browser, url }) => ({ browser, url: shownAddress(url) ?? null }),
 		description:
 			"Goes to `url` in a tab and waits for the page. Answers `{ tab, url, title, notices }`: where the tab is then, " +
 			`after redirects. ${BROWSER_FROM}`,

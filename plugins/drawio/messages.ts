@@ -32,7 +32,9 @@ export const messages = drawioPlugin.messages({
 		toolInspect: "Outline pages, shapes and connectors",
 
 		cardValidate: "Checked a diagram",
+		cardValidateNow: "Checking a diagram",
 		cardInspect: "Read a diagram's pages and shapes",
+		cardInspectNow: "Reading a diagram's pages and shapes",
 	},
 	de: {
 		viewer: "Diagramm",
@@ -62,6 +64,8 @@ export const messages = drawioPlugin.messages({
 		toolInspect: "Seiten, Formen und Verbinder auflisten",
 
 		cardValidate: "Diagramm geprüft",
+		cardValidateNow: "Diagramm wird geprüft",
 		cardInspect: "Seiten und Formen eines Diagramms gelesen",
+		cardInspectNow: "Seiten und Formen eines Diagramms werden gelesen",
 	},
 });

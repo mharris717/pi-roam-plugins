@@ -192,9 +192,14 @@ export const messages = proxmoxPlugin.messages({
 		problem_error: (detail: string) => `Proxmox answered: ${detail}`,
 
 		cardDiscover: "Looked over the Proxmox cluster",
+		cardDiscoverNow: "Looking over the Proxmox cluster",
 		cardCapabilities: "Listed Proxmox workflows",
-		cardWorkflowHelp: "Read about Proxmox workflow",
+		cardCapabilitiesNow: "Listing Proxmox workflows",
+		cardWorkflowHelp: "Read help on Proxmox workflow",
+		cardWorkflowHelpNow: "Reading help on Proxmox workflow",
 		cardWorkflow: "Ran Proxmox workflow",
+		cardWorkflowNow: "Running Proxmox workflow",
 		cardRequest: "Sent a Proxmox request",
+		cardRequestNow: "Sending a Proxmox request",
 	},
 });

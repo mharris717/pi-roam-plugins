@@ -3,6 +3,7 @@
 ## [0.1.1] - 2026-12-24
 
 - What the agent did with a tool reads as a short line in the session, such as **Ran a trial**, in place of the tool's full name and an id.
+- While a tool runs or waits for your approval, its line says so (**Running a trial**), not that it is done.
 
 ## [0.1.0] - 2026-12-23
 

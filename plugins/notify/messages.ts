@@ -144,5 +144,7 @@ export const messages = notifyPlugin.messages({
 		noteTest: "Notifications from this channel work.",
 
 		cardSend: "Sent a notification",
+		cardHeld: "Held back a notification",
+		cardSendNow: "Sending a notification",
 	},
 });

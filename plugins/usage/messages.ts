@@ -89,5 +89,6 @@ export const messages = usagePlugin.messages({
 		unknownSession: "Deleted session",
 
 		cardRead: "Read the usage ledger",
+		cardReadNow: "Reading the usage ledger",
 	},
 });
