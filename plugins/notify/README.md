@@ -57,7 +57,7 @@ The same settings on a phone:
 - A channel only speaks of sessions its owner can open. For browser push, that is checked for the person behind each device.
 - Everyone who can edit a channel sees its whole address. For a public ntfy topic or a chat app's webhook, that address is all it takes to read or post there.
 - Only people can make or change a channel. Agents can send through one.
-- Device policy can restrict the addresses with `allow` and `deny` on `rcarmo.notify.push`. Pushover channels are judged by `https://api.pushover.net/1/messages.json`, webhooks and ntfy topics by their own address, and browser push by `https://fcm.googleapis.com/` and by each device's own push service.
+- Device policy can restrict the addresses with `allow` and `deny` on `rcarmo.notify.push`. Pushover channels are judged by `https://api.pushover.net/1/messages.json`, webhooks and ntfy topics by their own address, and browser push by `https://fcm.googleapis.com/` and by each device's own push service, which for Chrome Beta, Dev, Canary and Chromium is `https://jmt17.google.com/`.
 
 ## How it works
 

@@ -111,6 +111,7 @@ it("signs VAPID claims a push service can check with the public key alone", () =
 it("takes subscriptions at browsers' push services only", () => {
 	const endpoints = [
 		"https://fcm.googleapis.com/fcm/send/abc",
+		"https://jmt17.google.com/fcm/send/abc",
 		"https://updates.push.services.mozilla.com/wpush/v2/abc",
 		"https://web.push.apple.com/abc",
 		"https://wns2-am3p.notify.windows.com/w/?token=abc",
@@ -119,6 +120,8 @@ it("takes subscriptions at browsers' push services only", () => {
 	const others = [
 		"http://fcm.googleapis.com/x",
 		"https://127.0.0.1/x",
+		"https://google.com/x",
+		"https://evil.jmt17.google.com/x",
 		"https://fcm.googleapis.com.evil.example/x",
 		"https://evilpush.apple.com.example/x",
 		"https://notpush.apple.com/x",

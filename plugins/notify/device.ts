@@ -20,8 +20,11 @@ export function pushSupported(): boolean {
 	);
 }
 
-/** How long a browser gets to register: one that can't reach its push service may never answer. */
-export const SUBSCRIBE_MS = 30_000;
+/**
+ * How long a browser gets to register: one that can't reach its push service may never answer, and a new profile's
+ * first time can take half a minute.
+ */
+export const SUBSCRIBE_MS = 60_000;
 
 /** Subscribes this browser to channel `channel`, asking for permission: call it from a press. */
 export async function subscribeDevice(channel: PushId, vapidKey: string): Promise<DeviceAnswer> {

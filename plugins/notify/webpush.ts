@@ -97,6 +97,8 @@ export function encryptPayload(
 /** The push services browsers use: a channel posts to these hosts and no other, whatever address a page hands over. */
 const PUSH_HOSTS: readonly RegExp[] = [
 	/^fcm\.googleapis\.com$/,
+	// Google's other one, which Chrome Beta, Dev, Canary and plain Chromium use.
+	/^jmt17\.google\.com$/,
 	/^(?:[a-z0-9-]+\.)*push\.services\.mozilla\.com$/,
 	/^(?:[a-z0-9-]+\.)*push\.apple\.com$/,
 	/^(?:[a-z0-9-]+\.)*notify\.windows\.com$/,

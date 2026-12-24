@@ -261,7 +261,10 @@ it("skips a run shorter than the channel's shortest", async () => {
 it("sends only where device policy allows", async () => {
 	const admin = await mkdtemp(join(tmpdir(), "notify-policy-"));
 	const allowed = { url: `${hook.url}/allowed/` };
-	await writeFile(join(admin, "pi.json"), JSON.stringify({ kinds: { [PushKind.name]: { allow: [allowed] } } }));
+	await writeFile(
+		join(admin, "pi.json"),
+		JSON.stringify({ kinds: { [PushKind.name]: { allow: [allowed, { url: "https://fcm.googleapis.com/" }] } } }),
+	);
 	const strict = await testServer({ plugins: [ROOT, TEST_MODEL_PROVIDER], admin: { folder: admin } }, context);
 	try {
 		const boss = await machineOwner(strict, context);
@@ -270,6 +273,16 @@ it("sends only where device policy allows", async () => {
 		assert.equal((await editing(strict, boss, top, channel, (edit, ctx) => edit.test({}, ctx))).outcome, "sent");
 		await assert.rejects(channelIn(strict, top, boss, webhook("/elsewhere")));
 		await assert.rejects(channelIn(strict, top, boss, { service: "pushover" }));
+		// A device whose browser uses another push service than the ones allowed.
+		const browsers = await channelIn(strict, top, boss, { service: "webpush" });
+		const subscription = {
+			endpoint: "https://jmt17.google.com/fcm/send/device",
+			p256dh: createECDH("prime256v1").generateKeys().toString("base64url"),
+			auth: randomBytes(16).toString("base64url"),
+		};
+		await editing(strict, boss, top, browsers, (edit, ctx) =>
+			refused(edit.addDevice({ label: "Canary", subscription }, ctx), "forbidden", "policyNotAllowed"),
+		);
 		assert.deepEqual(
 			hook.hooks.map(({ path }) => path),
 			["/allowed/hook"],
