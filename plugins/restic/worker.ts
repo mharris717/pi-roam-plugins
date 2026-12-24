@@ -1,7 +1,7 @@
-// Worker facet for `rcarmo.restic`: the agents' tools for a repository. They read it and run restore drills; only
-// people connect one or change its policy.
+// Worker facet for `rcarmo.restic`: the agents' tools for a repository. They read it, back up by its plan, check it, run
+// restore drills and restore; only people connect one, change its plan, policy or schedules, or remove snapshots.
 
-import { agentTool, arr, defineFacet, obj, opt, str, Workspace } from "@earendil-works/pi-roam/v1";
+import { agentTool, arr, bool, defineFacet, obj, opt, str, Workspace } from "@earendil-works/pi-roam/v1";
 import { chord } from "@earendil-works/pi-roam/v1/worker";
 import { answered, defineTool, getThingWith, thingTools } from "@earendil-works/pi-roam/v1/worker/harness";
 import {
@@ -9,27 +9,46 @@ import {
 	Connection,
 	DEFAULT_DRILL_MIB,
 	DEFAULT_SAMPLE_FILES,
-	Drill,
 	DrillMiB,
 	DrillScope,
 	Listing,
+	NextRuns,
+	Overwrite,
+	Plan,
 	Policy,
+	Progress,
+	ReadPercent,
 	RepositoryId,
 	RepositoryKind,
 	RetentionReport,
+	Run,
 	SnapshotRef,
 	Snapshots,
 } from "./contract.ts";
 
 const FROM = `\`repository\` from ${agentTool(Workspace.name, "things")}`;
+/** How many runs `status` answers. */
+const RECENT = 20;
+const Started = obj({ run: str() });
 const SNAPSHOT = "A snapshot is its ID (8 characters or more) or `latest`.";
 
 export default defineFacet((_host, self) => {
 	thingTools(self, RepositoryKind, {
 		description:
-			"Restic repositories: browse encrypted backups, compare snapshots, check retention, and run restore drills. " +
-			"Nothing here changes a repository.",
-		tools: () => [snapshots(), list(), diff(), retention(), drill(), drills()],
+			"Restic repositories: browse encrypted backups, compare snapshots, check retention, back up, verify, run restore " +
+			"drills and restore. Only a person can connect a repository, change what is backed up, or remove snapshots.",
+		tools: () => [
+			snapshots(),
+			list(),
+			diff(),
+			retention(),
+			backup(),
+			check(),
+			drill(),
+			restore(),
+			cancel(),
+			status(),
+		],
 	});
 });
 
@@ -103,26 +122,63 @@ function retention() {
 	});
 }
 
+const STARTS = "Answers `{ run }` at once; `status` tells how it goes and ends.";
+
+function backup() {
+	return defineTool({
+		name: "backup",
+		description: `Starts a backup of what the repository's plan names, on its machine (${FROM}). ${STARTS}`,
+		parameters: obj({ repository: RepositoryId }),
+		structuredOutputSchema: Started,
+		execute: async ({ repository }, _api, context) =>
+			answered({
+				run: await chord(
+					async (ctx) => (await getThingWith(RepositoryKind, repository, "run", ctx)).backup({}, ctx),
+					context,
+				),
+			}),
+	});
+}
+
+function check() {
+	return defineTool({
+		name: "check",
+		description:
+			"Starts a check of a repository for errors. `percent` of the stored data is read back too; without it none is, " +
+			`only the structure is checked (${FROM}). ${STARTS}`,
+		parameters: obj({ repository: RepositoryId, percent: opt(ReadPercent) }),
+		structuredOutputSchema: Started,
+		execute: async ({ repository, percent }, _api, context) =>
+			answered({
+				run: await chord(
+					async (ctx) =>
+						(await getThingWith(RepositoryKind, repository, "run", ctx)).check({ percent: percent ?? 0 }, ctx),
+					context,
+				),
+			}),
+	});
+}
+
 function drill() {
 	return defineTool({
 		name: "drill",
 		description:
 			"Starts a restore drill: restores random files (`scope: { kind: 'sample', files }`) or one path (`scope: { kind: " +
-			"'path', path }`) to a temporary folder on the server, checks every file and deletes them. Without a scope, " +
-			`${DEFAULT_SAMPLE_FILES} random files; without \`maxMiB\`, at most ${DEFAULT_DRILL_MIB}. Answers \`{ drill }\` at ` +
-			`once; its result comes in \`drills\` (${FROM}). ${SNAPSHOT}`,
+			"'path', path }`) to a temporary folder on the machine, checks every file and deletes them. Without a scope, " +
+			`${DEFAULT_SAMPLE_FILES} random files; without \`maxMiB\`, at most ${DEFAULT_DRILL_MIB} (${FROM}). ${SNAPSHOT} ` +
+			STARTS,
 		parameters: obj({
 			repository: RepositoryId,
 			snapshot: SnapshotRef,
 			scope: opt(DrillScope),
 			maxMiB: opt(DrillMiB),
 		}),
-		structuredOutputSchema: obj({ drill: str() }),
+		structuredOutputSchema: Started,
 		execute: async ({ repository, snapshot, scope, maxMiB }, _api, context) =>
 			answered({
-				drill: await chord(
+				run: await chord(
 					async (ctx) =>
-						(await getThingWith(RepositoryKind, repository, "drill", ctx)).startDrill(
+						(await getThingWith(RepositoryKind, repository, "run", ctx)).drill(
 							{
 								snapshot,
 								scope: scope ?? { kind: "sample", files: DEFAULT_SAMPLE_FILES },
@@ -136,21 +192,82 @@ function drill() {
 	});
 }
 
-function drills() {
+function restore() {
 	return defineTool({
-		name: "drills",
+		name: "restore",
 		description:
-			"Reads a repository's restore drills, the newest first, and where it is. `passed` means every file came back " +
-			`whole; \`skipped\` proves nothing (${FROM}).`,
+			"Starts a restore of one file, or of what one folder holds, into the folder `target` on the repository's machine " +
+			"(made when missing). Without `overwrite`, files already there are left alone; ask the person before you pass " +
+			`another value (${FROM}). ${SNAPSHOT} ${STARTS}`,
+		parameters: obj({
+			repository: RepositoryId,
+			snapshot: SnapshotRef,
+			path: str({ min: 1, max: 4_096 }),
+			target: str({ min: 1, max: 4_096 }),
+			overwrite: opt(Overwrite),
+		}),
+		structuredOutputSchema: Started,
+		execute: async ({ repository, overwrite, ...args }, _api, context) =>
+			answered({
+				run: await chord(
+					async (ctx) =>
+						(await getThingWith(RepositoryKind, repository, "recover", ctx)).restoreTo(
+							{ ...args, overwrite: overwrite ?? "never" },
+							ctx,
+						),
+					context,
+				),
+			}),
+	});
+}
+
+function cancel() {
+	return defineTool({
+		name: "cancel",
+		description: `Cancels the run under way (${FROM}).`,
 		parameters: obj({ repository: RepositoryId }),
-		structuredOutputSchema: obj({ connection: opt(Connection), drills: arr(Drill) }),
+		structuredOutputSchema: obj({ cancelled: bool() }),
+		execute: async ({ repository }, _api, context) =>
+			answered(
+				await chord(async (ctx) => {
+					const running = await getThingWith(RepositoryKind, repository, "run", ctx);
+					const cancelled = running.progress.value !== null;
+					await running.cancelRun({}, ctx);
+					return { cancelled };
+				}, context),
+			),
+	});
+}
+
+function status() {
+	return defineTool({
+		name: "status",
+		description:
+			"Reads where a repository is, what is backed up to it, when the next scheduled runs are due, how the run under " +
+			`way goes and the last ${RECENT} runs, the newest first. A drill that \`succeeded\` restored every file whole; one ` +
+			`\`skipped\` proves nothing (${FROM}).`,
+		parameters: obj({ repository: RepositoryId }),
+		structuredOutputSchema: obj({
+			connection: opt(Connection),
+			plan: Plan,
+			next: NextRuns,
+			progress: opt(Progress),
+			runs: arr(Run),
+		}),
 		replay: "safe",
 		execute: async ({ repository }, _api, context) =>
 			answered(
 				await chord(async (ctx) => {
 					const reading = await getThingWith(RepositoryKind, repository, "read", ctx);
 					const connection = reading.connection.value;
-					return { ...(connection === null ? {} : { connection }), drills: reading.drills.value };
+					const progress = reading.progress.value;
+					return {
+						...(connection === null ? {} : { connection }),
+						plan: reading.plan.value,
+						next: reading.next.value,
+						...(progress === null ? {} : { progress }),
+						runs: reading.runs.value.slice(0, RECENT),
+					};
 				}, context),
 			),
 	});

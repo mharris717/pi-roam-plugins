@@ -1,7 +1,7 @@
 {
 	"name": "@rcarmo/pi-roam-plugin-restic",
 	"version": "0.1.0",
-	"description": "Encrypted Restic repository browser, snapshot diffing, retention policy checks, and verifiable restore drills.",
+	"description": "Encrypted Restic backups on a schedule, with snapshot browsing, targeted restores, retention cleanup, and verified restore drills.",
 	"type": "module",
 	"license": "MIT",
 	"homepage": "https://rcarmo.github.io/pi-roam-plugins/plugins/restic/",

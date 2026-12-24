@@ -1,4 +1,4 @@
-// Which repository locations and storage credentials are taken. Restic runs as the server's own user, so a location
+// Which repository locations and storage credentials are taken. Restic runs as the machine's own user, so a location
 // must never be able to start a program of its choosing (rclone connection strings, ssh options) or carry a password
 // that would then show in the page.
 
@@ -14,6 +14,14 @@ const CREDENTIALS = new Set([
 	"AWS_SECRET_ACCESS_KEY",
 	"AWS_SESSION_TOKEN",
 	"AWS_DEFAULT_REGION",
+	"AWS_PROFILE",
+	"AWS_SHARED_CREDENTIALS_FILE",
+	"RESTIC_AWS_ASSUME_ROLE_ARN",
+	"RESTIC_AWS_ASSUME_ROLE_SESSION_NAME",
+	"RESTIC_AWS_ASSUME_ROLE_EXTERNAL_ID",
+	"RESTIC_AWS_ASSUME_ROLE_POLICY",
+	"RESTIC_AWS_ASSUME_ROLE_REGION",
+	"RESTIC_AWS_ASSUME_ROLE_STS_ENDPOINT",
 	"RESTIC_REST_USERNAME",
 	"RESTIC_REST_PASSWORD",
 	"B2_ACCOUNT_ID",
@@ -22,7 +30,9 @@ const CREDENTIALS = new Set([
 	"AZURE_ACCOUNT_KEY",
 	"AZURE_ACCOUNT_SAS",
 	"AZURE_ENDPOINT_SUFFIX",
+	"AZURE_FORCE_CLI_CREDENTIAL",
 	"GOOGLE_PROJECT_ID",
+	"GOOGLE_APPLICATION_CREDENTIALS",
 	"GOOGLE_ACCESS_TOKEN",
 	"ST_AUTH",
 	"ST_USER",
@@ -67,12 +77,12 @@ export function parseLocation(location: string): string {
 		if (rest.startsWith("-") || rest.startsWith("//-") || host.startsWith("-"))
 			throw refuse("an SFTP host can't start with a dash.");
 		if (/^(\/\/)?[^@/]*:[^@/]*@/.test(rest))
-			throw refuse("SFTP signs in with the server's SSH keys, not a password.");
+			throw refuse("SFTP signs in with the machine's SSH keys, not a password.");
 		return text;
 	}
 	// A configured remote's name only: `:sftp,ssh=…:` and `name,option=…:` set options, some of which run programs.
 	if (scheme === "rclone" && !/^[\w][\w.+@ -]*:[^:]*$/.test(rest))
-		throw refuse("name a remote from the server's rclone configuration, such as rclone:nas:backups.");
+		throw refuse("name a remote from the machine's rclone configuration, such as rclone:nas:backups.");
 	if (/^(https?:\/\/)?[^/]*@/.test(rest) && scheme !== "rclone")
 		throw refuse("keep the user name and password out of it and enter them as storage credentials.");
 	return text;

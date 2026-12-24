@@ -1,18 +1,27 @@
-// Server facet for `rcarmo.restic`: serves the repository kind over its store, Pi's vault and the server's `restic`.
+// Server facet for `rcarmo.restic`: serves the repository kind over its store, Pi's vault and the machines' `restic`.
 
 import {
-	BACKGROUND_CONTEXT,
+	type Caller,
 	type Ctx,
 	contribute,
 	defineFacet,
-	forbidden,
 	invalid,
+	isFullPath,
 	type PiRoamPrincipal,
-	uuidv7,
+	pathBelow,
+	resolvedPath,
+	type WorkspaceId,
 } from "@earendil-works/pi-roam/v1";
-import { callerKey, OwnerAccess, ServerRuntime, thingServer } from "@earendil-works/pi-roam/v1/server";
-import { Secrets, withSecret } from "@earendil-works/pi-roam/v1/server/secrets";
-import { type Drill, type RepositoryId, RepositoryKind } from "./contract.ts";
+import type { MachineId } from "@earendil-works/pi-roam/v1/environments";
+import { ServerRuntime, Things, thingServer } from "@earendil-works/pi-roam/v1/server";
+import {
+	checkMachine,
+	MachineConnections,
+	type MachineHost,
+	machineAnswer,
+} from "@earendil-works/pi-roam/v1/server/environments";
+import { Secrets } from "@earendil-works/pi-roam/v1/server/secrets";
+import { hasKeepRule, type NextRuns, type RepositoryId, RepositoryKind, type Run } from "./contract.ts";
 import { parseCredentials, parseLocation } from "./location.ts";
 import { messages } from "./messages.ts";
 import { resticPlugin } from "./plugin.ts";
@@ -20,17 +29,71 @@ import {
 	type Access,
 	checkRetention,
 	diff,
+	initialise,
 	list,
+	NO_REPOSITORY,
+	ResticError,
 	type RunOptions,
 	refusal,
 	repositoryId,
 	snapshotPath,
 	snapshots,
+	stats,
 } from "./restic.ts";
-import { ResticService } from "./service.ts";
-import { ResticStore, type StoredConnection, serveStore } from "./store.ts";
+import { dueAt } from "./schedule.ts";
+import { type Job, ResticService, type Secret } from "./service.ts";
+import { ResticStore, type StoredConnection, type StoredRepository, serveStore } from "./store.ts";
 
-type Secret = Pick<Access, "password" | "credentials">;
+/** A run started by `caller`. */
+const CAUSE = { person: "person", agent: "agent", server: "schedule" } as const satisfies Record<
+	Caller["kind"],
+	Run["cause"]
+>;
+
+/** Refuses a machine that `caller` may not use: Restic runs there as its user, with that user's files and keys. */
+async function checkUse(
+	workspace: WorkspaceId,
+	machine: MachineId,
+	caller: Caller,
+	ctx: Ctx<PiRoamPrincipal>,
+): Promise<void> {
+	checkMachine(machine, caller, await machineAnswer(await ctx.get(Things, {}), workspace, machine, caller, ctx));
+}
+
+/** The folder `target` on `host`, its links resolved as far as it is there; never inside Pi's own data. */
+async function restoreTarget(host: MachineHost, target: string, ctx: Ctx<PiRoamPrincipal>): Promise<string> {
+	const wanted = target.trim();
+	if (!wanted.startsWith("/") || !isFullPath(wanted))
+		throw invalid("args", "restic: the target must be a full path", { message: messages.message("badTarget") });
+	const missing: string[] = [];
+	let there = resolvedPath("/", wanted) ?? wanted;
+	for (;;) {
+		const placed = await host.env.canonicalPath(there, ctx);
+		if (placed.ok) {
+			const folder = [placed.value.replace(/\/$/, ""), ...missing].join("/") || "/";
+			if (host.hidden.some((hidden) => pathBelow(hidden, folder) !== undefined))
+				throw invalid("args", "restic: the target is Pi's own data folder", {
+					message: messages.message("targetHidden"),
+				});
+			return folder;
+		}
+		if (placed.error.code !== "not_found" || there === "/") throw placed.error;
+		const cut = there.lastIndexOf("/");
+		missing.unshift(there.slice(cut + 1));
+		there = there.slice(0, cut) || "/";
+	}
+}
+
+function nextRuns({ connection, plan, schedules, fired }: StoredRepository): NextRuns {
+	const next = (each: "backup" | "forget" | "check") =>
+		connection === null ? null : (dueAt(schedules[each], fired[each])?.toISOString() ?? null);
+	return {
+		backup: plan.paths.length === 0 ? null : next("backup"),
+		forget: next("forget"),
+		check: next("check"),
+		timeZone: Intl.DateTimeFormat().resolvedOptions().timeZone,
+	};
+}
 
 export default defineFacet((host) => {
 	let active: ResticService | undefined;
@@ -43,11 +106,11 @@ export default defineFacet((host) => {
 
 	contribute(host, resticPlugin.id("service"), (self) => {
 		const runtime = self.registry(ServerRuntime);
+		const connections = self.registry(MachineConnections);
 		self.open(
 			async () => {
-				const { dataDir, cacheDir } = runtime.value;
-				const opened = new ResticService({ dataDir, cacheDir });
-				await opened.start();
+				const opened = new ResticService(runtime.value.host, () => connections.value);
+				opened.start();
 				active = opened;
 				return opened;
 			},
@@ -59,14 +122,13 @@ export default defineFacet((host) => {
 	});
 
 	thingServer(host, RepositoryKind, {
-		implement: ({ thing, caller, self }) => {
-			const runtime = self.registry(ServerRuntime);
+		implement: ({ thing, workspace, caller, self }) => {
 			const store = self.get(ResticStore, {});
 			const secrets = self.get(Secrets, {});
 			const stored = store.repositories.at(thing);
-			const stage = self.writable(active?.stageOf(thing) ?? null);
+			const progress = self.writable(active?.progressOf(thing) ?? null);
 			self.onLive(async (ctx) => {
-				const update = () => stage.set(active?.stageOf(thing) ?? null);
+				const update = () => progress.set(active?.progressOf(thing) ?? null);
 				const stop = active?.onChange(update);
 				update();
 				await new Promise<void>((resolve) => {
@@ -76,43 +138,29 @@ export default defineFacet((host) => {
 				stop?.();
 			});
 
-			const accessOf = async (connection: StoredConnection | null, ctx: Ctx<PiRoamPrincipal>): Promise<Access> => {
+			const connected = (): StoredConnection => {
+				const { connection } = stored.value;
 				if (connection === null)
 					throw invalid("args", "restic: the repository is not connected", {
 						message: messages.message("notConnected"),
 					});
-				const secret = await withSecret(
-					secrets,
-					{ thing, token: connection.token },
-					(bytes) => JSON.parse(new TextDecoder().decode(bytes)) as Secret,
-					ctx,
-				);
-				return { location: connection.location, ...secret };
+				return connection;
 			};
 
 			/** Runs one read of the connected repository for a caller. */
 			const reading = async <T>(ctx: Ctx<PiRoamPrincipal>, use: (options: RunOptions) => Promise<T>): Promise<T> => {
-				const access = await accessOf(stored.value.connection, ctx);
+				const connection = connected();
+				const access = await service().accessOf(thing, connection, ctx);
+				const host = await service().reach(connection, ctx);
 				try {
-					return await service().run(access, ctx.abortSignal, use);
+					return await service().read(host, connection.machine, access, ctx, use);
 				} catch (error) {
 					throw refusal(error);
 				}
 			};
 
-			/**
-			 * Restic runs as the server's user, with its files, SSH keys and rclone remotes: which repository it opens is an
-			 * owner's to say.
-			 */
-			const ownerOnly = async (ctx: Ctx<PiRoamPrincipal>): Promise<void> => {
-				if (caller.kind === "person") {
-					const key = callerKey({ kind: "person", person: caller.person, name: "" });
-					if ((await ctx.get(OwnerAccess, { callerKey: key })).owner.value) return;
-				}
-				throw forbidden("restic: only an owner may connect a repository", {
-					message: messages.message("ownerOnly"),
-				});
-			};
+			const start = (job: Job, ctx: Ctx<PiRoamPrincipal>): Promise<string> =>
+				service().startRun(thing, job, CAUSE[caller.kind], ctx);
 
 			const retire = async (old: StoredConnection | null, ctx: Ctx<PiRoamPrincipal>): Promise<void> => {
 				if (old !== null) await secrets.remove({ thing, token: old.token }, ctx);
@@ -121,89 +169,86 @@ export default defineFacet((host) => {
 			return {
 				connection: () =>
 					self.derive([stored], ([{ connection }]) =>
-						connection === null ? null : { location: connection.location, repositoryId: connection.repositoryId },
+						connection === null
+							? null
+							: {
+									machine: connection.machine,
+									location: connection.location,
+									repositoryId: connection.repositoryId,
+								},
 					),
 				policy: () => self.derive([stored], ([{ policy }]) => policy),
-				drills: () =>
-					self.derive([stored, stage], ([{ connection, drills }, running]) =>
-						drills
+				plan: () => self.derive([stored], ([{ plan }]) => plan),
+				schedules: () => self.derive([stored], ([{ schedules }]) => schedules),
+				next: () => self.derive([stored], ([value]) => nextRuns(value)),
+				runs: () =>
+					self.derive([stored, progress], ([{ connection, runs }, running]) =>
+						runs
 							.filter(({ repositoryId }) => repositoryId === connection?.repositoryId)
 							.map(
-								(drill): Drill =>
-									drill.outcome === "running" && running === null
-										? { ...drill, outcome: "interrupted" }
-										: drill,
+								(run): Run =>
+									run.outcome === "running" && running?.run !== run.id
+										? { ...run, outcome: "interrupted" }
+										: run,
 							),
 					),
-				stage: () => self.derive([stage], ([value]) => value),
+				progress: () => self.derive([progress], ([value]) => value),
 
 				snapshots: (_args, ctx) => reading(ctx, snapshots),
 				list: ({ snapshot, path }, ctx) => reading(ctx, (options) => list(snapshot, path, options)),
 				diff: ({ from, to }, ctx) => reading(ctx, (options) => diff(from, to, options)),
 				checkRetention: (_args, ctx) => reading(ctx, (options) => checkRetention(stored.value.policy, options)),
+				stats: (_args, ctx) => reading(ctx, stats),
 
-				startDrill: async (request, ctx) => {
+				backup: (_args, ctx) => start({ kind: "backup" }, ctx),
+				check: ({ percent }, ctx) => start({ kind: "check", percent }, ctx),
+				drill: (request, ctx) => {
 					if (request.scope.kind === "path") snapshotPath(request.scope.path);
-					const { connection } = stored.value;
-					const access = await accessOf(connection, ctx);
-					const drill: Drill = {
-						id: uuidv7(),
-						repositoryId: connection?.repositoryId ?? "",
-						snapshot: request.snapshot,
-						scope: request.scope,
-						startedAt: new Date().toISOString(),
-						finishedAt: null,
-						outcome: "running",
-						expected: 0,
-						verified: 0,
-						bytes: 0,
-						fingerprint: "",
-						problem: "",
-					};
-					const serverHost = runtime.value.host;
-					const recorded = Promise.withResolvers<void>();
-					const started = service().startDrill(thing, access, request, async (result) => {
-						await recorded.promise;
-						const done = { ...drill, ...result, finishedAt: new Date().toISOString() };
-						await serverHost.root(async (root) => {
-							await (await root.get(ResticStore, {})).putDrill({ repository: thing, drill: done }, root);
-						}, BACKGROUND_CONTEXT);
-					});
-					if (!started)
-						throw invalid("args", "restic: a drill is already running", {
-							message: messages.message("drillRunning"),
-						});
-					try {
-						await store.putDrill({ repository: thing, drill }, ctx);
-						recorded.resolve();
-					} catch (error) {
-						recorded.reject(error);
-						void service().cancelDrill(thing);
-						throw error;
-					}
-					return drill.id;
+					return start({ kind: "drill", ...request }, ctx);
 				},
-				cancelDrill: async () => {
-					await service().cancelDrill(thing);
+				restoreTo: async (request, ctx) => {
+					const connection = connected();
+					await checkUse(workspace, connection.machine, caller, ctx);
+					const path = snapshotPath(request.path);
+					const target = await restoreTarget(await service().reach(connection, ctx), request.target, ctx);
+					return start({ kind: "restore", ...request, path, target }, ctx);
+				},
+				forget: (_args, ctx) => {
+					if (!hasKeepRule(stored.value.policy))
+						throw invalid("args", "restic: the policy has no keep rule", {
+							message: messages.message("noPolicy"),
+						});
+					return start({ kind: "forget" }, ctx);
+				},
+				unlock: (_args, ctx) => start({ kind: "unlock" }, ctx),
+				cancelRun: async () => {
+					await service().cancel(thing);
 					return null;
 				},
 
-				connect: async ({ location, password, credentials }, ctx) => {
-					await ownerOnly(ctx);
+				connect: async ({ machine, create, location, password, credentials }, ctx) => {
+					await checkUse(workspace, machine, caller, ctx);
 					const secret: Secret = { password, credentials: parseCredentials(credentials) };
 					const access: Access = { location: parseLocation(location), ...secret };
+					const host = await service().reach({ workspace, machine }, ctx);
 					let id: string;
 					try {
-						id = await service().run(access, ctx.abortSignal, repositoryId);
+						id = await service().read(host, machine, access, ctx, (options) =>
+							repositoryId(options).catch(async (error: unknown) => {
+								if (!create || !(error instanceof ResticError) || error.code !== NO_REPOSITORY) throw error;
+								await initialise(options);
+								return repositoryId(options);
+							}),
+						);
 					} catch (error) {
 						throw refusal(error);
 					}
 					const old = stored.value.connection;
-					if (old !== null && old.repositoryId !== id) await service().cancelDrill(thing);
+					if (old !== null && (old.repositoryId !== id || old.machine !== machine)) await service().cancel(thing);
 					const value = new TextEncoder().encode(JSON.stringify(secret));
 					const token = await secrets.put({ thing, value }, ctx);
 					try {
-						const connection = { location: access.location, repositoryId: id, token };
+						const connection = { workspace, machine, location: access.location, repositoryId: id, token };
 						await store.setConnection({ repository: thing, connection }, ctx);
 					} catch (error) {
 						await secrets.remove({ thing, token }, ctx).catch(() => {});
@@ -213,19 +258,36 @@ export default defineFacet((host) => {
 					return null;
 				},
 				disconnect: async (_args, ctx) => {
-					await ownerOnly(ctx);
-					await service().cancelDrill(thing);
+					await service().cancel(thing);
 					const old = stored.value.connection;
 					await store.setConnection({ repository: thing, connection: null }, ctx);
 					await retire(old, ctx);
 					return null;
 				},
 				setPolicy: (policy, ctx) => store.setPolicy({ repository: thing, policy }, ctx),
+				setPlan: async (plan, ctx) => {
+					// A plan reads the machine's files as its user: also what the caller couldn't open there.
+					await checkUse(workspace, connected().machine, caller, ctx);
+					const relative = plan.paths.find((path) => !path.startsWith("/") || path.includes("\0"));
+					if (relative !== undefined)
+						throw invalid("args", `restic: ${relative} is not a full path`, {
+							message: messages.message("badPlanPath", relative),
+						});
+					return store.setPlan({ repository: thing, plan }, ctx);
+				},
+				setSchedules: (schedules, ctx) => {
+					connected();
+					if (schedules.forget.every !== "off" && !hasKeepRule(stored.value.policy))
+						throw invalid("args", "restic: the policy has no keep rule", {
+							message: messages.message("noPolicy"),
+						});
+					return store.setSchedules({ repository: thing, schedules, at: new Date().toISOString() }, ctx);
+				},
 			};
 		},
 		deleted: async (thing: RepositoryId, ctx) => {
-			// Waits for a running drill, so its result can't bring the document back.
-			await active?.cancelDrill(thing);
+			// Waits for a run under way, so its result can't bring the document back.
+			await active?.cancel(thing);
 			await (await ctx.get(ResticStore, {})).clear({ repository: thing }, ctx);
 		},
 	});

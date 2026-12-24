@@ -309,7 +309,7 @@ export const ICON_ITEMS: readonly IconManifestItem[] = [
 		tierLabel: "INFRA",
 		roamManifestIcon: "archive",
 		subtitle: "Encrypted Backups",
-		summary: "Encrypted Restic repository browser, snapshot diffing, retention policy checks, and verifiable restore drills.",
+		summary: "Encrypted Restic backups on a schedule, with snapshot browsing, targeted restores, retention cleanup, and verified restore drills.",
 		...itemPaths("restic"),
 	},
 	{

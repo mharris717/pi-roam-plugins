@@ -1,40 +1,49 @@
 # Restic
 
-Shows what your encrypted [Restic](https://restic.net) backups hold, and proves that they restore. Add a **Restic repository** from **+ New** in any workspace, connect it in its settings, and open it to browse snapshots, compare two of them, check them against a retention policy, and run restore drills.
+Runs your encrypted [Restic](https://restic.net) backups on any machine Pi can reach, and proves that they restore. Add a **Restic repository** from **+ New** in any workspace, connect it in its settings, and open it to back up, browse and compare snapshots, restore files, clean up old snapshots, and run restore drills.
 
-[![A repository's page: its snapshots with their host, paths and size, and the Compare, Retention and Restore drills sections](https://rcarmo.github.io/pi-roam-plugins/assets/screenshots/restic-snapshots.png)](https://rcarmo.github.io/pi-roam-plugins/assets/screenshots/restic-snapshots.png)
-
-The plugin only reads a repository. It never makes a backup, removes a snapshot, prunes, or takes a lock, so your existing backup jobs stay in charge.
+[![A backup under way on a repository's page, with its progress, time left and Cancel, above the snapshots made so far](https://rcarmo.github.io/pi-roam-plugins/assets/screenshots/restic-progress.png)](https://rcarmo.github.io/pi-roam-plugins/assets/screenshots/restic-progress.png)
 
 ## Connect a repository
 
-The server needs Restic 0.17 or newer on its `PATH`. In the repository's settings, the Pi owner enters:
+The machine needs Restic 0.17 or newer on its `PATH`. It can be Pi's own device or a Mac or Linux machine added to Pi, such as an SSH host. In the repository's settings, enter:
 
-- **Location:** an absolute folder path on the server, or a `rest:`, `s3:`, `sftp:`, `b2:`, `azure:`, `gs:`, `swift:` or `rclone:` location.
-- **Repository password:** kept in Pi's vault with the storage credentials. Neither is shown again, and agents can't read them.
+- **Machine:** Restic runs there, as the user Pi uses on it. What you back up and restore is there too.
+- **Location:** an absolute folder path on the machine, or a `rest:`, `s3:`, `sftp:`, `b2:`, `azure:`, `gs:`, `swift:` or `rclone:` location.
+- **Repository password:** kept in Pi's vault with the storage credentials. Neither is shown again, and agents can't read them. Keep your own copy: nobody can read the backups without it.
+- **Create it:** makes a new repository when there is none at the location.
 - **Storage credentials:** one `NAME=value` per line, such as `AWS_ACCESS_KEY_ID`. Only the variables Restic's storage backends read are accepted.
 
-**Connect** opens the repository first and saves only a connection that works. Restic runs as the server's own user, so only an owner can connect or disconnect. `sftp:` uses that user's SSH keys and `rclone:` its configured remotes.
+**Connect** opens the repository first and saves only a connection that works. Restic gets the password and credentials through its environment, never on its command line, and they are removed from what it reports.
 
-## Browse and compare
+## Back up
+
+Under **What to back up**, list the folders and files, what to leave out, and tags for new snapshots. **Back up now** starts a backup and shows its progress. A backup that couldn't read every file is marked **Incomplete** and names the files.
+
+Under **Schedule**, set when Pi backs up, checks and cleans up: every hour, day or week, in the time zone of Pi's server. A run missed while Pi was off starts once it is back. Moving to another repository or machine turns the schedule off, so nothing runs on it unasked.
+
+One run at a time works on a repository. Any run can be cancelled. **Activity** lists the last 100 runs with who or what started them, and what came of them.
+
+## Browse, compare and restore
 
 **Snapshots** lists the newest first, with a filter for host, path or tag. Select a time to open that snapshot's folders. **Compare** shows the files added, removed and changed between two snapshots. Lists show up to 2,000 rows and say when there are more.
 
-## Check retention
+Select a file, or **Restore this folder…**, and name a folder on the machine to restore to. Files already there are left alone unless you choose otherwise. Restic verifies what it wrote.
 
-Set the keep rules your backups should follow under **Retention policy**. **Check now** reports, for each host and path, how many snapshots the policy would keep and which are due for removal, and marks a group **Stale** when its newest snapshot is older than the limit you set. It is a dry run: nothing is removed, and the policy is not applied.
+## Clean up old snapshots
 
-## Run a restore drill
+Set what to keep under **Retention policy**. **Check now** reports, for each host and path, how many snapshots the policy would keep and which are due for removal, and marks a group **Stale** when its newest snapshot is older than the limit you set. It removes nothing.
 
-A drill restores real files and checks them. Choose a snapshot, then a number of random files or one folder, and a size limit. Anyone with **Drill** (Participants and above) can start one; one runs at a time for each repository.
+**Clean up…** then removes the snapshots that are due and the data only they used, after you confirm. This can't be undone. It isn't offered when the policy would leave a group with no snapshot.
 
-A drill passes only when Restic verifies the restored data and every file the snapshot lists is present in its full size. The files go to a private temporary folder in Pi's data directory and are deleted when the drill ends. A drill checks file contents, not owners or extended attributes.
+## Check a repository, and prove that it restores
 
-- **Passed** drills carry a fingerprint, a SHA-256 over every file's hash and path. Two drills of the same files give the same fingerprint.
-- **Failed** drills name the files that didn't come back.
-- **Not run** means nothing was learned: the files exceeded the limit, the path held none, or the disk was too full.
+**Verify** has two tests:
 
-The last 30 drills are kept. Only those of the repository connected now are shown.
+- **A check** looks for missing or damaged parts. It can read back a share of the stored data too, which finds more and takes longer.
+- **A restore drill** restores a number of random files, or one folder, to a private temporary folder on the machine, then deletes them. It passes only when Restic verifies the data and every file the snapshot lists is there in its full size. It checks file contents, not owners or extended attributes.
+
+A drill that passes carries a fingerprint, a SHA-256 over every file's hash and path: two drills of the same files give the same one. A drill that fails names the files that didn't come back. **Not run** means nothing was learned: the files exceeded the limit, the path held none, or the disk was too full.
 
 ```mermaid
 ---
@@ -43,26 +52,43 @@ config:
     curve: step
 ---
 flowchart LR
-  Repo["`**Repository**
-Read only`"]
-  subgraph Server["Pi Roam server"]
-    List["List the files"]
-    Restore["`**Restore**
+  Pi["`**Pi Roam**
+Schedule · vault · history`"]
+  subgraph Machine["Your machine"]
+    Restic["`**Restic**
+Backup · restore · check`"]
+    Files["Your files"]
+    Drill["`**Restore drill**
 Temporary folder`"]
-    Check["`**Check**
-Presence · size · hash`"]
   end
-  Result["`**Drill result**
-Outcome · fingerprint`"]
-  Repo --> List
-  List --> Restore
-  Restore --> Check
-  Check --> Result
+  Repo["`**Repository**
+Encrypted snapshots`"]
+  Pi --> Restic
+  Files --> Restic
+  Restic --> Repo
+  Repo --> Drill
 ```
+
+## Who can do what
+
+| Permission | From | Allows |
+| --- | --- | --- |
+| **Read** | Viewer | See the snapshots, the settings and past runs |
+| **Run** | Participant | Back up, check, run a drill, cancel |
+| **Restore** | Editor | Restore files to the machine |
+| **Edit** | Editor, people only | Connect, change settings and schedules, clean up, remove stale locks |
+
+Connecting, choosing what to back up and restoring also need **Use** on the machine, since Restic works there with that user's files.
+
+## Locks
+
+Backups, checks, cleanups, restores and drills lock the repository the way Restic does, and wait up to five minutes for another program's lock. Looking at snapshots takes no lock. A restore or drill from a repository that can't be written to goes on without one.
+
+If Pi or a machine stops in the middle of a run, the run is marked **Interrupted**, and Pi clears its temporary files and stale locks once it is back. **Remove stale locks** in the settings does the same for locks another program left. Restic keeps the locks of programs that still run.
 
 ## Ask an agent
 
-Agents in the workspace can list snapshots and folders, compare snapshots, check retention, start a drill and read past drills. They can't connect a repository, change its policy or see its password.
+Agents in the workspace can list snapshots and folders, compare snapshots, check retention, back up, check, run a drill, cancel a run and read past runs. Restoring needs **Restore**, which an agent has to ask you for. They can't connect a repository, change its settings, remove a snapshot or see its password.
 
 ## Installation
 

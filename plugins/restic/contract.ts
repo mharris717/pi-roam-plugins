@@ -1,5 +1,5 @@
-// The Restic repository kind (`rcarmo.restic.repository`): what a connected repository shows, and what may be asked
-// of it. Nothing here writes to a repository: every method reads it, or restores to a temporary folder.
+// The Restic repository kind (`rcarmo.restic.repository`): a repository, the machine its Restic runs on, what is backed
+// up to it and when, and the runs that backed up, checked, cleaned up and restored.
 
 import {
 	arr,
@@ -18,6 +18,7 @@ import {
 	union,
 	viewer,
 } from "@earendil-works/pi-roam/v1";
+import { MachineId } from "@earendil-works/pi-roam/v1/environments";
 import { messages } from "./messages.ts";
 import { resticPlugin } from "./plugin.ts";
 
@@ -26,8 +27,8 @@ export { messages } from "./messages.ts";
 /** The most rows one answer carries; each answer says how many there were. */
 export const MAX_ROWS = 2_000;
 
-/** The drills a repository remembers. */
-export const MAX_DRILLS = 30;
+/** The runs a repository remembers. */
+export const MAX_RUNS = 100;
 
 export const DEFAULT_DRILL_MIB = 1_024;
 export const DEFAULT_SAMPLE_FILES = 25;
@@ -89,8 +90,6 @@ export const Comparison = obj({
 export type Comparison = Static<typeof Comparison>;
 
 const Keep = int({ min: 0, max: 9_999 });
-
-export const GROUPINGS = ["host,paths", "host", "paths", "tags", ""] as const;
 
 export const Policy = obj({
 	last: Keep,
@@ -159,45 +158,147 @@ export const DrillRequest = obj({
 });
 export type DrillRequest = Static<typeof DrillRequest>;
 
+/** What is backed up; a plan without paths backs up nothing. */
+export const Plan = obj({
+	paths: arr(str({ min: 1, max: 4_096 }), { max: 100 }),
+	/** Restic's own exclude patterns. */
+	excludes: arr(str({ min: 1, max: 4_096 }), { max: 200 }),
+	tags: arr(str({ min: 1, max: 200, pattern: "^[^,\\x00-\\x1f]+$" }), { max: 20 }),
+	/** Leaves out other file systems mounted below the paths. */
+	oneFileSystem: bool(),
+	/** Makes no snapshot when nothing changed since the last one. */
+	skipUnchanged: bool(),
+});
+export type Plan = Static<typeof Plan>;
+
+export const EMPTY_PLAN: Plan = { paths: [], excludes: [], tags: [], oneFileSystem: false, skipUnchanged: false };
+
 /**
- * `failed`: the backup didn't restore whole. `skipped`: nothing was learned (too large, no files, no room).
- * `interrupted`: the server stopped while it ran.
+ * When a run starts by itself, in the server's time zone: every hour at the minute of `at`; every day at `at`; on
+ * `weekday` (0: Sunday); or on the month's first day.
  */
-export const DrillOutcome = union([
+export const Schedule = obj({
+	every: union([lit("off"), lit("hourly"), lit("daily"), lit("weekly"), lit("monthly")]),
+	at: str({ pattern: "^([01][0-9]|2[0-3]):[0-5][0-9]$" }),
+	weekday: int({ min: 0, max: 6 }),
+});
+export type Schedule = Static<typeof Schedule>;
+
+/** The part of the stored data one check reads back, in percent; 0 checks the structure alone. */
+export const ReadPercent = int({ min: 0, max: 100 });
+
+export const Schedules = obj({ backup: Schedule, forget: Schedule, check: Schedule, checkPercent: ReadPercent });
+export type Schedules = Static<typeof Schedules>;
+
+export const DEFAULT_SCHEDULES: Schedules = {
+	backup: { every: "off", at: "02:00", weekday: 0 },
+	forget: { every: "off", at: "04:00", weekday: 0 },
+	check: { every: "off", at: "05:00", weekday: 0 },
+	checkPercent: 0,
+};
+
+/** When each scheduled run is due next; `null` for one that is off. */
+export const NextRuns = obj({
+	backup: union([str(), nul()]),
+	forget: union([str(), nul()]),
+	check: union([str(), nul()]),
+	timeZone: str(),
+});
+export type NextRuns = Static<typeof NextRuns>;
+
+export const RunKind = union([lit("backup"), lit("check"), lit("forget"), lit("restore"), lit("drill"), lit("unlock")]);
+export type RunKind = Static<typeof RunKind>;
+
+/**
+ * `warning`: it did its work, but not all of it (files a backup couldn't read). `skipped`: there was nothing it could
+ * do or learn. `interrupted`: the server stopped while it ran.
+ */
+export const RunOutcome = union([
 	lit("running"),
-	lit("passed"),
+	lit("succeeded"),
+	lit("warning"),
 	lit("failed"),
 	lit("skipped"),
 	lit("cancelled"),
 	lit("interrupted"),
 ]);
-export type DrillOutcome = Static<typeof DrillOutcome>;
+export type RunOutcome = Static<typeof RunOutcome>;
 
-export const Drill = obj({
+export const Run = obj({
 	id: str(),
-	/** The Restic repository it drilled: a thing connected to another one leaves these behind. */
+	/** The Restic repository it was about: a thing connected to another one leaves these behind. */
 	repositoryId: str(),
-	/** The full ID once resolved; what the caller named until then. */
-	snapshot: str(),
-	scope: DrillScope,
+	kind: RunKind,
+	cause: union([lit("person"), lit("agent"), lit("schedule")]),
 	startedAt: str(),
 	finishedAt: union([str(), nul()]),
-	outcome: DrillOutcome,
-	/** Files the drill set out to restore, and how many came back whole. */
-	expected: int(),
-	verified: int(),
+	outcome: RunOutcome,
+	/** The snapshot it made, restored or drilled; empty for a run about none. */
+	snapshot: str(),
+	/** What a restore or a drill took out of the snapshot; empty for a drill of random files. */
+	path: str(),
+	/** Where a restore wrote. */
+	target: str(),
+	/** The files it read, restored or verified, of how many. */
+	files: int(),
+	totalFiles: int(),
+	/** New and changed files a backup stored. */
+	changed: int(),
 	bytes: num(),
+	/** Bytes a backup added to the repository, or a cleanup freed in it. */
+	stored: num(),
+	/** The part of the stored data a check read back. */
+	percent: ReadPercent,
+	/** Snapshots a cleanup removed. */
+	removed: int(),
 	/** SHA-256 over every verified file's hash and path: the same for two drills that restored the same content. */
 	fingerprint: str(),
 	problem: str(),
 });
-export type Drill = Static<typeof Drill>;
+export type Run = Static<typeof Run>;
 
-export const DrillStage = union([lit("listing"), lit("restoring"), lit("checking")]);
-export type DrillStage = Static<typeof DrillStage>;
+export const Phase = union([lit("waiting"), lit("listing"), lit("working"), lit("verifying")]);
+export type Phase = Static<typeof Phase>;
+
+/** What the run under way is doing; `percent` is `null` while Restic can't tell. */
+export const Progress = obj({
+	run: str(),
+	kind: RunKind,
+	phase: Phase,
+	percent: union([num(), nul()]),
+	files: int(),
+	totalFiles: int(),
+	bytes: num(),
+	totalBytes: num(),
+	secondsLeft: union([num(), nul()]),
+	current: str(),
+});
+export type Progress = Static<typeof Progress>;
+
+/** What a repository takes on its storage. */
+export const Stats = obj({
+	snapshots: int(),
+	/** Bytes stored, and what they would be uncompressed. */
+	stored: num(),
+	uncompressed: num(),
+});
+export type Stats = Static<typeof Stats>;
+
+/** What happens to a file already there; `never`: it is left alone. */
+export const Overwrite = union([lit("never"), lit("if-changed"), lit("if-newer"), lit("always")]);
+export type Overwrite = Static<typeof Overwrite>;
+
+export const RestoreRequest = obj({
+	snapshot: SnapshotRef,
+	path: SnapshotPath,
+	/** The folder on the machine that gets the file, or what the restored folder holds. */
+	target: str({ min: 1, max: 4_096 }),
+	overwrite: Overwrite,
+});
+export type RestoreRequest = Static<typeof RestoreRequest>;
 
 /** The repository as its readers see it: never a password, nor which credentials it has. */
-export const Connection = obj({ location: str(), repositoryId: str() });
+export const Connection = obj({ machine: MachineId, location: str(), repositoryId: str() });
 export type Connection = Static<typeof Connection>;
 
 export const Credential = obj({ name: str({ min: 1, max: 100 }), value: str({ max: 8_192 }) });
@@ -211,10 +312,13 @@ export const RepositoryKind = resticPlugin.thing("repository", {
 	state: {
 		connection: union([Connection, nul()]),
 		policy: Policy,
+		plan: Plan,
+		schedules: Schedules,
+		next: NextRuns,
 		/** Newest first. */
-		drills: arr(Drill),
-		/** What the running drill is doing; `null` when none runs. */
-		stage: union([DrillStage, nul()]),
+		runs: arr(Run),
+		/** One run at a time; `null` when none is under way. */
+		progress: union([Progress, nul()]),
 	},
 	methods: {
 		/** The newest snapshots first. */
@@ -224,36 +328,70 @@ export const RepositoryKind = resticPlugin.thing("repository", {
 		diff: method(obj({ from: SnapshotRef, to: SnapshotRef }), Comparison),
 		/** What the policy would keep and remove, and which groups are stale. Removes nothing. */
 		checkRetention: method(obj({}), RetentionReport),
-		/** Starts a drill and answers its ID at once; `drills` carries its result. */
-		startDrill: method(DrillRequest, str()),
-		cancelDrill: method(obj({})),
-		/** Opens the repository first: a connection that doesn't work is never saved. Owners only. */
+		stats: method(obj({}), Stats),
+		// Each of these starts a run and answers its ID at once; `progress` and `runs` carry the rest.
+		backup: method(obj({}), str()),
+		check: method(obj({ percent: ReadPercent }), str()),
+		drill: method(DrillRequest, str()),
+		/** Writes to the machine: for a caller who may use it. */
+		restoreTo: method(RestoreRequest, str()),
+		/** Removes the snapshots the policy doesn't keep, and their data. */
+		forget: method(obj({}), str()),
+		/** Removes locks that no living Restic process holds. */
+		unlock: method(obj({}), str()),
+		cancelRun: method(obj({})),
+		/**
+		 * Opens the repository first (with `create`, makes it where there is none): a connection that doesn't work is
+		 * never saved. Restic runs as the machine's own user, so it is for a caller who may use the machine.
+		 */
 		connect: method(
 			obj({
+				machine: MachineId,
+				create: bool(),
 				location: str({ min: 1, max: 2_048 }),
 				password: str({ min: 1, max: 4_096 }),
 				credentials: arr(Credential, { max: 20 }),
 			}),
 		),
-		/** Owners only. */
 		disconnect: method(obj({})),
 		setPolicy: method(Policy),
+		/** What is read is the machine's: for a caller who may use it. */
+		setPlan: method(Plan),
+		setSchedules: method(Schedules),
 	},
 	ticks: {
 		read: {
 			label: messages.message("tickRead"),
-			gives: ["connection", "policy", "drills", "stage", "snapshots", "list", "diff", "checkRetention"],
+			gives: [
+				"connection",
+				"policy",
+				"plan",
+				"schedules",
+				"next",
+				"runs",
+				"progress",
+				"snapshots",
+				"list",
+				"diff",
+				"checkRetention",
+				"stats",
+			],
 			atLeast: viewer,
 		},
-		drill: {
-			label: messages.message("tickDrill"),
-			gives: ["read", "startDrill", "cancelDrill"],
+		run: {
+			label: messages.message("tickRun"),
+			gives: ["read", "backup", "check", "drill", "cancelRun"],
 			atLeast: participant,
+		},
+		recover: {
+			label: messages.message("tickRestore"),
+			gives: ["read", "restoreTo"],
+			atLeast: editor,
 		},
 		edit: {
 			label: messages.message("tickEdit"),
 			for: "people",
-			gives: ["read", "connect", "disconnect", "setPolicy"],
+			gives: ["read", "connect", "disconnect", "setPolicy", "setPlan", "setSchedules", "forget", "unlock"],
 			atLeast: editor,
 		},
 	},

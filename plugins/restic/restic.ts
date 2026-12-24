@@ -1,10 +1,9 @@
-// Runs the server's `restic` against one repository and reads its JSON. Every command is a read (`--no-lock`), so a
-// read-only repository works and nothing here can hold up a backup.
+// Runs `restic` on a machine against one repository and reads its JSON. Commands that only read take no lock, so they
+// work beside a backup and on storage that can't be written; the others lock the repository as Restic does by itself.
 
-import { spawn } from "node:child_process";
-import { delimiter, posix } from "node:path";
-import { createInterface } from "node:readline";
-import { invalid, type MessageData } from "@earendil-works/pi-roam/v1";
+import { posix } from "node:path";
+import { type Context, invalid, type MessageData, withCancel } from "@earendil-works/pi-roam/v1";
+import type { ExecutionEnv } from "@earendil-works/pi-roam/v1/server";
 import {
 	type Change,
 	type Comparison,
@@ -17,6 +16,7 @@ import {
 	type RetentionReport,
 	type Snapshot,
 	type Snapshots,
+	type Stats,
 } from "./contract.ts";
 import { messages } from "./messages.ts";
 
@@ -28,51 +28,55 @@ export interface Access {
 }
 
 export interface RunOptions {
+	/** The machine `restic` runs on. */
+	readonly env: ExecutionEnv;
 	readonly access: Access | undefined;
-	readonly cacheDir: string;
-	readonly signal?: AbortSignal | undefined;
-	readonly timeoutMs?: number;
+	/** Its cancellation ends the command. */
+	readonly context: Context;
+	readonly timeoutSeconds?: number;
 }
 
-const BROWSE_TIMEOUT_MS = 3 * 60_000;
-export const DRILL_TIMEOUT_MS = 12 * 60 * 60_000;
-const KILL_GRACE_MS = 5_000;
+/** How a command that isn't a plain read runs. */
+export interface CommandOptions {
+	/** Whether it locks the repository. */
+	readonly lock?: boolean;
+	/** A backup's 3: a snapshot was made, though some files couldn't be read. */
+	readonly accept?: readonly number[];
+	/** For work of any length: no time limit. */
+	readonly unlimited?: boolean;
+}
+
+/** What a command that ended well still complained about. */
+export interface Ended {
+	readonly code: number;
+	readonly problems: string;
+}
+
+const READ_TIMEOUT_SECONDS = 180;
 const MAX_PROBLEMS = 5;
+/** A shell's code for a program it didn't find. */
+const NOT_FOUND = 127;
 
-/** Where package managers put `restic` that a service's PATH often lacks. */
-const EXTRA_PATH = ["/usr/local/bin", "/opt/homebrew/bin", "/usr/bin", "/bin"];
+/**
+ * Starts Restic with the folders package managers put it in, which a service's PATH often lacks. The password comes
+ * from this plugin alone, whatever the machine's own profile sets. Secrets are in the environment, which the machine
+ * shows to its own user only; arguments are for everyone to see.
+ */
+const START = [
+	'PATH="$PATH:/usr/local/bin:/opt/homebrew/bin:/usr/bin:/bin"',
+	"export PATH",
+	"unset RESTIC_PASSWORD_FILE RESTIC_PASSWORD_COMMAND RESTIC_REPOSITORY_FILE RESTIC_KEY_HINT",
+	'exec restic "$@"',
+].join("; ");
 
-/** What Restic and the programs it starts (`ssh`, `rclone`) need of the server's environment, and nothing else. */
-const INHERITED = [
-	"HOME",
-	"USER",
-	"LOGNAME",
-	"LANG",
-	"LC_ALL",
-	"TMPDIR",
-	"SSH_AUTH_SOCK",
-	"XDG_CONFIG_HOME",
-	"HTTP_PROXY",
-	"HTTPS_PROXY",
-	"NO_PROXY",
-	"http_proxy",
-	"https_proxy",
-	"no_proxy",
-	"SSL_CERT_FILE",
-	"SSL_CERT_DIR",
-];
-
-function environment(access: Access | undefined): NodeJS.ProcessEnv {
-	const env: NodeJS.ProcessEnv = {
-		PATH: [process.env.PATH ?? "", ...EXTRA_PATH].filter(Boolean).join(delimiter),
+function environment(access: Access | undefined): Record<string, string> {
+	if (access === undefined) return {};
+	return {
+		...Object.fromEntries(access.credentials.map(({ name, value }) => [name, value])),
+		RESTIC_REPOSITORY: access.location,
+		RESTIC_PASSWORD: access.password,
+		RESTIC_PROGRESS_FPS: "1",
 	};
-	for (const name of INHERITED) if (process.env[name] !== undefined) env[name] = process.env[name];
-	if (access !== undefined) {
-		for (const { name, value } of access.credentials) env[name] = value;
-		env.RESTIC_REPOSITORY = access.location;
-		env.RESTIC_PASSWORD = access.password;
-	}
-	return env;
 }
 
 /** A command that failed: `detail` is Restic's own words, without any secret it was given. */
@@ -103,9 +107,12 @@ function redacted(text: string, access: Access | undefined): string {
 		.reduce((clean, secret) => clean.replaceAll(secret, "***"), text);
 }
 
+/** Restic's own exit code for a location without a repository. */
+export const NO_REPOSITORY = 10;
+
 function failure(code: number, detail: string, items?: ReadonlySet<string>): ResticError {
 	switch (code) {
-		case 10:
+		case NO_REPOSITORY:
 			return new ResticError(code, detail, messages.message("noRepository"));
 		case 11:
 			return new ResticError(code, detail, messages.message("locked"));
@@ -116,7 +123,7 @@ function failure(code: number, detail: string, items?: ReadonlySet<string>): Res
 	}
 }
 
-type Json = Record<string, unknown>;
+export type Json = Record<string, unknown>;
 
 /** A line of Restic's as an object; `undefined` for its plain-text lines. */
 function parsed(line: string): Json | undefined {
@@ -133,87 +140,109 @@ function problemOf(line: string): { readonly text: string; readonly item: string
 	const value = parsed(line);
 	if (value === undefined) return { text: line.trim(), item: "" };
 	const inner = value.error as Json | undefined;
-	const said = String(value.message ?? inner?.message ?? "");
+	const said = String(value.message ?? inner?.message ?? "")
+		.replace(/\s+/g, " ")
+		.trim();
 	const item = text(value.item);
 	return { text: item === "" ? said : `${item}: ${said}`, item };
 }
 
+/** Calls `onLine` with each line of the chunks it is given; `end` hands on what came after the last line break. */
+export function lineSplitter(onLine: (line: string) => void): { push(text: string): void; end(): void } {
+	let parts: string[] = [];
+	return {
+		push(text) {
+			const lines = text.split("\n");
+			const rest = lines.pop() ?? "";
+			for (const line of lines) {
+				parts.push(line);
+				const whole = parts.join("");
+				parts = [];
+				onLine(whole);
+			}
+			if (rest !== "") parts.push(rest);
+		},
+		end() {
+			if (parts.length > 0) onLine(parts.join(""));
+			parts = [];
+		},
+	};
+}
+
 /** Runs `restic <args>`, handing each JSON line of its output to `onValue`; throws a `ResticError` if it fails. */
-export function runRestic(args: readonly string[], options: RunOptions, onValue: (value: Json) => void): Promise<void> {
-	return runLines(args, options, (line) => {
-		const value = parsed(line);
-		if (value !== undefined) onValue(value);
-	});
+export function runRestic(
+	args: readonly string[],
+	options: RunOptions,
+	onValue: (value: Json) => void,
+	command: CommandOptions = {},
+): Promise<Ended> {
+	return runLines(
+		args,
+		options,
+		(line) => {
+			const value = parsed(line);
+			if (value !== undefined) onValue(value);
+		},
+		command,
+	);
 }
 
 async function runLines(
 	args: readonly string[],
-	{ access, cacheDir, signal, timeoutMs = BROWSE_TIMEOUT_MS }: RunOptions,
+	{ env, access, context, timeoutSeconds = READ_TIMEOUT_SECONDS }: RunOptions,
 	onLine: (line: string) => void,
-): Promise<void> {
-	if (signal?.aborted) throw new ResticError(130, "cancelled", messages.message("cancelled"));
-	const child = spawn("restic", ["--json", "--no-lock", "--cache-dir", cacheDir, ...args], {
-		env: environment(access),
-		stdio: ["ignore", "pipe", "pipe"],
-		// A group of its own, so the `ssh` or `rclone` it starts ends with it.
-		detached: true,
-	});
-	let stopped: "cancelled" | "timedOut" | undefined;
-	let killTimer: NodeJS.Timeout | undefined;
-	const kill = (name: NodeJS.Signals) => {
-		try {
-			if (child.pid !== undefined) process.kill(-child.pid, name);
-		} catch {
-			// Already gone.
-		}
-	};
-	const stop = (why: "cancelled" | "timedOut") => {
-		if (stopped !== undefined) return;
-		stopped = why;
-		kill("SIGTERM");
-		killTimer = setTimeout(() => kill("SIGKILL"), KILL_GRACE_MS);
-	};
-	const onAbort = () => stop("cancelled");
-	signal?.addEventListener("abort", onAbort, { once: true });
-	const timer = setTimeout(() => stop("timedOut"), timeoutMs);
-
+	{ lock = false, accept = [], unlimited = false }: CommandOptions = {},
+): Promise<Ended> {
+	const cancelled = () => new ResticError(130, "cancelled", messages.message("cancelled"));
+	if (context.abortSignal?.aborted) throw cancelled();
+	const run = withCancel(context);
 	const problems: string[] = [];
 	const items = new Set<string>();
-	let broken: unknown;
-	const exited = new Promise<number>((resolve, reject) => {
-		child.once("error", reject);
-		child.once("close", (code) => resolve(code ?? 1));
-	});
-	createInterface({ input: child.stderr }).on("line", (line) => {
-		const problem = problemOf(line);
-		if (problem.item !== "") items.add(problem.item);
-		if (problem.text !== "" && problems.length < MAX_PROBLEMS) problems.push(problem.text);
-	});
-	createInterface({ input: child.stdout }).on("line", (line) => {
-		if (stopped !== undefined || broken !== undefined) return;
+	let broken: { readonly error: unknown } | undefined;
+	const out = lineSplitter((line) => {
+		if (broken !== undefined) return;
 		try {
 			onLine(line);
 		} catch (error) {
 			// A reader that has seen enough (a listing over its bound) ends the command.
-			broken = error;
-			stop("cancelled");
+			broken = { error };
+			run.cancel();
 		}
 	});
-	try {
-		const code = await exited;
-		if (broken !== undefined) throw broken;
-		if (stopped !== undefined) throw new ResticError(130, stopped, messages.message(stopped));
-		if (code !== 0)
-			throw failure(code, redacted(problems.join("; ") || `exit code ${code}`, access).slice(0, 1_000), items);
-	} catch (error) {
-		if ((error as NodeJS.ErrnoException).code === "ENOENT")
-			throw new ResticError(127, "restic is not installed", messages.message("notInstalled"));
-		throw error;
-	} finally {
-		clearTimeout(timer);
-		clearTimeout(killTimer);
-		signal?.removeEventListener("abort", onAbort);
+	const errors = lineSplitter((line) => {
+		const problem = problemOf(line);
+		if (problem.item !== "") items.add(problem.item);
+		// Restic says some problems twice: once when it lists a folder, once when it reads it.
+		if (problem.text !== "" && problems.length < MAX_PROBLEMS && !problems.includes(problem.text))
+			problems.push(problem.text);
+	});
+	const locking = lock ? ["--retry-lock", "5m"] : ["--no-lock"];
+	const result = await env.exec(
+		["/bin/sh", "-c", START, "sh", "--json", ...locking, ...args],
+		{
+			cwd: "/",
+			env: environment(access),
+			...(unlimited ? {} : { timeout: timeoutSeconds }),
+			onOutput: (chunk, _context, { stream }) => (stream === "stdout" ? out : errors).push(chunk),
+		},
+		run.context,
+	);
+	if (result.ok) {
+		out.end();
+		errors.end();
 	}
+	if (broken !== undefined) throw broken.error;
+	if (context.abortSignal?.aborted) throw cancelled();
+	const said = redacted(problems.join("; "), access).slice(0, 1_000);
+	if (!result.ok) {
+		if (result.error.code === "timeout") throw new ResticError(130, "timed out", messages.message("timedOut"));
+		throw failure(1, redacted(result.error.message, access).slice(0, 1_000));
+	}
+	const { exitCode } = result.value;
+	if (exitCode === 0 || accept.includes(exitCode)) return { code: exitCode, problems: said };
+	if (exitCode === NOT_FOUND)
+		throw new ResticError(exitCode, "restic is not installed", messages.message("notInstalled"));
+	throw failure(exitCode, said || `exit code ${exitCode}`, items);
 }
 
 /** The one JSON value a command such as `snapshots` prints. */
@@ -225,9 +254,9 @@ async function single(args: readonly string[], options: RunOptions): Promise<unk
 	return answer;
 }
 
-const text = (value: unknown): string => (typeof value === "string" ? value : "");
+export const text = (value: unknown): string => (typeof value === "string" ? value : "");
 const texts = (value: unknown): string[] => (Array.isArray(value) ? value.map(String) : []);
-const count = (value: unknown): number => (typeof value === "number" ? value : 0);
+export const count = (value: unknown): number => (typeof value === "number" ? value : 0);
 
 function snapshotOf(raw: Json): Snapshot {
 	const summary = raw.summary as Json | undefined;
@@ -266,6 +295,11 @@ export async function repositoryId(options: RunOptions): Promise<string> {
 	return id;
 }
 
+/** Makes a new repository; one already there is refused by Restic. */
+export async function initialise(options: RunOptions): Promise<void> {
+	await runRestic(["init"], options, () => {}, { lock: true });
+}
+
 export async function snapshots(options: RunOptions): Promise<Snapshots> {
 	const all = (((await single(["snapshots"], options)) as Json[] | undefined) ?? []).map(snapshotOf).sort(newestFirst);
 	return { snapshots: all.slice(0, MAX_ROWS), total: all.length };
@@ -277,6 +311,11 @@ export function snapshotPath(path: string): string {
 		throw invalid("args", "restic: the path must be absolute", { message: messages.message("badPath") });
 	const normal = posix.normalize(path);
 	return normal.length > 1 ? normal.replace(/\/$/, "") : normal;
+}
+
+/** `path` as a Restic include pattern matching only itself. */
+export function literalPattern(path: string): string {
+	return path.replace(/[\\*?[\]]/g, "\\$&");
 }
 
 export async function list(snapshot: string, folder: string, options: RunOptions): Promise<Listing> {
@@ -341,8 +380,20 @@ export async function diff(from: string, to: string, options: RunOptions): Promi
 	};
 }
 
+/** What the repository takes on its storage. */
+export async function stats(options: RunOptions): Promise<Stats> {
+	const raw = ((await single(["stats", "--mode", "raw-data"], options)) as Json | undefined) ?? {};
+	const stored = count(raw.total_size);
+	return {
+		snapshots: count(raw.snapshots_count),
+		stored,
+		// Absent for a repository of the first format, which holds nothing compressed.
+		uncompressed: count(raw.total_uncompressed_size) || stored,
+	};
+}
+
 /** The keep rules as `restic forget` takes them. */
-function policyArgs(policy: Policy): string[] {
+export function policyArgs(policy: Policy): string[] {
 	const args = ["--group-by", policy.groupBy];
 	for (const rule of ["last", "hourly", "daily", "weekly", "monthly", "yearly"] as const)
 		if (policy[rule] > 0) args.push(`--keep-${rule}`, String(policy[rule]));
@@ -351,14 +402,37 @@ function policyArgs(policy: Policy): string[] {
 	return args;
 }
 
+/** How Restic refuses a policy that would empty a group. */
+export const KEEPS_NOTHING = "refusing to delete last snapshot";
+
 export async function checkRetention(policy: Policy, options: RunOptions, now = Date.now()): Promise<RetentionReport> {
 	if (!hasKeepRule(policy))
 		throw invalid("args", "restic: the policy has no keep rule", { message: messages.message("noPolicy") });
 	// `--dry-run`: Restic works out the answer and removes nothing.
-	const raw = (await single(["forget", "--dry-run", ...policyArgs(policy)], options)) as Json[] | undefined;
-	const groups = (raw ?? []).map((group) => {
-		const keep = ((group.keep as Json[] | null) ?? []).map(snapshotOf);
-		const remove = ((group.remove as Json[] | null) ?? []).map(snapshotOf).sort(newestFirst);
+	const ask = async (extra: readonly string[]) =>
+		((await single(["forget", "--dry-run", ...policyArgs(policy), ...extra], options)) as Json[] | undefined) ?? [];
+	// Restic refuses to answer at all when a group would keep nothing. Asked to keep each group's last one as well, it
+	// answers, and says which it kept for that alone.
+	let padded = false;
+	const raw = await ask([]).catch((error: unknown) => {
+		if (!(error instanceof ResticError) || policy.last > 0 || !error.message.includes(KEEPS_NOTHING)) throw error;
+		padded = true;
+		return ask(["--keep-last", "1"]);
+	});
+	const groups = raw.map((group) => {
+		const spared = new Set(
+			padded
+				? ((group.reasons as Json[] | null) ?? [])
+						.filter(({ matches }) => texts(matches).every((match) => match === "last snapshot"))
+						.map(({ snapshot }) => text((snapshot as Json).id))
+				: [],
+		);
+		const isSpared = ({ id }: Snapshot) => spared.has(id);
+		const kept = ((group.keep as Json[] | null) ?? []).map(snapshotOf);
+		const keep = kept.filter((snapshot) => !isSpared(snapshot));
+		const remove = [...((group.remove as Json[] | null) ?? []).map(snapshotOf), ...kept.filter(isSpared)].sort(
+			newestFirst,
+		);
 		const newest = [...keep, ...remove].sort(newestFirst)[0]?.time ?? "";
 		const age = now - Date.parse(newest);
 		return {

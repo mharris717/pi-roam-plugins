@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 // Stands in for `restic` where the tests need answers a real repository can't give on demand (a hang, an old version,
 // a restore that loses a file) and where no Restic is installed. Its lines are Restic 0.20's own.
-import { mkdirSync, writeFileSync } from "node:fs";
+import { appendFileSync, mkdirSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 
 const args = process.argv.slice(2);
@@ -10,11 +10,15 @@ const fail = (code, message) => {
 	process.stderr.write(`${JSON.stringify({ message_type: "exit_error", code, message })}\n`);
 	process.exit(code);
 };
-const command = args.find((arg, index) => !arg.startsWith("-") && args[index - 1] !== "--cache-dir");
+const command = args.find((arg, index) => !arg.startsWith("-") && args[index - 1] !== "--retry-lock");
 const location = process.env.RESTIC_REPOSITORY ?? "";
 const mode = location.split("/").at(-1);
 
-if (!args.includes("--no-lock")) fail(1, "the tests expect every command to run without a lock");
+// What it was asked, for the tests to read. Its environment is never written anywhere.
+if (process.env.FAKE_RESTIC_LOG) appendFileSync(process.env.FAKE_RESTIC_LOG, `${args.join(" ")}\n`);
+if (process.argv.some((arg) => arg.includes("correct horse"))) fail(1, "the password is in the arguments");
+const WRITES = ["init", "backup", "check", "restore"].includes(command) || args.includes("--prune");
+if (args.includes("--no-lock") === WRITES) fail(1, `${command}: the wrong kind of lock`);
 if (command === "version") {
 	line({ message_type: "version", version: process.env.LANG === "old" ? "0.16.5" : "0.20.0" });
 	process.exit(0);
@@ -81,7 +85,18 @@ switch (command) {
 		});
 		break;
 	case "forget":
-		if (!args.includes("--dry-run")) fail(1, "the tests expect a dry run");
+		if (args.includes("--keep-tag=none") && !args.includes("--keep-last"))
+			fail(1, 'refusing to delete last snapshot of snapshot group "host nas"');
+		if (args.includes("--prune")) {
+			line([{ tags: null, host: "nas", paths: ["/home"], keep: [newer], remove: [older] }]);
+			line({ message_type: "summary", bytes: { remove_total: 700 } });
+			break;
+		}
+		if (args.includes("--keep-tag=none")) {
+			const reasons = [{ snapshot: newer, matches: ["last snapshot"] }];
+			line([{ tags: null, host: "nas", paths: ["/home"], keep: [newer], remove: [older], reasons }]);
+			break;
+		}
 		line([{ tags: null, host: "nas", paths: ["/home"], keep: [newer], remove: [older] }]);
 		break;
 	case "restore": {
@@ -92,6 +107,52 @@ switch (command) {
 			writeFileSync(join(target, path), contents[path]);
 		}
 		line({ message_type: "summary" });
+		break;
+	}
+	case "init":
+		line({ message_type: "initialized", id: id("c") });
+		break;
+	case "stats":
+		line({ total_size: 100, total_uncompressed_size: 250, snapshots_count: 2 });
+		break;
+	case "unlock":
+		break;
+	case "check":
+		if (mode === "broken") {
+			process.stderr.write(`${JSON.stringify({ message_type: "error", error: { message: "pack is gone" } })}\n`);
+			line({ message_type: "summary", num_errors: 1, suggest_repair_index: true });
+			process.exit(1);
+		}
+		line({ message_type: "summary", num_errors: 0 });
+		break;
+	case "backup": {
+		line({
+			message_type: "status",
+			percent_done: 0.5,
+			total_files: 4,
+			files_done: 2,
+			total_bytes: 40,
+			bytes_done: 20,
+		});
+		if (mode === "endless") {
+			setInterval(() => {}, 1_000);
+			break;
+		}
+		const unreadable = args.includes("/unreadable");
+		if (unreadable) {
+			const error = { message: "permission denied" };
+			process.stderr.write(`${JSON.stringify({ message_type: "error", error, item: "/unreadable/x" })}\n`);
+		}
+		line({
+			message_type: "summary",
+			files_new: 1,
+			files_changed: 2,
+			data_added_packed: 30,
+			total_files_processed: 4,
+			total_bytes_processed: 40,
+			...(args.includes("--skip-if-unchanged") ? {} : { snapshot_id: id("e") }),
+		});
+		process.exitCode = unreadable ? 3 : 0;
 		break;
 	}
 	default:

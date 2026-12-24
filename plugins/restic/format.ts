@@ -1,4 +1,4 @@
-// How the page writes sizes, times and drill scopes.
+// How the page writes sizes, times and durations.
 
 const time = new Intl.DateTimeFormat(undefined, { dateStyle: "medium", timeStyle: "short" });
 
@@ -16,4 +16,13 @@ export function formatBytes(bytes: number): string {
 		unit++;
 	}
 	return `${unit === 0 ? value : value.toFixed(1)} ${units[unit]}`;
+}
+
+/** Whole seconds up to a minute, then the two largest units. */
+export function formatDuration(seconds: number): string {
+	const whole = Math.max(0, Math.round(seconds));
+	if (whole < 60) return `${whole} s`;
+	const minutes = Math.floor(whole / 60);
+	if (minutes < 60) return `${minutes} min ${whole % 60} s`;
+	return `${Math.floor(minutes / 60)} h ${minutes % 60} min`;
 }

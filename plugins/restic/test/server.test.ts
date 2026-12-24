@@ -14,7 +14,10 @@ import {
 	type Reference,
 	until,
 	Workspace,
+	withAbortSignal,
 } from "@earendil-works/pi-roam/v1";
+import { type MachineId, Machines } from "@earendil-works/pi-roam/v1/environments";
+import { NodeExecutionEnv } from "@earendil-works/pi-roam/v1/server";
 import {
 	owner as machineOwner,
 	type PagePerson,
@@ -25,14 +28,39 @@ import {
 	type TestServer,
 	testHarness,
 	testServer,
+	thingsStore,
 	within,
 } from "@earendil-works/pi-roam/v1/testing";
 import { fauxAssistantMessage, fauxText, fauxToolCall } from "@earendil-works/pi-roam/v1/worker";
-import { DEFAULT_POLICY, type DrillRequest, type RepositoryId, RepositoryKind } from "../contract.ts";
-import { literalPattern, patternLine, runDrill } from "../drill.ts";
+import {
+	DEFAULT_POLICY,
+	DEFAULT_SCHEDULES,
+	type DrillRequest,
+	EMPTY_PLAN,
+	type Plan,
+	type RepositoryId,
+	RepositoryKind,
+	type Run,
+	type Schedule,
+} from "../contract.ts";
+import { hashLine, patternLine, runDrill } from "../drill.ts";
 import { parseCredentials, parseLocation } from "../location.ts";
-import { type Access, checkRetention, checkVersion, diff, list, repositoryId, snapshots } from "../restic.ts";
-import { ResticService } from "../service.ts";
+import {
+	type Access,
+	checkRetention,
+	checkVersion,
+	diff,
+	initialise,
+	lineSplitter,
+	list,
+	literalPattern,
+	type RunOptions,
+	repositoryId,
+	snapshots,
+	stats,
+} from "../restic.ts";
+import { runBackup, runCheck, runForget, runRestore } from "../runs.ts";
+import { dueAt, nextRun } from "../schedule.ts";
 import { ResticStore } from "../store.ts";
 
 const ROOT = fileURLToPath(new URL("../", import.meta.url));
@@ -51,10 +79,13 @@ const cleanups: (() => Promise<unknown>)[] = [];
 
 beforeEach(async () => {
 	dir = await mkdtemp(join(tmpdir(), "restic-test-"));
+	process.env.RESTIC_CACHE_DIR = join(dir, "cache");
 });
 afterEach(async () => {
 	for (const cleanup of cleanups.splice(0).reverse()) await cleanup();
 	process.env.PATH = ORIGINAL_PATH;
+	delete process.env.FAKE_RESTIC_LOG;
+	delete process.env.RESTIC_CACHE_DIR;
 	if (ORIGINAL_LANG === undefined) delete process.env.LANG;
 	else process.env.LANG = ORIGINAL_LANG;
 	await rm(dir, { recursive: true, force: true });
@@ -82,10 +113,13 @@ const accessTo = (location: string, extra: Partial<Access> = {}): Access => ({
 	credentials: [],
 	...extra,
 });
-const optionsFor = (location: string, extra: Partial<Access> = {}) => ({
+const env = new NodeExecutionEnv({ cwd: "/" });
+const optionsFor = (location: string, extra: Partial<Access> = {}): RunOptions => ({
+	env,
 	access: accessTo(location, extra),
-	cacheDir: join(dir, "cache"),
+	context,
 });
+const noProgress = () => {};
 
 const sample = (files: number, extra: Partial<DrillRequest> = {}): DrillRequest => ({
 	snapshot: "latest",
@@ -173,6 +207,9 @@ describe("running restic", () => {
 		assert.equal(off.groups[0]?.stale, false);
 		const none = { ...DEFAULT_POLICY, daily: 0, weekly: 0, monthly: 0 };
 		await assert.rejects(checkRetention(none, optionsFor("/repo")), /no keep rule/);
+		// Restic refuses a policy that would empty a group; the report still says so.
+		const emptying = await checkRetention({ ...none, tags: ["none"] }, optionsFor("/repo"));
+		assert.deepEqual([emptying.groups[0]?.keep, emptying.groups[0]?.remove], [0, 2]);
 	});
 
 	it("says why a repository didn't open, without its secrets", async () => {
@@ -200,27 +237,34 @@ describe("running restic", () => {
 
 	it("stops the process on a cancel and on a timeout", async () => {
 		const abort = new AbortController();
-		const cancelled = snapshots({ ...optionsFor("/slow"), signal: abort.signal });
+		const cancelled = snapshots({ ...optionsFor("/slow"), context: withAbortSignal(abort.signal, context) });
 		setTimeout(() => abort.abort(), 300);
 		await assert.rejects(cancelled, /cancelled/);
-		await assert.rejects(snapshots({ ...optionsFor("/slow"), timeoutMs: 300 }), /timedOut/);
+		await assert.rejects(snapshots({ ...optionsFor("/slow"), timeoutSeconds: 0.3 }), /timed out/);
 	});
 });
 
 describe("restore drills", () => {
-	const drill = (location: string, request: DrillRequest, signal?: AbortSignal) =>
-		runDrill(request, join(dir, "drills"), 20, { ...optionsFor(location), signal }, () => {});
+	const drill = (location: string, request: DrillRequest) =>
+		runDrill(request, join(dir, "drills", "one"), 20, optionsFor(location), context, noProgress);
 
 	it("escapes names into patterns that match only themselves", () => {
 		assert.equal(literalPattern("/a/we[i]rd *?\\"), "/a/we\\[i\\]rd \\*\\?\\\\");
 		assert.equal(patternLine("/a/$HOME"), "/a/$$HOME");
 	});
 
+	it("reads the hashes of any file name", () => {
+		const hash = "a".repeat(64);
+		assert.deepEqual(hashLine(`${hash}  ./a b/c.txt`), ["/a b/c.txt", hash]);
+		assert.deepEqual(hashLine(`\\${hash}  ./a\\nb\\\\n`), ["/a\nb\\n", hash]);
+		assert.equal(hashLine("sha256sum: ./x: Permission denied"), undefined);
+	});
+
 	it("passes with a fingerprint that depends on content alone, and leaves nothing behind", async () => {
 		useFake();
 		const whole = await drill("/repo", sample(10));
-		assert.deepEqual([whole.outcome, whole.verified, whole.expected, whole.bytes], ["passed", 2, 2, 11]);
-		assert.match(whole.fingerprint, /^[0-9a-f]{64}$/);
+		assert.deepEqual([whole.outcome, whole.files, whole.totalFiles, whole.bytes], ["succeeded", 2, 2, 11]);
+		assert.match(whole.fingerprint ?? "", /^[0-9a-f]{64}$/);
 		const path = await drill("/repo", sample(1, { scope: { kind: "path", path: "/" } }));
 		assert.equal(path.fingerprint, whole.fingerprint);
 		assert.deepEqual(readdirSync(join(dir, "drills")), []);
@@ -229,34 +273,92 @@ describe("restore drills", () => {
 	it("fails when a file is missing, though Restic reported success", async () => {
 		useFake();
 		const result = await drill("/lossy", sample(10));
-		assert.deepEqual([result.outcome, result.verified, result.expected], ["failed", 1, 2]);
-		assert.match(result.problem, /\/home\/a\.txt: missing/);
+		assert.deepEqual([result.outcome, result.files, result.totalFiles], ["failed", 1, 2]);
+		assert.match(result.problem ?? "", /\/home\/a\.txt: missing/);
 		assert.equal(result.fingerprint, "");
 	});
 
 	it("skips what is over its limit", async () => {
 		useFake();
-		const root = join(dir, "drills");
 		const tiny = { ...sample(1, { scope: { kind: "path", path: "/" } }), maxMiB: 0.000001 };
-		const result = await runDrill(tiny, root, 20, optionsFor("/repo"), () => {});
-		assert.equal(result.outcome, "skipped");
-		assert.equal(existsSync(root), false);
+		await assert.rejects(drill("/repo", tiny), /larger than/);
+		assert.equal(existsSync(join(dir, "drills")), false);
+	});
+});
+
+describe("runs", () => {
+	beforeEach(useFake);
+	const plan = (extra: Partial<Plan>): Plan => ({ ...EMPTY_PLAN, paths: ["/home"], ...extra });
+
+	it("backs up with progress, and warns of files it couldn't read", async () => {
+		const log = join(dir, "log");
+		process.env.FAKE_RESTIC_LOG = log;
+		const seen: unknown[] = [];
+		const options = optionsFor("/repo");
+		const whole = await runBackup(plan({ excludes: ["*.tmp"], tags: ["-x"] }), options, ({ percent, files }) =>
+			seen.push([percent, files]),
+		);
+		assert.deepEqual(seen, [[50, 2]]);
+		assert.deepEqual(
+			[whole.outcome, whole.snapshot, whole.files, whole.changed, whole.stored],
+			["succeeded", "e".repeat(64), 4, 3, 30],
+		);
+		assert.match(readFileSync(log, "utf8"), /--retry-lock 5m backup --exclude=\*\.tmp --tag=-x -- \/home\n/);
+		const some = await runBackup(plan({ paths: ["/unreadable"] }), options, noProgress);
+		assert.deepEqual([some.outcome, some.problem], ["warning", "/unreadable/x: permission denied"]);
+		const same = await runBackup(plan({ skipUnchanged: true }), options, noProgress);
+		assert.deepEqual([same.outcome, same.snapshot], ["succeeded", ""]);
 	});
 
-	it("runs one per repository, and a cancel ends it", async () => {
-		useFake();
-		const service = new ResticService({ dataDir: join(dir, "data"), cacheDir: join(dir, "cache") });
-		cleanups.push(() => service.close());
-		const id = "repository-1" as RepositoryId;
-		const outcomes: string[] = [];
-		const start = () =>
-			service.startDrill(id, accessTo("/slow"), sample(1), async ({ outcome }) => void outcomes.push(outcome));
-		assert.equal(start(), true);
-		assert.equal(start(), false);
-		assert.equal(service.stageOf(id), "listing");
-		await service.cancelDrill(id);
-		assert.deepEqual(outcomes, ["cancelled"]);
-		assert.equal(service.stageOf(id), null);
+	it("checks, and says what Restic suggests", async () => {
+		const log = join(dir, "log");
+		process.env.FAKE_RESTIC_LOG = log;
+		assert.equal((await runCheck(5, optionsFor("/repo"), noProgress)).outcome, "succeeded");
+		assert.match(readFileSync(log, "utf8"), /check --read-data-subset 5%/);
+		const broken = await runCheck(0, optionsFor("/broken"), noProgress);
+		assert.equal(broken.outcome, "failed");
+		assert.match(broken.problem ?? "", /pack is gone .*repair index/);
+	});
+
+	it("cleans up by the policy, never emptying a group", async () => {
+		const done = await runForget(DEFAULT_POLICY, optionsFor("/repo"), noProgress);
+		assert.deepEqual([done.outcome, done.removed, done.stored], ["succeeded", 1, 700]);
+		const emptying = { ...DEFAULT_POLICY, daily: 0, weekly: 0, monthly: 0, tags: ["none"] };
+		const refusal = await runForget(emptying, optionsFor("/repo"), noProgress);
+		assert.equal(refusal.outcome, "failed");
+		assert.match(refusal.problem ?? "", /removed none/);
+	});
+
+	it("says what a repository takes, and keeps lines whole", async () => {
+		assert.deepEqual(await stats(optionsFor("/repo")), { snapshots: 2, stored: 100, uncompressed: 250 });
+		const lines: string[] = [];
+		const splitter = lineSplitter((line) => lines.push(line));
+		for (const part of ["a", "b\nc", "\n\nd", "e"]) splitter.push(part);
+		splitter.end();
+		assert.deepEqual(lines, ["ab", "c", "", "de"]);
+	});
+});
+
+describe("schedules", () => {
+	const at = (schedule: Partial<Schedule>, after: string) => {
+		const next = nextRun({ every: "daily", at: "02:30", weekday: 1, ...schedule }, new Date(after));
+		if (next === undefined) return undefined;
+		const two = (value: number) => String(value).padStart(2, "0");
+		return `${two(next.getMonth() + 1)}-${two(next.getDate())} ${two(next.getHours())}:${two(next.getMinutes())}`;
+	};
+
+	it("finds the next time after one, never that one itself", () => {
+		// 2026-12-23 is a Wednesday. Times without a zone are the server's own.
+		assert.equal(at({}, "2026-12-23T02:29:59"), "12-23 02:30");
+		assert.equal(at({}, "2026-12-23T02:30:00"), "12-24 02:30");
+		assert.equal(at({ every: "hourly" }, "2026-12-23T23:30:00"), "12-24 00:30");
+		assert.equal(at({ every: "hourly" }, "2026-12-23T23:10:00"), "12-23 23:30");
+		assert.equal(at({ every: "weekly" }, "2026-12-23T12:00:00"), "12-28 02:30");
+		assert.equal(at({ every: "weekly" }, "2026-12-28T03:00:00"), "01-04 02:30");
+		assert.equal(at({ every: "monthly" }, "2026-12-01T01:00:00"), "12-01 02:30");
+		assert.equal(at({ every: "monthly" }, "2026-12-31T12:00:00"), "01-01 02:30");
+		assert.equal(at({ every: "off" }, "2026-12-23T12:00:00"), undefined);
+		assert.equal(dueAt({ every: "daily", at: "02:30", weekday: 0 }, ""), undefined);
 	});
 });
 
@@ -304,18 +406,13 @@ describe("a real repository", REAL, () => {
 		assert.deepEqual([report.groups[0]?.keep, report.groups[0]?.remove, report.groups[0]?.stale], [1, 1, false]);
 
 		const minor = await checkVersion(options);
-		const root = join(dir, "drills");
-		const all = await runDrill(sample(100), root, minor, options, () => {});
-		assert.deepEqual([all.outcome, all.verified, all.expected, all.problem], ["passed", 5, 5, ""]);
-		const folder = await runDrill(
-			sample(1, { scope: { kind: "path", path: "/docs" } }),
-			root,
-			minor,
-			options,
-			() => {},
-		);
-		assert.deepEqual([folder.outcome, folder.verified], ["passed", 3]);
-		assert.deepEqual(readdirSync(root), []);
+		const drill = (request: DrillRequest) =>
+			runDrill(request, join(dir, "drills", "one"), minor, options, context, noProgress);
+		const all = await drill(sample(100));
+		assert.deepEqual([all.outcome, all.files, all.totalFiles, all.problem], ["succeeded", 5, 5, ""]);
+		const folder = await drill(sample(1, { scope: { kind: "path", path: "/docs" } }));
+		assert.deepEqual([folder.outcome, folder.files], ["succeeded", 3]);
+		assert.deepEqual(readdirSync(join(dir, "drills")), []);
 		const after = execFileSync("find", [location, "-type", "f"], { encoding: "utf8" }).split("\n").sort();
 		assert.deepEqual(after, before);
 	});
@@ -330,11 +427,57 @@ describe("a real repository", REAL, () => {
 		const bytes = readFileSync(pack);
 		bytes.fill(0, 1_000, 1_100);
 		writeFileSync(pack, bytes);
-		const result = await runDrill(sample(100), join(dir, "drills"), 20, optionsFor(location), () => {});
+		const result = await runDrill(
+			sample(100),
+			join(dir, "drills", "one"),
+			20,
+			optionsFor(location),
+			context,
+			noProgress,
+		);
 		assert.equal(result.outcome, "failed");
 		// The damaged file is on disk in its full size.
-		assert.deepEqual([result.verified, result.expected], [4, 5]);
-		assert.match(result.problem, /blob\.bin/);
+		assert.deepEqual([result.files, result.totalFiles], [4, 5]);
+		assert.match(result.problem ?? "", /blob\.bin/);
+		assert.equal((await runCheck(100, optionsFor(location), noProgress)).outcome, "failed");
+	});
+
+	it("is made, backed up to, restored from and cleaned up", async () => {
+		const options = optionsFor(join(dir, "made"));
+		await assert.rejects(repositoryId(options), { code: 10 });
+		await initialise(options);
+		assert.match(await repositoryId(options), /^[0-9a-f]{64}$/);
+		const source = join(dir, "source");
+		mkdirSync(join(source, "sub"), { recursive: true });
+		writeFileSync(join(source, "a.txt"), "one");
+		writeFileSync(join(source, "sub", "odd [1] *.txt"), "two");
+		writeFileSync(join(source, "x.tmp"), "no");
+		const plan = { ...EMPTY_PLAN, paths: [source], excludes: ["*.tmp"] };
+		const first = await runBackup(plan, options, noProgress);
+		assert.deepEqual([first.outcome, first.files, first.changed], ["succeeded", 2, 2]);
+		writeFileSync(join(source, "a.txt"), "changed");
+		assert.equal((await runBackup(plan, options, noProgress)).changed, 1);
+		assert.equal((await runCheck(100, options, noProgress)).outcome, "succeeded");
+
+		const target = join(dir, "target");
+		const restore = (path: string, overwrite: "never" | "always") =>
+			runRestore({ snapshot: "latest", path, target, overwrite }, options, noProgress);
+		assert.equal((await restore(join(source, "sub", "odd [1] *.txt"), "never")).outcome, "succeeded");
+		assert.deepEqual(readdirSync(target), ["odd [1] *.txt"]);
+		writeFileSync(join(target, "a.txt"), "mine");
+		assert.equal((await restore(source, "never")).outcome, "warning");
+		assert.equal(readFileSync(join(target, "a.txt"), "utf8"), "mine");
+		assert.equal((await restore(source, "always")).outcome, "succeeded");
+		assert.equal(readFileSync(join(target, "a.txt"), "utf8"), "changed");
+		await assert.rejects(restore("/none", "never"), /isn't in the snapshot/);
+
+		const none = { ...DEFAULT_POLICY, daily: 0, weekly: 0, monthly: 0 };
+		const tagged = { ...none, tags: ["none"] };
+		assert.deepEqual((await checkRetention(tagged, options)).groups[0]?.keep, 0);
+		assert.equal((await runForget(tagged, options, noProgress)).outcome, "failed");
+		const cleaned = await runForget({ ...none, last: 1 }, options, noProgress);
+		assert.deepEqual([cleaned.outcome, cleaned.removed], ["succeeded", 1]);
+		assert.equal((await stats(options)).snapshots, 1);
 	});
 });
 
@@ -354,11 +497,32 @@ describe("the repository kind", () => {
 			context,
 			{ principal },
 		);
-	const connect = (location = "/repo", password = PASSWORD) =>
+	/** This device, as the owner is let in on it. */
+	const device = async (ctx: Ctx<PiRoamPrincipal>): Promise<MachineId> => {
+		const { machines } = await ctx.get(Machines, { workspace: h.workspace });
+		let found: MachineId | undefined;
+		// Followed only while it is waited on.
+		await until(
+			machines,
+			({ rows }) => {
+				found = rows[0]?.machine;
+				return found !== undefined;
+			},
+			within("the machines", ctx),
+		);
+		return found!;
+	};
+	const connect = (location = "/repo", { password = PASSWORD, create = false } = {}) =>
 		holding(owner, async (ref, ctx) => {
 			await until(ref.connection!, () => ref.connect !== undefined, within("Edit", ctx));
-			await ref.connect!({ location, password, credentials: [] }, ctx);
+			await ref.connect!({ machine: await device(ctx), create, location, password, credentials: [] }, ctx);
 		});
+	/** Waits for the newest run to end; the run. */
+	const ended = async (ref: Reference<typeof RepositoryKind.contract>, ctx: Ctx<PiRoamPrincipal>): Promise<Run> => {
+		await until(ref.runs!, ([last]) => last !== undefined && last.outcome !== "running", within("the run", ctx));
+		await until(ref.progress!, (progress) => progress === null, within("the end", ctx));
+		return ref.runs!.value[0]!;
+	};
 	/** Runs `code` as the agent's script; what it returned, as the model reads it. */
 	const script = async (code: string) => {
 		h.respond([
@@ -389,34 +553,103 @@ describe("the repository kind", () => {
 	});
 
 	it("saves only a connection that opened, and never shows its password", async () => {
-		await refused(connect("/repo", "wrong pw"), "invalid", "wrongPassword");
+		await refused(connect("/repo", { password: "wrong pw" }), "invalid", "wrongPassword");
+		await refused(connect("/nowhere"), "invalid", "noRepository");
 		await holding(owner, async (ref, ctx) => {
 			assert.equal(ref.connection!.value, null);
 			await refused(ref.snapshots!({}, ctx), "invalid", "notConnected");
+			await refused(ref.backup!({}, ctx), "invalid", "notConnected");
 		});
 		await connect();
 		await holding(owner, async (ref, ctx) => {
 			await until(ref.connection!, (value) => value !== null, within("the connection", ctx));
-			assert.deepEqual(ref.connection!.value, { location: "/repo", repositoryId: "c".repeat(64) });
+			const machine = await device(ctx);
+			assert.deepEqual(ref.connection!.value, { machine, location: "/repo", repositoryId: "c".repeat(64) });
 			assert.equal((await ref.snapshots!({}, ctx)).total, 2);
+			assert.equal((await ref.stats!({}, ctx)).stored, 100);
 			await ref.disconnect!({}, ctx);
 			await until(ref.connection!, (value) => value === null, within("the disconnect", ctx));
 		});
 	});
 
-	it("lets only an owner connect, and an Editor set the policy", async () => {
+	it("needs the machine's own permission for what reaches its files", async () => {
+		await connect();
 		const ann = await person(t, { name: "Ann", in: [h.workspace] }, context);
+		const machine = await holding(owner, (_ref, ctx) => device(ctx));
+		const things = await thingsStore(t.host, context);
+		const party = { kind: "person", person: ann.person } as const;
+		await things.setRole(
+			{
+				workspace: h.workspace,
+				thing: machine,
+				party,
+				role: "none",
+				source: { kind: "manual" },
+				by: { kind: "person", person: owner.person },
+			},
+			context,
+		);
 		await holding(ann, async (ref, ctx) => {
-			const args = { location: "/repo", password: PASSWORD, credentials: [] };
-			await refused(ref.connect!(args, ctx), "forbidden", "ownerOnly");
-			await refused(ref.disconnect!({}, ctx), "forbidden", "ownerOnly");
+			await until(ref.connection!, () => ref.connect !== undefined, within("Edit", ctx));
+			const args = { machine, create: false, location: "/repo", password: PASSWORD, credentials: [] };
+			const forbidden = async (call: Promise<unknown>) => {
+				await refused(call, "forbidden");
+			};
+			await forbidden(ref.connect!(args, ctx));
+			await forbidden(ref.setPlan!({ ...EMPTY_PLAN, paths: ["/etc"] }, ctx));
+			await forbidden(
+				ref.restoreTo!({ snapshot: "latest", path: "/home", target: join(dir, "x"), overwrite: "never" }, ctx),
+			);
+			// What the repository holds already, and its policy, are an Editor's.
 			await ref.setPolicy!({ ...DEFAULT_POLICY, last: 3 }, ctx);
 			await until(ref.policy!, ({ last }) => last === 3, within("the policy", ctx));
+			await ref.check!({ percent: 0 }, ctx);
+			assert.equal((await ended(ref, ctx)).outcome, "succeeded");
 		});
 	});
 
-	it("gives agents the backups and drills, not the connection", async () => {
+	it("runs a backup by the plan, a cleanup and an unlock, each in the history", async () => {
 		await connect();
+		await holding(owner, async (ref, ctx) => {
+			await refused(ref.backup!({}, ctx), "invalid", "noPlan");
+			await refused(ref.setPlan!({ ...EMPTY_PLAN, paths: ["home"] }, ctx), "invalid", "badPlanPath");
+			await ref.setPlan!({ ...EMPTY_PLAN, paths: ["/home"] }, ctx);
+			const id = await ref.backup!({}, ctx);
+			const backup = await ended(ref, ctx);
+			assert.deepEqual([backup.id, backup.kind, backup.cause, backup.files], [id, "backup", "person", 4]);
+			await ref.forget!({}, ctx);
+			await until(ref.runs!, ([last]) => last?.kind === "forget", within("the cleanup", ctx));
+			assert.equal((await ended(ref, ctx)).removed, 1);
+			await ref.unlock!({}, ctx);
+			await until(ref.runs!, ([last]) => last?.kind === "unlock", within("the unlock", ctx));
+			assert.equal((await ended(ref, ctx)).outcome, "succeeded");
+			assert.equal(ref.runs!.value.length, 3);
+		});
+	});
+
+	it("refuses a restore into Pi's own data, and into a relative folder", async () => {
+		await connect();
+		await holding(owner, async (ref, ctx) => {
+			const to = (target: string) =>
+				ref.restoreTo!({ snapshot: "latest", path: "/home", target, overwrite: "never" }, ctx);
+			await until(ref.connection!, (value) => value !== null, within("the connection", ctx));
+			await refused(to("home"), "invalid", "badTarget");
+			await refused(to(join(t.dataDir, "new", "folder")), "invalid", "targetHidden");
+			const link = join(dir, "link");
+			await symlink(t.dataDir, link);
+			await refused(to(join(link, "new")), "invalid", "targetHidden");
+			await to(join(dir, "out"));
+			const run = await ended(ref, ctx);
+			assert.deepEqual([run.kind, run.outcome], ["restore", "succeeded"]);
+			assert.equal(readFileSync(join(dir, "out", "home", "a.txt"), "utf8"), "hello");
+		});
+	});
+
+	it("gives agents the backups, checks and drills, not the connection, plan or cleanup", async () => {
+		await connect();
+		await holding(owner, async (ref, ctx) => {
+			await ref.setPlan!({ ...EMPTY_PLAN, paths: ["/home"] }, ctx);
+		});
 		const tools = "tools.rcarmo__restic__repository__";
 		const target = `repository: ${JSON.stringify(repository)}`;
 		const read = await script(
@@ -430,40 +663,80 @@ describe("the repository kind", () => {
 		assert.match(read, /"remove":\s*1/);
 		await script(`return await ${tools}drill({ ${target}, snapshot: "latest" });`);
 		await holding(owner, async (ref, ctx) => {
-			await until(ref.drills!, ([last]) => last?.outcome === "passed", within("the drill", ctx));
-			await until(ref.stage!, (stage) => stage === null, within("the end", ctx));
-			assert.deepEqual([ref.drills!.value.length, ref.drills!.value[0]?.verified, ref.stage!.value], [1, 2, null]);
+			const drill = await ended(ref, ctx);
+			assert.deepEqual([drill.kind, drill.cause, drill.outcome, drill.files], ["drill", "agent", "succeeded", 2]);
 		});
-		assert.match(await script(`return await ${tools}drills({ ${target} });`), /passed/);
-		assert.match(await script(`return typeof ${tools}connect;`), /undefined|not a function|no tool/i);
+		await script(`return await ${tools}backup({ ${target} });`);
+		await holding(owner, async (ref, ctx) => {
+			await until(ref.runs!, ([last]) => last?.kind === "backup", within("the backup", ctx));
+			await ended(ref, ctx);
+		});
+		assert.match(await script(`return await ${tools}status({ ${target} });`), /"kind":\s*"backup"/);
+		for (const none of ["connect", "forget", "setPlan", "setSchedules", "unlock"])
+			assert.match(await script(`return typeof ${tools}${none};`), /undefined|not a function|no tool/i, none);
 	});
 
-	it("shows only the drills of the repository connected now", async () => {
+	it("shows only the runs of the repository connected now, and leaves no schedule on for another", async () => {
 		await connect();
 		await holding(owner, async (ref, ctx) => {
-			await ref.startDrill!(sample(1), ctx);
-			await until(ref.drills!, ([last]) => last?.outcome === "passed", within("the drill", ctx));
-			await until(ref.stage!, (stage) => stage === null, within("the end", ctx));
-			await ref.connect!({ location: "/other", password: PASSWORD, credentials: [] }, ctx);
-			await until(ref.drills!, (drills) => drills.length === 0, within("the other repository", ctx));
-			await ref.connect!({ location: "/repo", password: PASSWORD, credentials: [] }, ctx);
-			await until(ref.drills!, ([last]) => last?.outcome === "passed", within("the first one again", ctx));
+			await ref.drill!(sample(1), ctx);
+			assert.equal((await ended(ref, ctx)).outcome, "succeeded");
+			const daily = { every: "daily", at: "04:00", weekday: 0 } as const;
+			await ref.setSchedules!({ ...DEFAULT_SCHEDULES, forget: daily }, ctx);
+			await until(ref.next!, ({ forget }) => forget !== null, within("the schedule", ctx));
+		});
+		await connect("/repo");
+		await holding(owner, async (ref, ctx) => {
+			await until(ref.next!, ({ forget }) => forget !== null, within("the same repository", ctx));
+		});
+		await connect("/other");
+		await holding(owner, async (ref, ctx) => {
+			await until(ref.runs!, (runs) => runs.length === 0, within("the other repository", ctx));
+			assert.equal(ref.schedules!.value.forget.every, "off");
+			assert.equal(ref.next!.value.forget, null);
+		});
+		await connect("/repo");
+		await holding(owner, async (ref, ctx) => {
+			await until(ref.runs!, ([last]) => last?.outcome === "succeeded", within("the first one again", ctx));
 		});
 	});
 
-	it("cancels a drill, and one cut off by a stop reads as interrupted", async () => {
-		await connect("/slow");
+	it("runs one at a time, cancels it, and reads one cut off by a stop as interrupted", async () => {
+		await connect("/endless");
 		await holding(owner, async (ref, ctx) => {
-			await ref.startDrill!(sample(1), ctx);
-			await refused(ref.startDrill!(sample(1), ctx), "invalid", "drillRunning");
-			await ref.cancelDrill!({}, ctx);
-			await until(ref.drills!, ([last]) => last?.outcome === "cancelled", within("the cancel", ctx));
-			await until(ref.stage!, (stage) => stage === null, within("the end", ctx));
+			await ref.setPlan!({ ...EMPTY_PLAN, paths: ["/home"] }, ctx);
+			await ref.backup!({}, ctx);
+			await refused(ref.backup!({}, ctx), "invalid", "busy");
+			await until(ref.progress!, (progress) => progress?.percent === 50, within("the progress", ctx));
+			await ref.cancelRun!({}, ctx);
+			assert.equal((await ended(ref, ctx)).outcome, "cancelled");
 			await t.host.root(async (root) => {
-				const left = { ...ref.drills!.value[0]!, id: "left", outcome: "running" as const, finishedAt: null };
-				await (await root.get(ResticStore, {})).putDrill({ repository, drill: left }, root);
+				const left = { ...ref.runs!.value[0]!, id: "left", outcome: "running" as const, finishedAt: null };
+				await (await root.get(ResticStore, {})).putRun({ repository, run: left }, root);
 			}, context);
-			await until(ref.drills!, ([last]) => last?.outcome === "interrupted", within("the leftover", ctx));
+			await until(ref.runs!, ([last]) => last?.outcome === "interrupted", within("the leftover", ctx));
+		});
+	});
+
+	it("starts what fell due while the server was off, once", async () => {
+		await connect();
+		await holding(owner, async (ref, ctx) => {
+			await ref.setPlan!({ ...EMPTY_PLAN, paths: ["/home"] }, ctx);
+			const daily = { every: "daily", at: "04:00", weekday: 0 } as const;
+			await ref.setSchedules!({ ...DEFAULT_SCHEDULES, backup: daily }, ctx);
+			await until(ref.next!, ({ backup }) => backup !== null, within("the schedule", ctx));
+			assert.ok(Date.parse(ref.next!.value.backup!) > Date.now());
+		});
+		await t.host.root(async (root) => {
+			const at = new Date(Date.now() - 5 * 86_400_000).toISOString();
+			await (await root.get(ResticStore, {})).setFired({ repository, scheduled: "backup", at }, root);
+		}, context);
+		t = await t.restart(context);
+		await holding(owner, async (ref, ctx) => {
+			const run = await ended(ref, ctx);
+			assert.deepEqual([run.kind, run.cause, run.outcome], ["backup", "schedule", "succeeded"]);
+			assert.equal(ref.runs!.value.length, 1);
+			await until(ref.next!, ({ backup }) => Date.parse(backup ?? "") > Date.now(), within("the next one", ctx));
 		});
 	});
 });

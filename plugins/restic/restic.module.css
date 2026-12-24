@@ -15,7 +15,8 @@
 }
 
 .settings,
-.section {
+.section,
+.group {
 	display: flex;
 	flex-direction: column;
 	gap: var(--semantic-dimension-space-gap-small);
@@ -41,13 +42,14 @@
 }
 
 .location {
-	flex: 1;
+	/* On a phone the buttons go below it, so a path isn't broken where it needn't be. */
+	flex: 1 1 14rem;
 	min-inline-size: 0;
 	overflow-wrap: anywhere;
 	color: var(--semantic-color-text-secondary);
 }
 
-/* Four sections are wider than a phone. */
+/* The sections are wider than a phone. */
 .tabs {
 	overflow-x: auto;
 }
@@ -94,6 +96,18 @@
 .grow {
 	flex: 1;
 	min-inline-size: 0;
+	overflow-wrap: anywhere;
+}
+
+.current {
+	overflow: hidden;
+	color: var(--semantic-color-text-secondary);
+	font: var(--semantic-typography-ui-secondary);
+	text-overflow: ellipsis;
+	white-space: nowrap;
+}
+
+.facts {
 	overflow-wrap: anywhere;
 }
 
