@@ -20,7 +20,7 @@ import {
 	Workspace,
 	type WorkspaceId,
 } from "@earendil-works/pi-roam/v1";
-import { INPUT_ENTRY, saidParts } from "@earendil-works/pi-roam/v1/harness";
+import { drawnInput, INPUT_ENTRY, saidParts } from "@earendil-works/pi-roam/v1/harness";
 import { SessionAccess } from "@earendil-works/pi-roam/v1/server";
 import { AgentConversation, type SessionSummary, SessionWorkspace } from "@earendil-works/pi-roam/v1/sessions";
 import type { EntryRecord } from "@earendil-works/pi-roam/v1/worker";
@@ -131,7 +131,13 @@ export interface Said {
 /** The longest one message is quoted. */
 const MESSAGE_CHARS = 8_000;
 
-/** Reads what people and the agent said in a session's main conversation after `since`, the newest `max` characters. */
+/** The longest one automatic message is quoted: a goal starts many turns with much the same words. */
+const AUTOMATIC_CHARS = 1_000;
+
+/**
+ * Reads what people and the agent said in a session's main conversation after `since`, the newest `max` characters, and
+ * what other plugins had the agent do (a scheduled prompt, a goal's turn), without which its answers say little.
+ */
 export async function saidSince(
 	{ session, main }: Pick<SessionBelow, "session" | "main">,
 	since: number,
@@ -153,8 +159,10 @@ export async function saidSince(
 			const message = messageOf(entry);
 			if (message === undefined) continue;
 			if (message.at <= since) return { text: said.reverse().join("\n\n"), through, cut: false };
-			if (message.at > through) through = message.at;
-			const text = `[${stamp(message.at)}] ${message.role}:\n${shortened(message.text)}`;
+			// What nobody answered is no news: a schedule goes on by itself.
+			if (message.role !== "Automatic" && message.at > through) through = message.at;
+			const text = `[${stamp(message.at)}] ${message.role}:\n${message.text}`;
+			if (text.length > left && message.role === "Automatic") continue;
 			if (text.length > left) return { text: said.reverse().join("\n\n"), through, cut: true };
 			left -= text.length + 2;
 			said.push(text);
@@ -167,19 +175,25 @@ export async function saidSince(
 	}
 }
 
-function shortened(text: string): string {
-	return text.length <= MESSAGE_CHARS ? text : `${cutTo(text, MESSAGE_CHARS)}\n[the rest of this message is left out]`;
+function shortened(text: string, max: number): string {
+	return text.length <= max ? text : `${cutTo(text, max)}\n[the rest of this message is left out]`;
 }
 
 function stamp(at: EpochMs): string {
 	return `${new Date(at).toISOString().slice(0, 16).replace("T", " ")} UTC`;
 }
 
-/** What an entry says, when a person or the agent said it in words: no tool calls, no thinking, no system entries. */
-function messageOf(entry: EntryRecord): { role: "Person" | "Agent"; at: EpochMs; text: string } | undefined {
+/**
+ * What an entry says, when a person or the agent said it in words, or a plugin did in an input of its own: no tool
+ * calls, no thinking, no system entries.
+ */
+function messageOf(
+	entry: EntryRecord,
+): { role: "Person" | "Agent" | "Automatic"; at: EpochMs; text: string } | undefined {
 	const message = entry.model?.[0];
 	if (message?.role !== "user" && message?.role !== "assistant") return undefined;
-	const input = entry.kind === INPUT_ENTRY;
+	const automatic = drawnInput(entry)?.author.kind === "plugin";
+	const input = entry.kind === INPUT_ENTRY || automatic;
 	if (message.role === "user" ? !input && entry.kind !== "pi.user" : entry.kind !== "pi.assistant") return undefined;
 	const content =
 		message.role === "user" && input && typeof message.content !== "string"
@@ -190,5 +204,9 @@ function messageOf(entry: EntryRecord): { role: "Person" | "Agent"; at: EpochMs;
 			? content
 			: content.flatMap((part) => (part.type === "text" ? [part.text] : [])).join("\n\n");
 	if (text.trim() === "") return undefined;
-	return { role: message.role === "user" ? "Person" : "Agent", at: epochOf(message.timestamp), text: text.trim() };
+	return {
+		role: automatic ? "Automatic" : message.role === "user" ? "Person" : "Agent",
+		at: epochOf(message.timestamp),
+		text: shortened(text.trim(), automatic ? AUTOMATIC_CHARS : MESSAGE_CHARS),
+	};
 }

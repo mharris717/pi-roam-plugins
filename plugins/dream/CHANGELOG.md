@@ -1,5 +1,10 @@
 # Changelog
 
+## [0.1.1] - 2026-12-24
+
+- Dreams read what a schedule or a goal had an agent do, shown as automatic, so the answers make sense.
+- A Dream's own session is archived before its notes are written, so it isn't told as a finished run while a slow folder is written.
+
 ## [0.1.0] - 2026-12-23
 
 - Initial release of `rcarmo.dream` (`Dream`, #2): Dreams by hand and every night that distill recent sessions into Markdown notes, a journal and an index file, and `query` and `get` tools that recall those notes with exact lines and revisions, refusing a passage whose file changed. Sessions start with the notes' list, and the last Dream can be undone.

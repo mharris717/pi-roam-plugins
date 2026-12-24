@@ -1,5 +1,9 @@
 # Changelog
 
+## [0.1.1] - 2026-12-24
+
+- Fixed a prompt that waited behind a run that failed or was stopped: it stayed queued, its run was logged as unknown, and it was then sent along with the task's next one. It now runs once that run has ended.
+
 ## [0.1.0] - 2026-12-23
 
 - Initial release of `rcarmo.scheduler` (`Scheduler`): sends prompts to sessions on a cron expression, an interval, or once, in any IANA time zone, with quiet hours, a mute, and a model override for each task.

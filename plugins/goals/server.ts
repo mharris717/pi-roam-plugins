@@ -4,6 +4,7 @@ import {
 	BACKGROUND_CONTEXT,
 	contribute,
 	defineFacet,
+	epochNow,
 	forbidden,
 	type Host,
 	invalid,
@@ -13,9 +14,9 @@ import {
 	sessionOf,
 	type WorkspaceId,
 } from "@earendil-works/pi-roam/v1";
-import { ServerRuntime, thingServer, WorkspaceKindOf } from "@earendil-works/pi-roam/v1/server";
+import { ServerRuntime, setRowFacts, Things, thingServer, WorkspaceKindOf } from "@earendil-works/pi-roam/v1/server";
 import { SessionControl, SessionWorkspace } from "@earendil-works/pi-roam/v1/sessions";
-import { GoalKind } from "./contract.ts";
+import { type GoalId, GoalKind } from "./contract.ts";
 import { messages } from "./messages.ts";
 import { goalsPlugin } from "./plugin.ts";
 import { GoalStore, serveStore } from "./store.ts";
@@ -69,7 +70,7 @@ export default defineFacet((host) => {
 	contribute(host, goalsPlugin.id("waker"), (self) => {
 		const runtime = self.registry(ServerRuntime);
 		const store = self.get(GoalStore, {});
-		const active = self.liveQuery(store.rows.standing, { status: "active" }, { first: ACTIVE_MAX });
+		const active = self.liveQuery(store.rows.standing, { status: "active" }, { first: WATCHED_MAX });
 		const woken = new Set<string>();
 		const wake = ({ rows }: { readonly rows: readonly { goal: string; workspace: WorkspaceId }[] }) => {
 			const now = new Set(rows.map((row) => row.goal));
@@ -88,10 +89,49 @@ export default defineFacet((host) => {
 		};
 		self.on(active, ({ value }) => wake(value));
 	});
+
+	// A goal that waits for a person says so in its row's `attention`, which lists show and Notify tells of. The session
+	// can't: to it, a turn that ended or was cut off is over like any other.
+	contribute(host, goalsPlugin.id("attention"), (self) => {
+		const runtime = self.registry(ServerRuntime);
+		const store = self.get(GoalStore, {});
+		const waiting = (["blocked", "budget_limited"] as const).map((status) =>
+			self.liveQuery(store.rows.standing, { status }, { first: WATCHED_MAX }),
+		);
+		const goals = self.derive(waiting, (lists) => lists.flatMap(({ rows }) => rows.map(({ goal }) => goal)));
+		let last: Promise<void> = Promise.resolve();
+		/** The goals whose rows say that they wait. */
+		const said = new Set<GoalId>();
+		const say = async (now: ReadonlySet<GoalId>) => {
+			for (const goal of new Set([...said, ...now])) {
+				const waits = now.has(goal);
+				if (said.has(goal) === waits) continue;
+				try {
+					await runtime.value.host.root(async (root) => {
+						const attention = waits ? "needs-you" : "none";
+						const things = await root.get(Things, {});
+						// It says so already as the server starts.
+						const [facts] = await things.factsOf({ rows: [goal] }, root);
+						if (facts?.attention === attention) return;
+						await setRowFacts(things, GoalKind, { row: goal, attention, touchedAt: epochNow() }, root);
+					}, BACKGROUND_CONTEXT);
+				} catch (error) {
+					// Removed meanwhile, or the server closes: there is no row to say it.
+					if (!isChordError(error)) reportError("goals: saying that a goal waits", error, BACKGROUND_CONTEXT);
+				}
+				if (waits) said.add(goal);
+				else said.delete(goal);
+			}
+		};
+		self.on(goals, ({ value }) => {
+			const now = new Set(value);
+			last = last.then(() => say(now));
+		});
+	});
 });
 
-/** How many active goals are watched at once; the next ones come in as these finish. */
-const ACTIVE_MAX = 500;
+/** How many goals of a status are watched at once; the next ones come in as these move on. */
+const WATCHED_MAX = 500;
 
 /** Starts the worker of session `workspace`: reaching its `SessionControl` does, and `answer` changes nothing. */
 async function startWorker(host: Pick<Host<PiRoamPrincipal>, "root">, workspace: WorkspaceId): Promise<void> {

@@ -206,6 +206,16 @@ export class World {
 		return ctx.get(AgentConversation, { session, conversation: main });
 	}
 
+	/** Waits until the agent of `session` gave `count` answers. */
+	async answered(session: SessionId, count: number): Promise<void> {
+		await this.as(this.owner, async (ctx) => {
+			const feed = withTicks(await this.#main(session, ctx), "read")!;
+			const answers = (view: ConversationView | null) =>
+				view?.entries.filter(({ kind }) => kind === "pi.assistant").length ?? 0;
+			await until(feed.view, (now) => answers(now as ConversationView | null) >= count, within("an answer", ctx));
+		});
+	}
+
 	/** Every entry of a session, as the owner. */
 	entries(session: SessionId): Promise<EntryRecord[]> {
 		return this.as(this.owner, async (ctx) => {

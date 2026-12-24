@@ -2,6 +2,7 @@
 // input each turn starts with, which has the numbers that change.
 import { agentTool, epochNow } from "@earendil-works/pi-roam/v1";
 import { activeFor, GoalKind, type GoalStatus, type GoalView, MAX_STRIKES } from "./contract.ts";
+import { goalName } from "./draft.ts";
 import { doneIn, openIn } from "./plan-checklist.ts";
 import type { PlanStep } from "./plan-contract.ts";
 
@@ -59,7 +60,7 @@ export function turnInput(view: GoalView, plan: readonly PlanStep[] | undefined)
 	const { limits, turns, tokens, strikes, note, reason } = view;
 	const lines = [
 		turns === 1
-			? "Start on the goal."
+			? `Start on the goal: ${escaped(goalName(view.objective))}`
 			: "Go on with the goal: look at what is there now and do the next piece of work.",
 	];
 	const used = [`turn ${turns}${limits.turns === null ? "" : ` of ${limits.turns}`}`];

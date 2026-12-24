@@ -24,12 +24,14 @@ import {
 	PluginError,
 	type SessionId,
 	until,
+	uuidv7,
 	Workspace,
 	withTicks,
 } from "@earendil-works/pi-roam/v1";
 import type { ModelChoice } from "@earendil-works/pi-roam/v1/harness";
 import { callerKey, Things } from "@earendil-works/pi-roam/v1/server";
 import { MachineConnections } from "@earendil-works/pi-roam/v1/server/environments";
+import { SessionControl } from "@earendil-works/pi-roam/v1/sessions";
 import { callAnswer, ids, person, within } from "@earendil-works/pi-roam/v1/testing";
 import { DreamBook, DreamSessions } from "../book.ts";
 import { type NotesId, NotesKind } from "../contract.ts";
@@ -357,6 +359,29 @@ describe("a Dream", () => {
 		assert.doesNotMatch(entries, /Pick a database/, "a session's name may be a first message with a secret");
 		assert.doesNotMatch(entries, /<dream-notes/, "it can't look anything up");
 		assert.deepEqual(await readdir(w.folder), ["MEMORY.md"]);
+	});
+
+	it("shows the model what a schedule asked for", async () => {
+		const model = await w.model(["The shop is up."]);
+		const session = await w.emptySession("Checks", [], {}, model);
+		const ask = (text: string) =>
+			w.asServer(async (ctx) =>
+				(await ctx.get(SessionControl, { session })).send(
+					{
+						text,
+						author: { kind: "plugin", plugin: ids.plugin("rcarmo.scheduler"), name: "Uptime" },
+						entry: { kind: "rcarmo.scheduler.prompt", data: {} },
+						requestId: uuidv7(),
+					},
+					ctx,
+				),
+			);
+		await ask("Is the shop up?");
+		await w.answered(session, 1);
+		const notes = await w.notes({ model: await w.model(["Nothing."]) });
+		const result = await w.dream(notes);
+		const seen = JSON.stringify(await w.entries(result.session!));
+		assert.match(seen, /Automatic:\\nIs the shop up\?[^:]*:\d\d UTC\] Agent:\\nThe shop is up\./);
 	});
 
 	it("never overwrites what a person changed meanwhile, or a note it was not shown", async () => {

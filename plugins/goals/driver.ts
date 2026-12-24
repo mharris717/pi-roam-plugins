@@ -18,7 +18,7 @@ import {
 	withTicks,
 } from "@earendil-works/pi-roam/v1";
 import { type ConversationKey, conversationId } from "@earendil-works/pi-roam/v1/harness";
-import type { SubmissionId } from "@earendil-works/pi-roam/v1/worker";
+import { ConversationBusy, InboxDoc, type SubmissionId } from "@earendil-works/pi-roam/v1/worker";
 import type { HeldThing, Holding, OpenHarness, SessionSettings } from "@earendil-works/pi-roam/v1/worker/harness";
 import { stopConversation } from "@earendil-works/pi-roam/v1/worker/sessions";
 import { cutBy, type GoalId, GoalKind, GoalTurn, type GoalView, NOTE_MAX, type TurnOutcome } from "./contract.ts";
@@ -274,7 +274,9 @@ export class GoalDriver {
 	async #cut(open: OpenHarness, turn: Turn, context: Context): Promise<void> {
 		turn.cut = true;
 		const how = await open.durable.abortSubmission(turn.submission, context, conversationId(turn.conversation));
-		if (how === "already_placed") await stopConversation(open, turn.conversation, context);
+		if (how !== "already_placed") return;
+		await stopConversation(open, turn.conversation, context);
+		await goOn(open, turn.conversation, context);
 	}
 
 	/** Tells the server the session's count when it changed or the time is up; answers the goal as it is then. */
@@ -285,6 +287,22 @@ export class GoalDriver {
 		const now = await ref.meter({ tokens }, context);
 		this.#told = { goal: thing, tokens };
 		return now;
+	}
+}
+
+/**
+ * Starts on what waits in `conversation` behind a turn that was cut off, if anything does: a scheduled prompt, a message
+ * from a chat app. A stop leaves those queued until the next input, which may never come where nobody is looking.
+ */
+async function goOn(open: OpenHarness, conversation: ConversationKey, context: Context): Promise<void> {
+	const id = conversationId(conversation);
+	const inbox = await open.durable.snapshot(InboxDoc, id, context);
+	if (!inbox?.items.some(({ mode }) => mode !== "write")) return;
+	try {
+		await (await open.durable.conversation(id, context))?.submit({ type: "continue" }, context);
+	} catch (error) {
+		// Another input came first, and took them along.
+		if (!(error instanceof ConversationBusy)) throw error;
 	}
 }
 

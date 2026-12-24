@@ -99,6 +99,29 @@ describe("a due task", () => {
 	});
 });
 
+describe("a prompt that waits behind another run", () => {
+	it("runs once that run is stopped, and only once", async () => {
+		p = await place([slow(30), "The news.", "More news."]);
+		const session = await p.session("Busy");
+		const first = await p.task(p.owner, "First", { session });
+		const second = await p.task(p.owner, "Second", { session });
+		await p.runNow(first);
+		await p.runs(first, (newest) => newest?.status === "running");
+		const behind = await p.runNow(second);
+		await p.runs(second, (newest) => newest?.sentAt !== null);
+		await p.asServer(async (ctx) => {
+			const control = await ctx.get(SessionControl, { session });
+			for (let tries = 0; tries < 50 && !(await control.stop({}, ctx)).stopped; tries++);
+		});
+		await p.runs(first, (newest) => newest?.status === "stopped");
+		await p.runs(second, (newest) => newest?.status === "done");
+		const next = await p.runNow(second);
+		await p.runs(second, (newest) => newest?.run === next && newest.status === "done");
+		assert.deepEqual((await p.prompts(session)).slice(1), [behind, next]);
+		assert.deepEqual(p.server.errors, []);
+	});
+});
+
 describe("pause and resume", () => {
 	it("has no next time while paused, and counts from the resume", async () => {
 		p = await place();

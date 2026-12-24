@@ -381,6 +381,67 @@ it("reminds each channel at its own pace, three times at most, while the session
 	assert.ok(!reminders.take("s1", "c1", 5, 200 * minute), "answered");
 });
 
+it("tells once of a thing in a session that needs someone, in place of the end of the run that led to it", () => {
+	mock.timers.enable({ apis: ["setTimeout", "Date"], now: 10_000 });
+	try {
+		const told: string[] = [];
+		const tracker = new SessionTracker(
+			10_000,
+			({ event, session, thing }) => told.push(`${event} ${session}${thing === undefined ? "" : ` ${thing}`}`),
+			100,
+		);
+		const see = (run: SessionFacts["run"], answeredAt: number) =>
+			tracker.observe([
+				{
+					session: "s1",
+					name: "One",
+					attention: run === "busy" ? "working" : "none",
+					touchedAt: 20_000,
+					run,
+					answeredAt,
+				},
+			]);
+		const taken = () => {
+			mock.timers.tick(200);
+			return told.splice(0);
+		};
+		const goal = { session: "s1", thing: "g1", name: "Ship it", touchedAt: 11_000 };
+		const old = { session: "s2", thing: "g2", name: "Old", touchedAt: 9_000 };
+		see("idle", 0);
+		tracker.things([old]);
+		assert.deepEqual(taken(), [], "what waited at the start is no news");
+
+		see("busy", 0);
+		tracker.things([old, goal]);
+		see("idle", 11_000);
+		tracker.things([goal, old]);
+		assert.deepEqual(taken(), ["needs-you s1 Ship it"], "it says so while its run is under way");
+		assert.deepEqual([tracker.waiting("s1"), tracker.thingOf("s1")], [true, "Ship it"]);
+
+		see("busy", 11_000);
+		see("idle", 12_000);
+		assert.deepEqual(taken(), ["completed s1"], "a later run is told of, though the thing waits still");
+
+		tracker.things([old]);
+		assert.equal(tracker.waiting("s1"), false);
+		tracker.things([old, goal]);
+		assert.deepEqual(taken(), [], "it was only out of sight: its plugin was off");
+		tracker.things([old]);
+		see("busy", 12_000);
+		see("idle", 13_000);
+		tracker.things([old, { ...goal, touchedAt: 13_000 }]);
+		assert.deepEqual(taken(), ["needs-you s1 Ship it"], "it says so just after its run");
+
+		tracker.things([]);
+		see("busy", 13_000);
+		see("stopped", 14_000);
+		tracker.things([{ ...goal, touchedAt: 14_000 }]);
+		assert.deepEqual(taken(), ["needs-you s1 Ship it"], "its run was cut off");
+	} finally {
+		mock.timers.reset();
+	}
+});
+
 it("measures a run from its first work to its end, over back-to-back ones", () => {
 	mock.timers.enable({ apis: ["setTimeout", "Date"], now: 10_000 });
 	try {

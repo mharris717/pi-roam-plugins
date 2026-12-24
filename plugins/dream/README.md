@@ -29,7 +29,7 @@ Whoever can read the notes reads what Dreams distilled into them, also from sess
 
 ## How it works
 
-A Dream goes through four phases: it reads the notes, reads what was said in sessions, asks the model in a private session of its own, and writes the answer. That session's agent has no tools, so text in a session can't make it do anything but answer. It is archived once the notes are written. When a Dream failed it stays open until the next one, so you can see why.
+A Dream goes through four phases: it reads the notes, reads what was said in sessions and what a schedule or a goal had their agents do, asks the model in a private session of its own, and writes the answer. That session's agent has no tools, so text in a session can't make it do anything but answer. It is archived once the model has answered. When the answer is missing or can't be read, it stays open until the next Dream, so you can see why.
 
 ```mermaid
 ---

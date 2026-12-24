@@ -1,5 +1,9 @@
 # Changelog
 
+## [0.1.1] - 2026-12-24
+
+- Added alerts for goals, and other things in a session, that wait for someone: a goal that hit its token or time limit sent nothing before, and a blocked one was told as finished.
+
 ## [0.1.0] - 2026-12-23
 
 - Initial release of `rcarmo.notify` (`Notify`): notification channels (`rcarmo.notify.push`) that send Pushover, ntfy, Web Push, and webhook alerts when a session's run finishes or fails, or when an agent is waiting for an answer.

@@ -29,10 +29,13 @@ import {
 } from "@earendil-works/pi-roam/v1";
 import { drawnInput } from "@earendil-works/pi-roam/v1/harness";
 import {
+	ConversationBusy,
+	type ConversationId,
 	chord,
 	defineExtension,
 	GenerationTask,
 	hook,
+	InboxDoc,
 	type RunEnd,
 	type RunEndApi,
 	WorkerBusy,
@@ -45,6 +48,7 @@ import {
 	MAKER_NOTE,
 	makeAsAgents,
 	ROLE_FIX,
+	SessionHarness,
 	type SessionObjects,
 	thingTools,
 	WORKSPACE_FROM,
@@ -71,31 +75,65 @@ export default defineFacet((host, self) => {
 		tools: ({ here }) => [list(), make(here), update(), pause(), resume(), runNow(), runs(), remove()],
 	});
 	contribute(host, schedulerPlugin.id("run-ends"), (part) => {
-		let reporting = 0;
+		let working = 0;
 		const busy = part.writable(0);
 		part.contribute(WorkerBusy, busy);
 		const reports = part.get(RunReports, {});
+		const harness = part.registry(SessionHarness);
+		/** Runs `work` with the worker kept up; its trouble is reported as `what`. */
+		const kept = async (what: string, work: () => Promise<void>) => {
+			working += 1;
+			busy.set(working);
+			try {
+				await work();
+			} catch (error) {
+				reportError(`scheduler: ${what}`, error, BACKGROUND_CONTEXT);
+			} finally {
+				working -= 1;
+				busy.set(working);
+			}
+		};
+		/**
+		 * Starts on the scheduled prompts that wait behind a run of `id` that ended without an answer. A stop or a failure
+		 * leaves them queued until the next input, which may be the task's own next one: both would run then.
+		 */
+		const goOn = async (id: ConversationId) => {
+			const open = harness.value;
+			if (open === undefined || open.closing) return;
+			try {
+				const conversation = await open.durable.conversation(id, BACKGROUND_CONTEXT);
+				// The run that ended is under way until its hooks are done.
+				await conversation?.waitForIdle(BACKGROUND_CONTEXT);
+				const inbox = await open.durable.snapshot(InboxDoc, id, BACKGROUND_CONTEXT);
+				if (inbox?.items.some((item) => item.entry?.kind === ScheduledPrompt.kind))
+					await conversation?.submit({ type: "continue" }, BACKGROUND_CONTEXT);
+			} catch (error) {
+				// Another input came first, and took them along; or the session's work ended.
+				if (!(error instanceof ConversationBusy) && !open.closing) throw error;
+			}
+		};
 		/** Tells the server how the runs `end` holds ended; the worker stays up for it. */
 		const tell = async (end: RunEnd, api: RunEndApi) => {
 			const ids = await scheduledIn(end, api);
 			if (ids.length === 0) return;
-			reporting += 1;
-			busy.set(reporting);
-			try {
-				const status = end.kind === "answered" ? "done" : end.reason === "aborted" ? "stopped" : "failed";
+			const status = end.kind === "answered" ? "done" : end.reason === "aborted" ? "stopped" : "failed";
+			// Untold, the server finds the session idle in a while and settles the run as unknown.
+			await kept("a run's end was not told to the server", async () => {
 				for (const run of ids) await reports.ended({ run, status }, BACKGROUND_CONTEXT);
-			} catch (error) {
-				// The server finds the session idle in a while and settles the run as unknown.
-				reportError("scheduler: a run's end was not told to the server", error, BACKGROUND_CONTEXT);
-			} finally {
-				reporting -= 1;
-				busy.set(reporting);
-			}
+			});
 		};
 		part.contribute(HarnessPlugins, [
 			defineExtension({
 				name: schedulerPlugin.id("run-ends"),
-				hooks: [hook(GenerationTask, { onRunEnd: (end, api) => tell(end, api) })],
+				hooks: [
+					hook(GenerationTask, {
+						onRunEnd: (end, api) => {
+							if (end.kind === "unanswered")
+								void kept("going on with a waiting prompt", () => goOn(api.conversationId));
+							return tell(end, api);
+						},
+					}),
+				],
 			}),
 		]);
 	});
