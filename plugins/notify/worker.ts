@@ -37,7 +37,8 @@ const send = defineTool({
 		`${agentTool(Workspace.name, "things")}). Use it for something a person asked to be told of or must know now, not ` +
 		"for progress: they are told anyway when your run ends, fails or waits for an answer. `priority` is `low`, " +
 		"`normal` (default) or `high`, which may sound in quiet hours. Never put secrets in it: it leaves this Pi. Answers " +
-		"`{ outcome }`: `sent`; `held` with `why` (the channel's settings keep it back: don't try again); `refused`, " +
+		"`{ outcome }`: `sent`; `held` with `why` (the channel's settings keep it back: don't try again; one held for quiet hours may " +
+		"come in a summary after them); `refused`, " +
 		"`unreachable`, `not-set-up` or `blocked` when it didn't arrive.",
 	parameters: obj({ thing: PushId, ...SEND_FIELDS }),
 	structuredOutputSchema: SendReceipt,

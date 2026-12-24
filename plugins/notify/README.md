@@ -2,13 +2,15 @@
 
 Phone, browser, and webhook alerts for Pi Roam sessions. A notification channel tells you when a run finishes, a run fails, or an agent is waiting for your answer, and gives agents a tool for sending you a message of their own.
 
+[![A channel's settings in light and dark, with quiet hours](https://rcarmo.github.io/pi-roam-plugins/assets/screenshots/notify-settings.png)](https://rcarmo.github.io/pi-roam-plugins/assets/screenshots/notify-settings.png)
+
 ## Features
 
 - **Four services**: Pushover, ntfy (ntfy.sh or your own server), browser push (Web Push on desktop and mobile browsers, also while Pi Roam is closed), and webhooks that take a JSON `POST`.
 - **Fan-out by place**: A channel covers every session in its workspace and below. Add several channels to send the same alert to more than one service, each with its own rules.
 - **Priority routing**: Failures and sessions that need you are high priority, finished runs are normal, and agents choose their own. Each channel can take everything, normal and high, or high only.
-- **Quiet hours**: Hold notifications back between two times on your own clock, with an option to let high priority through. One summary when they end says what you missed.
-- **Reminders**: A session that still waits for an answer can remind you every 5 to 60 minutes, up to three times.
+- **Quiet hours**: Hold notifications back between two times on your own clock, with an option to let high priority through. One summary when they end says what you missed, agents' own notifications included.
+- **Reminders**: A session that still waits for an answer can remind you every 5 to 60 minutes, up to three times. Quiet hours put reminders off.
 - **Skips short runs**: Finished runs say how long they took, and a channel can skip the ones under 30 seconds to 15 minutes.
 - **Skips what you are looking at**: Nothing is sent about a session you have open and used in the last two minutes.
 - **Agent notifications**: Agents call `rcarmo__notify__push__send` in Code Mode with a title, a message, and a priority. They learn whether it was sent or held back, and a channel takes at most 20 in 10 minutes.
@@ -44,11 +46,16 @@ A webhook gets this body. `session` and `url` are left out when there is no sess
 
 With a signing secret, each request has an `X-Notify-Signature: t=<unix seconds>,v1=<hex>` header. `v1` is the HMAC-SHA256 of `<t>.<body>` with your secret. Compare it with your own, and refuse a `t` that is too old.
 
+The same settings on a phone:
+
+[![A channel's settings on a phone](https://rcarmo.github.io/pi-roam-plugins/assets/screenshots/notify-phone.png)](https://rcarmo.github.io/pi-roam-plugins/assets/screenshots/notify-phone.png)
+
 ## Privacy and security
 
 - Pushover keys, ntfy access tokens, signing secrets, the Web Push private key, and each browser's subscription are kept in Pi's secrets. They are never shown again, and session workers and transcripts never get them.
 - Notifications carry the session's name and what happened, never its transcript. An agent's own notification carries the text the agent wrote.
 - A channel only speaks of sessions its owner can open. For browser push, that is checked for the person behind each device.
+- Everyone who can edit a channel sees its whole address. For a public ntfy topic or a chat app's webhook, that address is all it takes to read or post there.
 - Only people can make or change a channel. Agents can send through one.
 - Device policy can restrict the addresses with `allow` and `deny` on `rcarmo.notify.push`. Pushover channels are judged by `https://api.pushover.net/1/messages.json`, webhooks and ntfy topics by their own address, and browser push by `https://fcm.googleapis.com/` and by each device's own push service.
 

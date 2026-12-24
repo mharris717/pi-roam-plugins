@@ -75,11 +75,11 @@ import { isUsableSubscription, newVapidKeys, type VapidKeys } from "./webpush.ts
 /** A device as stored: `token` names its subscription in Secrets. */
 const StoredDevice = obj({ id: str(), label: str(), person: PersonId, addedAt: num<EpochMs>(), token: str() });
 
-/** What quiet hours held back about a session: its newest notice, for the summary when they end. */
-const Missed = obj({ event: NotifyEvent, session: SessionId, title: str(), people: arr(PersonId) });
+/** What quiet hours held back, for the summary when they end: a session's newest notice, or an agent's own as `title`. */
+const Missed = obj({ event: NotifyEvent, session: opt(SessionId), title: str(), people: arr(PersonId) });
 export type Missed = Static<typeof Missed>;
 
-/** The most sessions a summary speaks of; the oldest go first. */
+/** The most notices a summary speaks of; the oldest go first. */
 const MAX_MISSED = 50;
 
 const Stored = obj({
@@ -151,7 +151,7 @@ export const Channels = notifyPlugin.local("channel-store", {
 		),
 		removeDevices: method(obj({ channel: PushId, ids: arr(str()) })),
 		deliver: method(DeliverArgs, Delivery),
-		/** Keeps a notice quiet hours held back, in the place of an older one about its session. */
+		/** Keeps a notice quiet hours held back, in the place of an older one about its session; an agent's own replaces none. */
 		miss: method(obj({ channel: PushId, missed: Missed })),
 		/** Hands over what was held back, and forgets it. */
 		takeMissed: method(obj({ channel: PushId }), arr(Missed)),
@@ -498,7 +498,10 @@ export function serveChannels(host: FacetHost<PiRoamPrincipal>, fetch: Fetch): v
 				await change(
 					channel,
 					(draft) => {
-						const others = draft.missed.filter(({ session }) => session !== missed.session);
+						const others = draft.missed.filter(
+							({ event, session }) =>
+								missed.event === "nudge" || event === "nudge" || session !== missed.session,
+						);
 						draft.missed = [...others, missed].slice(-MAX_MISSED);
 					},
 					ctx,

@@ -70,8 +70,9 @@ const FOLLOW_RETRY_MS = 5_000;
 const ATTEMPTS = 4;
 /** How often reminders and the end of quiet hours are looked for. */
 const TICK_MS = 10_000;
-/** The most sessions a summary names. */
+/** The most notices a summary names, and the most characters of an agent's own. */
 const SUMMARY_LINES = 8;
+const SUMMARY_NUDGE = 160;
 
 /** `messages` in English: a notification is for whoever has the device, not for a page with a language. */
 const words = messages.in(undefined);
@@ -158,12 +159,21 @@ export default defineFacet((host) => {
 					const data = stored.value;
 					const session = caller.kind === "agent" ? caller.session : undefined;
 					const why = heldBack(data.settings, "nudge", priority, epochNow());
-					if (why !== undefined) return { outcome: "held", why };
+					if (why !== undefined && !(why === "quiet-hours" && data.settings.quiet.summary))
+						return { outcome: "held", why };
 					const people = peopleOf(data).filter(
 						(person) => !(data.settings.skipViewing && session !== undefined && viewers.has(session, person)),
 					);
 					if (people.length === 0 && peopleOf(data).length > 0) return { outcome: "held", why: "viewing" };
 					admitNudge(nudges, thing, epochNow());
+					if (why !== undefined) {
+						const missed = { event: "nudge", title: `${title}: ${message}`, people } as const;
+						await store.miss(
+							{ channel: thing, missed: { ...missed, ...(session === undefined ? {} : { session }) } },
+							ctx,
+						);
+						return { outcome: "held", why };
+					}
 					const { outcome, status } = await store.deliver(
 						{
 							channel: thing,
@@ -257,27 +267,24 @@ export default defineFacet((host) => {
 		const runtime = self.registry(ServerRuntime);
 		self.onLive(async (ctx) => {
 			const reminders = new Reminders();
+			const over = () => ctx.abortSignal?.aborted === true;
+			// Each on its own: a service that doesn't answer is tried for a while, and holds nothing else up.
+			const start = (fn: (root: Root) => Promise<void>) => {
+				void runtime.value.host.root(fn, ctx).catch((error: unknown) => {
+					if (!over()) reportError("notify: telling of a session", error, ctx);
+				});
+			};
 			const following = new SessionTracker(epochNow(), (moment) => {
 				if (moment.event === "needs-you") reminders.start(moment.session, epochNow());
-				void runtime.value.host
-					.root((root) => tell(moment, viewers, root), ctx)
-					.catch((error: unknown) => {
-						if (ctx.abortSignal?.aborted !== true) reportError("notify: telling of a session", error, ctx);
-					});
+				start((root) => tell(moment, viewers, root));
 			});
 			tracker = following;
-			const over = () => ctx.abortSignal?.aborted === true;
-			const ticking = every(TICK_MS, ctx, async () => {
-				await runtime.value.host.root(async (root) => {
-					for (const session of reminders.open((id) => following.waiting(id)))
-						await tell(
-							{ event: "needs-you", session, name: following.nameOf(session) },
-							viewers,
-							root,
-							reminders,
-						);
-					await sendSummaries(root);
-				}, ctx);
+			const ticking = every(TICK_MS, ctx, () => {
+				for (const session of reminders.open((id) => following.waiting(id))) {
+					const moment = { event: "needs-you", session, name: following.nameOf(session) } as const;
+					start((root) => tell(moment, viewers, root, reminders));
+				}
+				start(sendSummaries);
 			});
 			try {
 				while (!over()) {
@@ -299,12 +306,12 @@ export default defineFacet((host) => {
 });
 
 /** Runs `fn` every `ms` until `ctx` ends; its trouble is reported and the next time comes all the same. */
-async function every(ms: number, ctx: Context, fn: () => Promise<void>): Promise<void> {
+async function every(ms: number, ctx: Context, fn: () => void): Promise<void> {
 	const over = () => ctx.abortSignal?.aborted === true;
 	while (!over()) {
 		try {
 			await sleep(ms, ctx);
-			if (!over()) await fn();
+			if (!over()) fn();
 		} catch (error) {
 			if (over()) return;
 			reportError("notify: reminders and summaries", error, ctx);
@@ -372,6 +379,11 @@ async function hears(channel: PushId, session: SessionId, person: PersonId, root
 	return answer?.ticks.includes("read") === true;
 }
 
+/** Whether `person` may read `missed` now: an agent's own notice is theirs by its channel, as when it is sent at once. */
+async function mayStillHear(channel: PushId, missed: Missed, person: PersonId, root: Root): Promise<boolean> {
+	return missed.event === "nudge" || missed.session === undefined || hears(channel, missed.session, person, root);
+}
+
 /** Runs `fn` for every channel at once: one's trouble (removed meanwhile, its vault locked) is not the others'. */
 async function eachChannel(
 	root: Root,
@@ -405,11 +417,13 @@ async function tell(moment: Moment, viewers: Viewers, root: Root, reminders?: Re
 	await eachChannel(root, async (channel, data, store) => {
 		const { settings } = data;
 		if (!isReady(data)) return;
-		if (reminders !== undefined && !reminders.take(session, channel, settings.remindMinutes, epochNow())) return;
 		if (event === "completed" && tooShort(settings, tookMs)) return;
 		const why = heldBack(settings, event, priority, epochNow());
 		const missed = why === "quiet-hours" && settings.quiet.summary && reminders === undefined;
+		// Quiet hours use no reminder up: the next one comes its time after they end.
+		if (why === "quiet-hours") reminders?.postpone(session, channel, epochNow());
 		if (why !== undefined && !missed) return;
+		if (reminders !== undefined && !reminders.take(session, channel, settings.remindMinutes, epochNow())) return;
 		const people: PersonId[] = [];
 		for (const person of peopleOf(data)) {
 			if (settings.skipViewing && viewers.has(session, person)) continue;
@@ -436,7 +450,7 @@ async function sendSummaries(root: Root): Promise<void> {
 		for (const person of peopleOf(data)) {
 			const theirs: Missed[] = [];
 			for (const one of missed)
-				if (one.people.includes(person) && (await hears(channel, one.session, person, root))) theirs.push(one);
+				if (one.people.includes(person) && (await mayStillHear(channel, one, person, root))) theirs.push(one);
 			if (theirs.length === 0) continue;
 			await store.deliver(
 				{
@@ -459,6 +473,7 @@ function summaryText(missed: readonly Missed[]): { readonly title: string; reado
 		.toReversed()
 		.slice(0, SUMMARY_LINES)
 		.map(({ event, title }) => {
+			if (event === "nudge") return title.length > SUMMARY_NUDGE ? `${title.slice(0, SUMMARY_NUDGE)}…` : title;
 			const key = event === "failed" ? "lineFailed" : event === "needs-you" ? "lineNeedsYou" : "lineCompleted";
 			return words.render(messages.message(key, title));
 		});

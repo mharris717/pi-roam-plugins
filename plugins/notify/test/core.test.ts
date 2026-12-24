@@ -3,6 +3,7 @@
 import assert from "node:assert/strict";
 import { createDecipheriv, createECDH, createHmac, createPublicKey, verify } from "node:crypto";
 import { it, mock } from "node:test";
+import { runInNewContext } from "node:vm";
 import { type ChannelSettings, DEFAULT_SETTINGS, type PushId } from "../contract.ts";
 import {
 	type Note,
@@ -16,6 +17,7 @@ import {
 import { deviceLabel, SUBSCRIBE_MS, subscribeDevice } from "../device.ts";
 import { clockAt, durationText, heldBack, isQuiet, knownTimeZone, Reminders, tooShort } from "../routing.ts";
 import { topicAddress, webhookAddress } from "../store.ts";
+import { SERVICE_WORKER } from "../sw.ts";
 import { type Moment, type SessionFacts, SessionTracker } from "../tracker.ts";
 import {
 	encryptPayload,
@@ -359,8 +361,14 @@ it("reminds each channel at its own pace, three times at most, while the session
 	reminders.start("s1", 100 * minute);
 	assert.ok(!reminders.take("s1", "c1", 5, 104 * minute));
 	assert.ok(reminders.take("s1", "c1", 5, 105 * minute), "a new question starts over");
+	reminders.start("s2", 0);
+	for (let at = 1; at <= 480; at++) reminders.postpone("s2", "c1", at * minute);
+	const morning = Array.from({ length: 30 }, (_, at) => at).filter((at) =>
+		reminders.take("s2", "c1", 5, (480 + at) * minute),
+	);
+	assert.deepEqual(morning, [5, 10, 15], "a night of quiet hours uses none up");
 	assert.deepEqual(
-		reminders.open(() => true),
+		reminders.open((session) => session === "s1"),
 		["s1"],
 	);
 	assert.deepEqual(
@@ -431,6 +439,30 @@ it("sends a device an encrypted push it can read, cut to a push's size, and know
 	assert.match(long.message, /^漢{500,}…$/);
 	assert.equal((await sendWebPush(answering(410).fetch, keys, subscription, NOTE)).gone, true);
 	assert.equal((await sendWebPush(answering(500).fetch, keys, subscription, NOTE)).gone, undefined);
+});
+
+it("opens a notification's session in the window that already shows it, else in a new one", async () => {
+	const listeners = new Map<string, (event: object) => void>();
+	const went: string[] = [];
+	const windows = ["https://pi.example/w/pi/s1?app=pi.coding.app", "https://pi.example/w/pi"];
+	const self = {
+		location: { origin: "https://pi.example" },
+		addEventListener: (type: string, listener: (event: object) => void) => listeners.set(type, listener),
+		clients: {
+			matchAll: async () => windows.map((url) => ({ url, focus: async () => went.push(`focus ${url}`) })),
+			openWindow: async (url: string) => went.push(`open ${url}`),
+		},
+	};
+	runInNewContext(SERVICE_WORKER, { self, URL });
+	for (const path of ["/at/w/s1", "/at/w/s2", "/"]) {
+		let done: Promise<unknown> | undefined;
+		const waitUntil = (work: Promise<unknown>) => {
+			done = work;
+		};
+		listeners.get("notificationclick")!({ notification: { close() {}, data: { path } }, waitUntil });
+		await done;
+	}
+	assert.deepEqual(went, [`focus ${windows[0]}`, "open https://pi.example/at/w/s2", "open https://pi.example/"]);
 });
 
 it("gives up on a browser that never reaches its push service", async () => {

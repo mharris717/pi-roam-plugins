@@ -209,9 +209,12 @@ it("keeps quiet hours, lets a test through them, and says afterwards what was mi
 		await edit.configure({ quiet }, ctx);
 		await refused(edit.configure({ quiet: { ...quiet, timeZone: "Mars/Olympus" } }, ctx), "invalid", "badTimeZone");
 	});
-	const session = await sessionWith(t, pi, mike, "Night work", ["Done."]);
+	const code =
+		`return await tools.rcarmo__notify__push__send({ thing: ${JSON.stringify(channel)}, title: "Build", ` +
+		'message: "The build is green." });';
+	const session = await sessionWith(t, pi, mike, "Night work", [callAnswer("codemode", { code }), "Done."]);
 	await say(t, mike, session);
-	await quietFor(PAST_SETTLE_MS * 2);
+	await quietFor(PAST_SETTLE_MS * 3);
 	assert.deepEqual(events(), []);
 	const tested = await editing(t, mike, pi, channel, (edit, ctx) => edit.test({}, ctx));
 	assert.deepEqual([tested.outcome, tested.event], ["sent", "test"]);
@@ -224,8 +227,8 @@ it("keeps quiet hours, lets a test through them, and says afterwards what was mi
 	const over = { ...quiet, on: false };
 	await editing(t, mike, pi, channel, (edit, ctx) => edit.configure({ quiet: over }, ctx));
 	await eventually(() => hook.hooks.length > 0, "the summary");
-	assert.deepEqual(events(), ["summary 1 update from your quiet hours"]);
-	assert.equal(hook.hooks[0]!.body.message, "Night work: finished");
+	assert.deepEqual(events(), ["summary 2 updates from your quiet hours"]);
+	assert.equal(hook.hooks[0]!.body.message, "Night work: finished\nBuild: The build is green.");
 });
 
 it("signs a webhook once it has a secret, which nobody reads back", async () => {

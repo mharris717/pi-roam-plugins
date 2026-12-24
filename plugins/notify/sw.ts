@@ -30,7 +30,9 @@ self.addEventListener("notificationclick", (event) => {
 	event.waitUntil(
 		(async () => {
 			const windows = await self.clients.matchAll({ type: "window", includeUncontrolled: true });
-			const open = windows.find((client) => client.url === url.href);
+			// A session's page has another address than its link, but names the session in it.
+			const session = url.pathname.split("/").at(-1);
+			const open = windows.find((client) => session && new URL(client.url).pathname.split("/").includes(session));
 			if (open) return open.focus();
 			return self.clients.openWindow(url.href);
 		})(),

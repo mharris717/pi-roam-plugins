@@ -101,11 +101,14 @@ export const MAX_REMINDERS = 3;
 
 /** Which channels were reminded of which waiting session, and how often. */
 export class Reminders {
-	readonly #waits = new Map<string, { readonly since: number; readonly sent: Map<string, number> }>();
+	readonly #waits = new Map<
+		string,
+		{ readonly since: number; readonly channels: Map<string, { readonly sent: number; readonly last: number }> }
+	>();
 
 	/** Session `session` began to wait at `now`, or asks something new. */
 	start(session: string, now: number): void {
-		this.#waits.set(session, { since: now, sent: new Map() });
+		this.#waits.set(session, { since: now, channels: new Map() });
 	}
 
 	/** The sessions still waiting, as `waiting` says; the others are forgotten. */
@@ -118,9 +121,15 @@ export class Reminders {
 	take(session: string, channel: string, minutes: number, now: number): boolean {
 		const wait = this.#waits.get(session);
 		if (wait === undefined || minutes === 0) return false;
-		const sent = wait.sent.get(channel) ?? 0;
-		if (sent >= MAX_REMINDERS || now < wait.since + minutes * 60_000 * (sent + 1)) return false;
-		wait.sent.set(channel, sent + 1);
+		const { sent, last } = wait.channels.get(channel) ?? { sent: 0, last: wait.since };
+		if (sent >= MAX_REMINDERS || now < last + minutes * 60_000) return false;
+		wait.channels.set(channel, { sent: sent + 1, last: now });
 		return true;
+	}
+
+	/** Begins `channel`'s time to the next reminder about `session` anew at `now`, without counting one. */
+	postpone(session: string, channel: string, now: number): void {
+		const wait = this.#waits.get(session);
+		wait?.channels.set(channel, { sent: wait.channels.get(channel)?.sent ?? 0, last: now });
 	}
 }
