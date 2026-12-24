@@ -70,16 +70,18 @@ const one = (selector: string) => document.querySelector<HTMLElement>(selector);
 const shown = () => waitFor(() => assert.deepEqual(statuses.at(-1), { kind: "shown" }));
 
 it("shows a Word document with its headings, pictures, notes and comments", async () => {
-	const picture =
-		'<w:p><w:r><w:drawing><wp:inline xmlns:wp="wp"><wp:extent cx="127000" cy="127000"/><wp:docPr id="1" name="" descr="A dot"/>' +
-		'<a:graphic><a:graphicData><pic:pic xmlns:pic="pic"><pic:blipFill><a:blip r:embed="i"/></pic:blipFill></pic:pic></a:graphicData>' +
+	const picture = (part: string, words: string) =>
+		'<w:p><w:r><w:drawing><wp:inline xmlns:wp="wp"><wp:extent cx="127000" cy="127000"/>' +
+		`<wp:docPr id="1" name="" descr="${words}"/><a:graphic><a:graphicData><pic:pic xmlns:pic="pic"><pic:blipFill>` +
+		`<a:blip r:embed="${part}"/></pic:blipFill></pic:pic></a:graphicData>` +
 		"</a:graphic></wp:inline></w:drawing></w:r></w:p>";
 	show(
 		DOCUMENT_VIEWER,
 		word(
-			`${paragraph("Title", '<w:outlineLvl w:val="0"/>')}${picture}<w:p><w:r><w:t>body</w:t></w:r><w:r><w:footnoteReference w:id="2"/></w:r></w:p>`,
+			`${paragraph("Title", '<w:outlineLvl w:val="0"/>')}${picture("i", "A dot")}${picture("s", "A drawing")}<w:p><w:r><w:t>body</w:t></w:r><w:r><w:footnoteReference w:id="2"/></w:r></w:p>`,
 			{
 				"word/media/dot.png": PNG,
+				"word/media/drawing.svg": '<svg xmlns="http://www.w3.org/2000/svg"><script/></svg>',
 				"word/footnotes.xml": wordPart("footnotes", `<w:footnote w:id="2">${paragraph("a note")}</w:footnote>`),
 				"word/comments.xml": wordPart(
 					"comments",
@@ -87,6 +89,7 @@ it("shows a Word document with its headings, pictures, notes and comments", asyn
 				),
 				"word/_rels/document.xml.rels": relations(
 					["i", "image", "media/dot.png"],
+					["s", "image", "media/drawing.svg"],
 					["f", "footnotes", "footnotes.xml"],
 					["c", "comments", "comments.xml"],
 				),
@@ -97,6 +100,8 @@ it("shows a Word document with its headings, pictures, notes and comments", asyn
 	assert.equal(one("[data-office-document] h1")?.textContent, "Title");
 	await waitFor(() => assert.match(one("[data-office-document] img")?.getAttribute("src") ?? "", /^blob:/));
 	assert.equal(one("[data-office-document] img")?.getAttribute("alt"), "A dot");
+	// A drawing can hold scripts: its address isn't Pi Roam's, so one opened by itself reaches nothing.
+	await waitFor(() => assert.match(one('img[alt="A drawing"]')?.getAttribute("src") ?? "", /^data:image\/svg\+xml/));
 	assert.equal(one("[data-office-notes]")?.textContent, "a note");
 	assert.match(one("[data-office-comments]")?.textContent ?? "", /Ben Check/);
 	assert.deepEqual(page.errors, []);

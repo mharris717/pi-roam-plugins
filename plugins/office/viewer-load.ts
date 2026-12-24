@@ -80,7 +80,21 @@ async function opened<T>(file: ViewedFile, read: (bytes: Uint8Array) => T, ctx: 
 	}
 }
 
-/** A blob address of `picture` in `file` while the caller shows; `undefined` until it is there or when it can't be. */
+/** The most bytes of a drawing in SVG that is shown: its address holds all of it. */
+const DRAWING_MAX = 8 * 1024 * 1024;
+
+/**
+ * An address holding `bytes`, a drawing in SVG. Unlike a blob's, it belongs to no site: opened in a tab of its own, where
+ * a drawing is a document that may run scripts, it reaches nothing of Pi Roam's.
+ */
+function drawingUrl(bytes: Uint8Array): string | undefined {
+	if (bytes.length > DRAWING_MAX) return undefined;
+	let binary = "";
+	for (let at = 0; at < bytes.length; at += 8_192) binary += String.fromCharCode(...bytes.subarray(at, at + 8_192));
+	return `data:image/svg+xml;base64,${btoa(binary)}`;
+}
+
+/** An address of `picture` in `file` while the caller shows; `undefined` until it is there or when it can't be. */
 export function usePicture(file: PackageFile, picture: Picture | undefined): string | undefined {
 	const [url, setUrl] = useState<string>();
 	const { part, type } = picture ?? {};
@@ -89,13 +103,15 @@ export function usePicture(file: PackageFile, picture: Picture | undefined): str
 		let made: string | undefined;
 		try {
 			const bytes = file.bytes(part);
-			if (bytes !== undefined) made = URL.createObjectURL(new Blob([bytes.slice()], { type }));
+			if (bytes !== undefined)
+				made =
+					type === "image/svg+xml" ? drawingUrl(bytes) : URL.createObjectURL(new Blob([bytes.slice()], { type }));
 		} catch {
 			// One damaged picture leaves the rest of the document as it is.
 		}
 		setUrl(made);
 		return () => {
-			if (made !== undefined) URL.revokeObjectURL(made);
+			if (made?.startsWith("blob:")) URL.revokeObjectURL(made);
 		};
 	}, [file, part, type]);
 	return url;
