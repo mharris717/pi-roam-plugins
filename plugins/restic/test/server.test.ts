@@ -249,6 +249,10 @@ describe("running restic", () => {
 			return true;
 		});
 	});
+
+	it("waits for storage that is slow but gets through each time", async () => {
+		assert.equal((await snapshots(optionsFor("/throttled"))).total, 2);
+	});
 });
 
 describe("restore drills", () => {

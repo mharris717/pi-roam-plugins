@@ -25,6 +25,16 @@ if (command === "version") {
 }
 if (process.env.RESTIC_PASSWORD !== "correct horse") fail(12, "Fatal: wrong password or no key found");
 if (mode === "nowhere") fail(10, "Fatal: repository does not exist");
+if (mode === "throttled" && command === "snapshots") {
+	const say = (text) => process.stderr.write(`Load(<key/aa>) ${text}\n`);
+	const failed = "returned error, retrying after 914ms: 503 Service Unavailable";
+	say(failed);
+	say("operation successful after 1 retries");
+	// Longer than a command may go on failing.
+	await new Promise((resolve) => setTimeout(resolve, 15_500));
+	say(failed);
+	say("operation successful after 1 retries");
+}
 if (mode === "away") {
 	const say = () =>
 		process.stderr.write("Stat(<config/>) returned error, retrying after 914ms: Stat: key=correct horse no\n");

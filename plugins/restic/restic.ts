@@ -61,6 +61,8 @@ const READ_TIMEOUT_SECONDS = 180;
 const RETRY_MS = 15_000;
 /** Restic's line for a try that failed, with the reason after it. */
 const RETRYING = /retrying after [^:]+: (.+)$/;
+/** Its line for a try that got through after all. */
+const RECOVERED = /operation successful after \d+ retries$/;
 const MAX_PROBLEMS = 5;
 /** A shell's code for a program it didn't find. */
 const NOT_FOUND = 127;
@@ -225,6 +227,10 @@ async function runLines(
 	const errors = lineSplitter((line) => {
 		const problem = problemOf(line);
 		if (problem.item !== "") items.add(problem.item);
+		if (RECOVERED.test(problem.text)) {
+			retrying = undefined;
+			return;
+		}
 		const [, reason] = RETRYING.exec(problem.text) ?? [];
 		if (reason !== undefined) {
 			// Not a problem by itself: the next try may get through.
