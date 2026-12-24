@@ -1,0 +1,32 @@
+{
+	"name": "@rcarmo/pi-roam-plugin-notify",
+	"version": "0.1.0",
+	"description": "Sends Pushover, Web Push, and webhook alerts when sessions finish, fail, or need you, with priorities and quiet hours.",
+	"type": "module",
+	"license": "MIT",
+	"homepage": "https://rcarmo.github.io/pi-roam-plugins/plugins/notify/",
+	"exports": {
+		"./contract": "./contract.ts"
+	},
+	"engines": {
+		"node": ">=26.15.1"
+	},
+	"peerDependencies": {
+		"@earendil-works/pi-roam": "^1.10.0"
+	},
+	"devDependencies": {
+		"@earendil-works/pi-roam": "^1.11.0"
+	},
+	"roam": {
+		"owner": "rcarmo",
+		"contributors": [],
+		"tags": [
+			"alerts",
+			"notifications",
+			"pushover",
+			"quiet-hours",
+			"web-push",
+			"webhook"
+		]
+	}
+}
