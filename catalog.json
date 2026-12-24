@@ -3,6 +3,56 @@
   "source": "git:github.com/rcarmo/pi-roam-plugins",
   "plugins": [
     {
+      "slug": "images",
+      "pluginName": "rcarmo.images",
+      "packageName": "@rcarmo/pi-roam-plugin-images",
+      "title": "Images",
+      "version": "0.1.0",
+      "description": "Image gallery, comparison loupe, and brush-mask inpainting, with deterministic WASM image processing tools for agents.",
+      "icon": "image",
+      "iconSvg": "plugins/images/icon.svg",
+      "default": "off",
+      "path": "plugins/images",
+      "facets": [
+        "server",
+        "worker",
+        "web"
+      ],
+      "requires": [
+        "pi.environments",
+        "pi.files",
+        "pi.harness",
+        "pi.providers",
+        "pi.sessions",
+        "pi.transcript"
+      ],
+      "tags": [
+        "gif",
+        "images",
+        "inpainting",
+        "mask",
+        "svg",
+        "wasm"
+      ],
+      "compatibleVersions": "^1.10.0",
+      "homepage": "https://rcarmo.github.io/pi-roam-plugins/plugins/images/",
+      "install": {
+        "source": "git:github.com/rcarmo/pi-roam-plugins",
+        "enable": "pi-roam plugin on rcarmo.images"
+      },
+      "updatedAt": "2026-12-24",
+      "owner": {
+        "login": "rcarmo",
+        "url": "https://github.com/rcarmo"
+      },
+      "contributors": [
+        {
+          "login": "mharris717",
+          "url": "https://github.com/mharris717"
+        }
+      ]
+    },
+    {
       "slug": "keepass",
       "pluginName": "rcarmo.keepass",
       "packageName": "@rcarmo/pi-roam-plugin-keepass",
@@ -80,6 +130,47 @@
       "install": {
         "source": "git:github.com/rcarmo/pi-roam-plugins",
         "enable": "pi-roam plugin on rcarmo.notify"
+      },
+      "updatedAt": "2026-12-24",
+      "owner": {
+        "login": "rcarmo",
+        "url": "https://github.com/rcarmo"
+      },
+      "contributors": []
+    },
+    {
+      "slug": "portainer",
+      "pluginName": "rcarmo.portainer",
+      "packageName": "@rcarmo/pi-roam-plugin-portainer",
+      "title": "Portainer",
+      "version": "0.1.0",
+      "description": "Docker fleet overview, live container logs, Compose stack redeploys, and rollback-safe container upgrades through a Portainer server.",
+      "icon": "layers",
+      "iconSvg": "plugins/portainer/icon.svg",
+      "default": "off",
+      "path": "plugins/portainer",
+      "facets": [
+        "server",
+        "worker",
+        "web"
+      ],
+      "requires": [
+        "pi.harness",
+        "pi.secrets"
+      ],
+      "tags": [
+        "compose",
+        "containers",
+        "docker",
+        "infrastructure",
+        "portainer",
+        "stacks"
+      ],
+      "compatibleVersions": "^1.10.0",
+      "homepage": "https://rcarmo.github.io/pi-roam-plugins/plugins/portainer/",
+      "install": {
+        "source": "git:github.com/rcarmo/pi-roam-plugins",
+        "enable": "pi-roam plugin on rcarmo.portainer"
       },
       "updatedAt": "2026-12-24",
       "owner": {
