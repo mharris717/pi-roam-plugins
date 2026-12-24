@@ -1,0 +1,10 @@
+{
+	"$schema": "https://pi.dev/schemas/pi-roam-plugin.schema.json",
+	"name": "rcarmo.proxmox",
+	"version": "0.1.0",
+	"title": "Proxmox",
+	"description": "Proxmox VE cluster dashboard with metrics, power controls, snapshots and backups, and agent workflows that ask before each change.",
+	"icon": "computer",
+	"requires": ["pi.harness", "pi.secrets", "pi.sessions", "pi.transcript"],
+	"default": "off"
+}
