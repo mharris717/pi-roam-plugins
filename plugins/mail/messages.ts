@@ -176,7 +176,7 @@ export const messages = mailPlugin.messages({
 		secretsCleared: "Changing the server, port, security or user name clears its saved password.",
 		lastChecked: (when: string) => `Last checked ${when}`,
 		checksPaused:
-			"The account refused the sign-in, so mail is not checked by itself. Correct the sign-in in Settings, or check mail to try again.",
+			"The account keeps refusing the sign-in, so mail is not checked by itself. Correct the sign-in in Settings, or check mail to try again.",
 		neverChecked: "Not checked yet",
 
 		requestTitle: "Approve an email",

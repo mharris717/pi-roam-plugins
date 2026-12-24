@@ -74,14 +74,16 @@ async function listening(server: Server): Promise<LocalServer> {
 export type ImapWorld = {
 	password: string;
 	validity: number;
-	/** `lost`: the connection ends in the middle of its download. */
-	mails: { uid: number; raw: Buffer; flags?: Set<string>; lost?: boolean }[];
+	/** `lost`: the connection ends in the middle of its download; `"once"`: of its first. */
+	mails: { uid: number; raw: Buffer; flags?: Set<string>; lost?: boolean | "once" }[];
 	/** The drafts put in a folder, with the command that did. */
 	saved?: { readonly command: string; readonly raw: string }[];
 	/** Every command it got, without its tag; a literal follows its size after a `|`. */
 	readonly commands: string[];
 	/** Held before it answers a sign-in, when set. */
 	gate?: Promise<void>;
+	/** How it refuses every sign-in, when set: a `NO` or a `* BYE`. */
+	refusal?: string;
 };
 
 export function imapServer(world: ImapWorld): Promise<LocalServer> {
@@ -114,6 +116,10 @@ async function serveImap(world: ImapWorld, socket: Socket): Promise<void> {
 				break;
 			case "LOGIN":
 				await world.gate;
+				if (world.refusal !== undefined) {
+					say(world.refusal.startsWith("*") ? world.refusal : `${tag} ${world.refusal}`);
+					continue;
+				}
 				if (!command.includes(world.password)) {
 					say(`${tag} NO [AUTHENTICATIONFAILED] Wrong user name or password`);
 					continue;
@@ -187,6 +193,7 @@ async function serveImap(world: ImapWorld, socket: Socket): Promise<void> {
 					} else if (command.includes("BODY")) {
 						say(`${head} BODY[] {${mail.raw.length}}`);
 						if (mail.lost) {
+							if (mail.lost === "once") mail.lost = false;
 							socket.end(mail.raw.subarray(0, 10));
 							return;
 						}

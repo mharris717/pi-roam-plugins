@@ -406,6 +406,11 @@ function saveAttachment() {
 			}, context);
 			const into = done(await env.absolutePath(folder ?? `${ATTACHMENTS}/${mail.slice(0, 12)}`, context));
 			done(await env.createDir(into, { recursive: true }, context));
+			if (folder === undefined) {
+				// So that adding everything to a repository leaves strangers' files out.
+				const ignore = done(await env.absolutePath(`${ATTACHMENTS}/.gitignore`, context));
+				if (!done(await env.exists(ignore, context))) done(await env.writeFile(ignore, "*\n", context));
+			}
 			const path = await freePath(env, into, name, context);
 			done(await env.writeFile(path, bytes, context));
 			return answered({ path, size: bytes.length });
@@ -470,7 +475,7 @@ function changeDraft() {
 		name: "change-draft",
 		description:
 			"Replaces the whole content of draft `draft`, read at `revision` (refused when it changed since, or was sent or " +
-			"rejected). Answers it at its new revision.",
+			"rejected). Give `inReplyTo` again, or the draft leaves its thread. Answers it at its new revision.",
 		parameters: obj({ mailbox: MailboxId, draft: DraftId, revision: int(), content: DraftContent }),
 		structuredOutputSchema: DraftRow,
 		execute: async ({ mailbox, ...change }, _api, context) =>

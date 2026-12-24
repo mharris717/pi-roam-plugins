@@ -225,7 +225,7 @@ export const Overview = obj({
 	/** When mail was last fetched (0: never), and why the last try failed (`""`: it worked). */
 	checkedAt: EpochMs,
 	checkError: str(),
-	/** Whether the account refused the sign-in: it is checked only when asked, until a check works or that is set anew. */
+	/** Whether the account kept refusing the sign-in: it is checked only when asked, until a check works or that is set anew. */
 	paused: bool(),
 });
 export type Overview = Static<typeof Overview>;

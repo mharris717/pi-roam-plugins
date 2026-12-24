@@ -289,24 +289,65 @@ describe("the IMAP check", () => {
 		});
 	});
 
-	it("stops checking by itself once the server refuses the sign-in, until it works or is set anew", async () => {
+	it("fetches a message again whose download the network cut short", async () => {
+		imap.mails = [
+			{ uid: 1, raw: letter(1) },
+			{ uid: 2, raw: letter(2), lost: "once" },
+			{ uid: 3, raw: letter(3) },
+		];
 		await holding(owner, async (box, ctx) => {
+			assert.deepEqual(await box.checkMail!({}, ctx), { added: 3, skipped: 0 });
+			assert.deepEqual(await box.checkMail!({}, ctx), { added: 0, skipped: 0 });
+		});
+	});
+
+	it("stops checking by itself once the server keeps refusing the sign-in, until it works or is set anew", async () => {
+		await holding(owner, async (box, ctx) => {
+			const fail = () => refused(box.checkMail!({}, ctx), "invalid", "connectionFailed");
 			const paused = (is: boolean) => until(box.overview!, (now) => now.paused === is, within(`paused: ${is}`, ctx));
+			const refusedThrice = async () => {
+				await fail();
+				await fail();
+				assert.equal((await now(box.overview!, ctx)).paused, false);
+				await fail();
+				await paused(true);
+			};
 			imap.password = "changed";
-			await refused(box.checkMail!({}, ctx), "invalid", "connectionFailed");
-			await paused(true);
+			await refusedThrice();
 			await box.setSecret!({ account: "inbound", secret: "changed" }, ctx);
 			await paused(false);
 			imap.password = "changed again";
-			await refused(box.checkMail!({}, ctx), "invalid", "connectionFailed");
-			await paused(true);
+			await refusedThrice();
 			imap.password = "changed";
 			await box.checkMail!({}, ctx);
 			await paused(false);
-			// A server that is away says nothing about the password.
+			imap.refusal = "NO [ALERT] Too many simultaneous connections. (Failure)";
+			await fail();
+			await fail();
+			delete imap.refusal;
+			await box.checkMail!({}, ctx);
+			imap.refusal = "NO Login failed";
+			await fail();
+			assert.equal((await now(box.overview!, ctx)).paused, false, "counted from the check that worked");
+		});
+	});
+
+	it("goes on checking when the server is busy, at fault, going away or gone", async () => {
+		await holding(owner, async (box, ctx) => {
+			const fail = () => refused(box.checkMail!({}, ctx), "invalid", "connectionFailed");
+			for (const refusal of [
+				"* BYE Server shutting down, try again later",
+				"NO [LIMIT] Rate limit hit.",
+				"NO [SERVERBUG] Internal error",
+				"NO [UNAVAILABLE] Temporary authentication failure",
+			]) {
+				imap.refusal = refusal;
+				await fail();
+			}
 			await imapd.close();
-			await refused(box.checkMail!({}, ctx), "invalid", "connectionFailed");
-			await until(box.overview!, (now) => now.checkError !== "" && !now.paused, within("an error alone", ctx));
+			for (let n = 0; n < 3; n += 1) await fail();
+			await until(box.overview!, (one) => one.checkError !== "", within("the error", ctx));
+			assert.equal((await now(box.overview!, ctx)).paused, false);
 			imapd = await imapServer(imap);
 		});
 	});

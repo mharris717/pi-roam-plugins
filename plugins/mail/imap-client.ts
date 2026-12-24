@@ -35,11 +35,11 @@ export type Piece = string | { readonly literal: string | Buffer };
 
 /** The refusal of a command, in the server's words. */
 export class ImapRefusal extends Error {
-	/** The response code (RFC 5530), such as `AUTHENTICATIONFAILED`; `""`: none. */
-	readonly code: string;
+	/** Whether the server says that it is not about what was asked: it is going away, busy or at fault (RFC 5530). */
+	readonly passing: boolean;
 	constructor(text: string) {
 		super(wordsOf(text));
-		this.code = /^(?:\S+ )?(?:NO|BAD|BYE) \[([A-Z-]+)/i.exec(text)?.[1]?.toUpperCase() ?? "";
+		this.passing = /^(\S+ )?(BYE\b|NO \[(UNAVAILABLE|INUSE|LIMIT|SERVERBUG)\])/i.test(text);
 	}
 }
 
@@ -79,8 +79,7 @@ export class ImapClient {
 			if (security === "starttls") await client.#startTls(host);
 			await client.#readCapabilities();
 			await client.#authenticate(user, password).catch((error: unknown) => {
-				// Some refusals are of the moment (RFC 5530), not of the password.
-				if (!(error instanceof ImapRefusal) || error.code === "UNAVAILABLE" || error.code === "INUSE") throw error;
+				if (!(error instanceof ImapRefusal) || error.passing) throw error;
 				throw new SignInRefused(error.message);
 			});
 			// Servers name most of what they can do only to whoever signed in.

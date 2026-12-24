@@ -47,7 +47,7 @@ import { type M365Credential, refreshed } from "./m365-sign-in.ts";
 import { messages } from "./messages.ts";
 import { deliver, type Outgoing, rawOf, reasonOf, type SendResult, testSmtp, viaM365 } from "./outbound.ts";
 import { mailPlugin } from "./plugin.ts";
-import { accountKey, type BoxRow, MailStore } from "./store.ts";
+import { accountKey, type BoxRow, isPaused, MailStore } from "./store.ts";
 
 /** How often the mailboxes due for a check are looked for. */
 const TICK_MS = 15_000;
@@ -271,13 +271,13 @@ export function serveWork(host: FacetHost<PiRoamPrincipal>): void {
 				skipped += passed.skipped;
 				// Kept as text: whoever opens the mailbox next learns of it too.
 				const error = skipped === 0 ? "" : `${skipped} skipped: over 25 MiB, not readable or not downloaded`;
-				await mails.checked({ mailbox, error, paused: false }, ctx);
+				await mails.checked({ mailbox, error, refused: false }, ctx);
 				return { added, skipped };
 			} catch (error) {
 				if (error instanceof Superseded || life.signal.aborted) return { added, skipped };
 				// Nothing is set up yet: no failure of a check to remember.
 				if ((error as { readonly code?: string }).code === "invalid") throw error;
-				await mails.checked({ mailbox, error: reasonOf(error), paused: error instanceof SignInRefused }, ctx);
+				await mails.checked({ mailbox, error: reasonOf(error), refused: error instanceof SignInRefused }, ctx);
 				throw unreachable(error);
 			}
 		};
@@ -426,9 +426,14 @@ export function serveWork(host: FacetHost<PiRoamPrincipal>): void {
 		self.onLive(async (ctx) => {
 			await store.recover({}, ctx);
 			while (!ctx.abortSignal?.aborted) {
-				const due = (await store.all({}, ctx)).filter(({ settings, inboundToken, checkedAt, paused }) => {
+				const due = (await store.all({}, ctx)).filter(({ settings, inboundToken, checkedAt, refusals }) => {
 					const minutes = settings.inbound?.minutes ?? 0;
-					return minutes > 0 && !paused && inboundToken !== "" && epochNow() - checkedAt >= minutes * 60_000;
+					return (
+						minutes > 0 &&
+						!isPaused(refusals) &&
+						inboundToken !== "" &&
+						epochNow() - checkedAt >= minutes * 60_000
+					);
 				});
 				// Not waited for: a slow server holds up no other mailbox, and a check still running is joined.
 				for (const { mailbox } of due) {

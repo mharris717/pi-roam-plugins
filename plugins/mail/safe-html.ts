@@ -46,7 +46,7 @@ export function stillCss(css: string): string {
 			const char = hex === undefined ? mark : String.fromCodePoint(Math.min(Number.parseInt(hex, 16), 0x10ffff));
 			return /^[a-z0-9@()_-]$/i.test(char) ? char : whole;
 		})
-		.replace(/@import\b[^;]*(;|$)/gi, "")
+		.replace(/@import\b[^;]*(;|$)/gi, " ")
 		.replace(/\burl\(\s*(?!["']?data:image\/(?:png|jpe?g|gif|webp|bmp)[;,])/gi, "none(")
 		.replace(/(?:-webkit-)?\b(?:image-set|cross-fade|image|src)\(/gi, "none(");
 }

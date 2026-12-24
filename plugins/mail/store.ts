@@ -68,8 +68,8 @@ const BoxRow = obj({
 	revision: int(),
 	checkedAt: EpochMs,
 	checkError: str(),
-	/** The account refused the sign-in: not checked by itself until a check works or that is set anew. */
-	paused: bool(),
+	/** The sign-ins the account refused since one worked or it was set anew: at `REFUSALS_MAX` checks by themselves stop. */
+	refusals: int(),
 	/** How far the account's folder was read (`MailCursor`; `validity` `""`: not at all). */
 	validity: str(),
 	uid: int(),
@@ -96,6 +96,14 @@ const Page = obj({ rows: arr(MailRow), more: bool() });
 const Cursor = obj({ validity: str(), uid: int() });
 
 /** Every mailbox's data and every write of it. */
+/** The sign-ins refused in a row that stop a mailbox's checks by themselves: too few to lock an account. */
+const REFUSALS_MAX = 3;
+
+/** Whether a mailbox whose sign-in was refused `refusals` times in a row is checked only when asked. */
+export function isPaused(refusals: number): boolean {
+	return refusals >= REFUSALS_MAX;
+}
+
 export const MailStore = mailPlugin.local("store", {
 	version: 1,
 	params: {},
@@ -145,8 +153,8 @@ export const MailStore = mailPlugin.local("store", {
 		remove: method(obj({ mailbox: MailboxId, id: str() })),
 		/** Moves the cursor of `account` (its `accountKey`) on; `false`: the mailbox reads another account now. */
 		advance: method(obj({ mailbox: MailboxId, account: str(), cursor: Cursor }), bool()),
-		/** Ends a check: why it failed (`""`: it worked), and whether checks by themselves stop (`paused`). */
-		checked: method(obj({ mailbox: MailboxId, error: str(), paused: bool() })),
+		/** Ends a check: why it failed (`""`: it worked), and whether the account refused the sign-in (`refused`). */
+		checked: method(obj({ mailbox: MailboxId, error: str(), refused: bool() })),
 
 		drafts: method(
 			obj({ mailbox: MailboxId, after: opt(str()), limit: int() }),
@@ -197,7 +205,7 @@ const Boxes = mailPlugin.table("boxes", {
 		revision: int(),
 		checkedAt: EpochMs,
 		checkError: str(),
-		paused: bool(),
+		refusals: int(),
 		validity: str(),
 		uid: int(),
 		account: str(),
@@ -290,7 +298,7 @@ export function overviewOf(box: BoxRow | undefined): Overview {
 		sending: box?.settings.sending ?? false,
 		checkedAt: box?.checkedAt ?? epochZero(),
 		checkError: box?.checkError ?? "",
-		paused: box?.paused ?? false,
+		paused: isPaused(box?.refusals ?? 0),
 	};
 }
 
@@ -440,7 +448,7 @@ export function serveStore(host: FacetHost<PiRoamPrincipal>): void {
 						revision: 1,
 						checkedAt: epochZero(),
 						checkError: "",
-						paused: false,
+						refusals: 0,
 						validity: "",
 						uid: 0,
 						account: "",
@@ -461,7 +469,7 @@ export function serveStore(host: FacetHost<PiRoamPrincipal>): void {
 				self.tx(async (tx) => {
 					const voided: string[] = [];
 					await touch(tx, mailbox, (box) => {
-						const change: Partial<BoxRow> = { settings, paused: false };
+						const change: Partial<BoxRow> = { settings, refusals: 0 };
 						const keep = (account: Static<typeof AccountName>, token: string) => {
 							if (token === "" || secretKey(box.settings, account) === secretKey(settings, account))
 								return token;
@@ -488,7 +496,7 @@ export function serveStore(host: FacetHost<PiRoamPrincipal>): void {
 					const there = await touch(tx, mailbox, (box) => {
 						replaced = account === "inbound" ? box.inboundToken : box.outboundToken;
 						if (account === "outbound") return { outboundToken: token };
-						return { inboundToken: token, account: "", accountSends: false, paused: false };
+						return { inboundToken: token, account: "", accountSends: false, refusals: 0 };
 					});
 					return there ? replaced : token;
 				}, ctx),
@@ -503,7 +511,7 @@ export function serveStore(host: FacetHost<PiRoamPrincipal>): void {
 						inboundToken: token,
 						account,
 						accountSends: sends,
-						paused: false,
+						refusals: 0,
 						// The one address this account surely sends from, where a person named none.
 						settings: { ...box.settings, from: from.address === "" ? { ...from, address: account } : from },
 						...(accountKey(box) === accountKey({ settings: box.settings, account }) ? {} : UNREAD),
@@ -627,9 +635,14 @@ export function serveStore(host: FacetHost<PiRoamPrincipal>): void {
 					tx.update(boxes, { mailbox }, { validity: cursor.validity, uid: cursor.uid });
 					return true;
 				}, ctx),
-			checked: ({ mailbox, error, paused }, ctx) =>
+			checked: ({ mailbox, error, refused }, ctx) =>
 				self.tx(async (tx) => {
-					await touch(tx, mailbox, () => ({ checkedAt: epochNow(), checkError: error, paused }));
+					await touch(tx, mailbox, (box) => ({
+						checkedAt: epochNow(),
+						checkError: error,
+						// Any other failure says nothing about the sign-in.
+						refusals: error === "" ? 0 : box.refusals + (refused ? 1 : 0),
+					}));
 					return null;
 				}, ctx),
 
@@ -770,7 +783,7 @@ const BOX_COLUMNS = [
 	"revision",
 	"checkedAt",
 	"checkError",
-	"paused",
+	"refusals",
 	"validity",
 	"uid",
 	"account",

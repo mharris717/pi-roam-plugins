@@ -352,6 +352,7 @@ it("leaves nothing in a message's styles that loads, however it is written", () 
 		"a{background:image-set('https://evil.test/x' 1x)}",
 		"a{background:-webkit-image-set(url(https://evil.test/x) 1x)}",
 		"@import 'https://evil.test/x';",
+		'@im@import x;port "https://evil.test/x";',
 		"@\\69mport url(https://evil.test/x);",
 		"a{background:url(data:image/svg+xml,x)}",
 	]) {
@@ -364,7 +365,7 @@ it("leaves nothing in a message's styles that loads, however it is written", () 
 
 it("says that mail is not checked by itself after a refused sign-in", async () => {
 	overview.set({ ...OVERVIEW, checkedAt: AT, checkError: "Wrong password", paused: true, revision: 2 });
-	await page.screen.findByText(/refused the sign-in, so mail is not checked by itself/);
+	await page.screen.findByText(/refusing the sign-in, so mail is not checked by itself/);
 });
 
 it("offers both marks for a message from the mailbox, whose state in the account it doesn't know", async () => {

@@ -139,6 +139,7 @@ it("imports, reads, triages and saves an attachment, never over a file already t
 	const own = join(folder, ".mail-attachments", result.mail.slice(0, 12));
 	assert.equal(result.one.path, join(own, "invoice.txt"));
 	assert.equal(result.two.path, join(own, "invoice-2.txt"));
+	assert.equal(await readFile(join(folder, ".mail-attachments", ".gitignore"), "utf8"), "*\n");
 	assert.equal(result.there.path, join(folder, "taken", "invoice.txt"));
 	assert.deepEqual([result.more, result.cut], [false, false]);
 	assert.equal((await readFile(result.one.path, "utf8")).trim(), "42 EUR");

@@ -156,7 +156,7 @@ it("gets a new access token when the last is refused, and says when the sign-in 
 		}
 		world.tokens.clear();
 		world.refresh = "revoked";
-		await refused(box.checkMail!({}, ctx), "invalid", "connectionFailed");
+		for (let n = 0; n < 3; n += 1) await refused(box.checkMail!({}, ctx), "invalid", "connectionFailed");
 		await until(
 			box.overview!,
 			({ checkError, paused }) => /Sign in again/.test(checkError) && paused,

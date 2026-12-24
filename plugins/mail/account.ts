@@ -64,8 +64,8 @@ const FAILURES_MAX = 3;
 
 /**
  * Hands over each of `found` in its order: `get` answers a message's bytes, `undefined` for one too large, `null` for
- * one that is gone. One whose download fails is passed over only once a later one downloads: then the fault is its own,
- * and it holds up no other. Where none does, the failure is thrown, and the next check starts there again.
+ * one that is gone. One whose download fails is tried again once a later one downloads, and passed over if it fails then
+ * too: the fault is its own, and it holds up no other. Where none does, the failure is thrown, and the next check starts there again.
  */
 export async function takeEach<T>(
 	found: readonly T[],
@@ -82,7 +82,12 @@ export async function takeEach<T>(
 	},
 ): Promise<{ readonly skipped: number }> {
 	let skipped = 0;
-	/** The one that failed, and what came after it without proving that downloads work. */
+	const settle = async (one: T, raw: Uint8Array | undefined | null) => {
+		if (raw === undefined) skipped += 1;
+		else if (raw !== null) await keep(one, raw);
+		await passed(one);
+	};
+	/** The first that failed, and those after it that did not show that downloads work. */
 	let held: { readonly error: unknown; readonly ones: T[]; failures: number } | undefined;
 	for (const one of found) {
 		signal?.throwIfAborted();
@@ -96,20 +101,26 @@ export async function takeEach<T>(
 			held.ones.push(one);
 			held.failures += 1;
 			if (held.failures >= FAILURES_MAX) throw held.error;
-			skipped += 1;
 			continue;
 		}
-		if (raw === undefined) skipped += 1;
 		if (held !== undefined) {
 			if (raw === undefined || raw === null) {
 				held.ones.push(one);
 				continue;
 			}
-			for (const before of held.ones) await passed(before);
+			const { ones } = held;
 			held = undefined;
+			// Downloads work, so what failed may have met a fault of the network: each gets a second try.
+			for (const before of ones) {
+				const again = await get(before).catch((error: unknown) => {
+					signal?.throwIfAborted();
+					if (error instanceof SignInRefused) throw error;
+					return undefined;
+				});
+				await settle(before, again);
+			}
 		}
-		if (raw !== undefined && raw !== null) await keep(one, raw);
-		await passed(one);
+		await settle(one, raw);
 	}
 	if (held !== undefined) throw held.error;
 	return { skipped };

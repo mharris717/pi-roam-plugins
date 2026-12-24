@@ -35,7 +35,7 @@ IMAP and SMTP servers must accept a password. Gmail, iCloud, Fastmail and Yahoo,
 
 The server keeps each message as its original file and parses it when someone reads it. Passwords, keys and Microsoft tokens go to Pi's vault and are never shown again. They are forgotten when the server, port, security or user name they belong to changes, or the tenant or client ID.
 
-If the mail server refuses the sign-in, the mailbox stops checking by itself, so that repeated attempts can't lock the account. It starts again once you correct the sign-in in **Settings** or **Check mail** works.
+If the mail server refuses the sign-in three times in a row, the mailbox stops checking by itself, so that repeated attempts can't lock the account. It starts again once you correct the sign-in in **Settings** or **Check mail** works.
 
 A send takes the draft in one step, so two approvals at once send one message. If the server refuses it, the draft shows why and can be sent again. If it refuses only some recipients, the sent message names them. If the connection drops after the message was handed over, the draft says **Delivery unconfirmed**, because it may have arrived. The plugin never retries on its own.
 
@@ -89,7 +89,7 @@ Agents read the plain text of a message. A sender can put different words there 
 
 ## Limits and data
 
-- Messages up to 25 MiB. A larger or unreadable one is skipped during a check, as is one that fails to download while later ones do not, and the mailbox says so.
+- Messages up to 25 MiB. A larger or unreadable one is skipped during a check, as is one that fails to download twice while others arrive, and the mailbox says so.
 - Drafts are plain text, without attachments.
 - A check of a Microsoft 365 folder finds new mail by its date. A message with an older date that someone moves into the folder is not copied; open it from **Mail account** instead.
 - OAuth sign-in is offered for Microsoft 365 only.
