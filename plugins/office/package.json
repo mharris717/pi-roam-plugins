@@ -1,0 +1,41 @@
+{
+	"name": "@rcarmo/pi-roam-plugin-office",
+	"version": "0.1.0",
+	"description": "DOCX, XLSX, ODS, PPTX, and CSV viewers in the File pane, plus agent tools that read Office documents and PDFs and write Excel and Word files.",
+	"type": "module",
+	"license": "MIT",
+	"homepage": "https://rcarmo.github.io/pi-roam-plugins/plugins/office/",
+	"exports": {
+		"./contract": "./contract.ts"
+	},
+	"engines": {
+		"node": ">=26.15.1"
+	},
+	"dependencies": {
+		"fflate": "0.8.4",
+		"markdown-it": "15.2.1",
+		"numfmt": "4.2.0",
+		"pdfjs-serverless": "0.6.0",
+		"saxes": "6.0.0"
+	},
+	"peerDependencies": {
+		"@earendil-works/pi-roam": "^1.10.0"
+	},
+	"devDependencies": {
+		"@earendil-works/pi-roam": "^1.11.0"
+	},
+	"roam": {
+		"owner": "rcarmo",
+		"contributors": [],
+		"tags": [
+			"csv",
+			"docx",
+			"documents",
+			"ods",
+			"office",
+			"pdf",
+			"pptx",
+			"xlsx"
+		]
+	}
+}
