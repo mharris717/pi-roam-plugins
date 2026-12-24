@@ -184,6 +184,52 @@
       "contributors": []
     },
     {
+      "slug": "mail",
+      "pluginName": "rcarmo.mail",
+      "packageName": "@rcarmo/pi-roam-plugin-mail",
+      "title": "Mail",
+      "version": "0.1.0",
+      "description": "Read .eml files, triage and file mail from IMAP or Microsoft 365, and send drafts only after a person approves them.",
+      "icon": "inbox",
+      "iconSvg": "plugins/mail/icon.svg",
+      "default": "off",
+      "path": "plugins/mail",
+      "facets": [
+        "server",
+        "worker",
+        "web"
+      ],
+      "requires": [
+        "pi.auth",
+        "pi.files",
+        "pi.harness",
+        "pi.secrets",
+        "pi.sessions",
+        "pi.things"
+      ],
+      "tags": [
+        "approval",
+        "email",
+        "eml",
+        "imap",
+        "microsoft-365",
+        "smtp",
+        "triage"
+      ],
+      "compatibleVersions": "^1.10.0",
+      "homepage": "https://rcarmo.github.io/pi-roam-plugins/plugins/mail/",
+      "install": {
+        "source": "git:github.com/rcarmo/pi-roam-plugins",
+        "enable": "pi-roam plugin on rcarmo.mail"
+      },
+      "updatedAt": "2026-12-24",
+      "owner": {
+        "login": "rcarmo",
+        "url": "https://github.com/rcarmo"
+      },
+      "contributors": []
+    },
+    {
       "slug": "notify",
       "pluginName": "rcarmo.notify",
       "packageName": "@rcarmo/pi-roam-plugin-notify",
