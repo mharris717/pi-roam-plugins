@@ -5,6 +5,7 @@ import { describe, it } from "node:test";
 import { ids } from "@earendil-works/pi-roam/v1/testing";
 import { activeFor, cutBy, DEFAULT_TURNS, type GoalInput, type TurnEnd } from "../contract.ts";
 import { goalName, limitsDraft, NEW_GOAL, readGoal, readLimit, readLimits } from "../draft.ts";
+import { splitOpen } from "../plan-checklist.ts";
 import * as rules from "../rules.ts";
 import { goalBrief, turnInput } from "../turn-text.ts";
 
@@ -192,6 +193,12 @@ describe("steps", () => {
 			assert.deepEqual(rules.complete(row, { evidence: "Again" }, at(10)), { refused: "finished" });
 	});
 
+	it("a blocked goal takes what the agent needs next", () => {
+		const blocked = done(rules.block(begun(goal(), 1), "A key", at(2)));
+		const again = done(rules.block(blocked, " The new key ", at(9)));
+		assert.deepEqual(again, { ...blocked, note: "The new key" });
+	});
+
 	it("the agent checkpoints and blocks only while the goal is active", () => {
 		const row = done(rules.pause(goal(), at(1)));
 		assert.deepEqual(rules.block(row, "A key", at(2)), { refused: "notActive" });
@@ -230,6 +237,32 @@ describe("what a person types", () => {
 		assert.equal(goalName("Ship it\nand tell everyone"), "Ship it");
 		const long = goalName("Make the importer handle empty lines, quoted commas and files without a header");
 		assert.equal(long, "Make the importer handle empty lines, quoted commas and…");
+	});
+});
+
+describe("the plan's steps an agent names as other work", () => {
+	const open = (step: string, status: "pending" | "in_progress" | "completed" = "pending") => ({ step, status });
+	const names = (steps: readonly { readonly step: string }[]) => steps.map(({ step }) => step);
+
+	it("are found as a list prints them, however they are spaced", () => {
+		const { left, open: rest } = splitOpen(
+			[open("Book  the venue", "in_progress"), open("Order badges"), open("Ship"), open("Done", "completed")],
+			["- Book the venue (in progress)", " Order\nbadges ", "Done", "ship"],
+		);
+		assert.deepEqual([names(left), names(rest)], [["Book  the venue", "Order badges"], ["Ship"]]);
+	});
+
+	it("are one for each name, where two have the same words", () => {
+		const steps = [open("Run tests"), open("Run tests"), open("Deploy"), open("Deploy", "in_progress")];
+		const { left, open: rest } = splitOpen(steps, ["Run tests", "Deploy"]);
+		assert.deepEqual(
+			[left, rest],
+			[
+				[steps[0], steps[2]],
+				[steps[1], steps[3]],
+			],
+		);
+		assert.equal(splitOpen(steps, names(steps)).open.length, 0);
 	});
 });
 

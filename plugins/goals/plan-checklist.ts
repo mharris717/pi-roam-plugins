@@ -62,22 +62,29 @@ export const doneIn = (steps: readonly PlanStep[]) => steps.filter((step) => ste
 
 export const openIn = (steps: readonly PlanStep[]) => steps.filter((step) => step.status !== "completed");
 
-/** `step`'s words as they are compared: as a turn lists them, and spaced as they may be. */
+/** `step`'s words as they are compared: spaced as they may be, and without what a list of steps puts around them. */
 const wordsOf = (step: string) =>
 	step
-		.replace(/ \(in progress\)$/, "")
 		.replace(/\s+/g, " ")
-		.trim();
+		.trim()
+		.replace(/^- /, "")
+		.replace(/ \(in progress\)$/, "");
 
-/** The open ones of `steps`: those `named` as other work, and the rest. A name that is no open step says nothing. */
+/** The open ones of `steps`: those `named` as other work, one for each name, and the rest. */
 export function splitOpen(
 	steps: readonly PlanStep[],
 	named: readonly string[],
 ): { readonly left: readonly PlanStep[]; readonly open: readonly PlanStep[] } {
-	const other = new Set(named.map(wordsOf));
-	const open = openIn(steps);
-	return {
-		left: open.filter(({ step }) => other.has(wordsOf(step))),
-		open: open.filter(({ step }) => !other.has(wordsOf(step))),
-	};
+	const names = named.map(wordsOf);
+	const left: PlanStep[] = [];
+	const open: PlanStep[] = [];
+	for (const step of openIn(steps)) {
+		const at = names.indexOf(wordsOf(step.step));
+		if (at === -1) open.push(step);
+		else {
+			names.splice(at, 1);
+			left.push(step);
+		}
+	}
+	return { left, open };
 }

@@ -381,6 +381,28 @@ describe("what people do to a goal", () => {
 });
 
 describe("the agent's tools", () => {
+	it("hears of a Stop once blocked, and that people may still ask for the work", async () => {
+		h.respond([calls("block", { why: "I need the deploy key" }), says("Waiting.")]);
+		const goal = await goalOf({ objective: "Ship it" });
+		await goalWhen(goal, "blocked", (now) => now.status === "blocked" && !now.working);
+		const heard: string[][] = [];
+		const seen = (asked: Asked) => {
+			heard.push(told(asked).slice(1));
+			return says("Fine.");
+		};
+		h.respond([seen, seen, seen]);
+		await h.ask("What key?", context);
+		await steering(goal, (it, ctx) => it.stop(ctx));
+		await h.ask("Do it after all", context);
+		await h.ask("Thanks", context);
+		assert.deepEqual(
+			heard.map((each) => each.length),
+			[1, 2, 2],
+		);
+		assert.match(heard[0]![0]!, /is blocked until a person helps/);
+		assert.match(heard[1]![1]!, /was stopped\..*don't work on it unless a person asks you to/);
+	});
+
 	it("complete ends a blocked goal once a person answers in the chat", async () => {
 		h.respond([calls("block", { why: "I need the deploy key" }), says("Waiting.")]);
 		const goal = await goalOf({ objective: "Ship it" });

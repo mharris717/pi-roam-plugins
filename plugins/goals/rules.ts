@@ -138,8 +138,9 @@ export function checkpoint(row: GoalRow, { progress, summary }: { progress: bool
 	};
 }
 
+/** Also of a blocked goal: what the agent needs may be another thing once a person has answered. */
 export function block(row: GoalRow, why: string, now: EpochMs): Step {
-	if (!reportable(row)) return { refused: "notActive" };
+	if (!reportable(row) && row.status !== "blocked") return { refused: "notActive" };
 	return { row: leaveActive({ ...row, note: why.trim() }, "blocked", "agent", now) };
 }
 

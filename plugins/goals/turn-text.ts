@@ -35,7 +35,7 @@ export function goalBrief(goal: string, view: GoalView): string {
 
 /** What an agent does with a goal that waits for a person, who may well just answer in the chat. */
 const WAITS = `You get no more turns of it until a person resumes it. If people have you finish it in the chat, do, and call \`${COMPLETE}\` with the evidence once it is reached.`;
-const ENDS = "Don't work on it or call its tools any more.";
+const ENDS = "Don't call its tools any more, and don't work on it unless a person asks you to.";
 
 /** Why a goal in each status takes no turns, and what that means for the agent. */
 const OVER: Record<Exclude<GoalStatus, "active" | "paused">, string> = {
@@ -110,8 +110,8 @@ export function stepsOpen(open: readonly PlanStep[]): string {
 	return [
 		`goals: the session's plan still has open steps:\n${stepList(open, STEPS_REFUSED)}`,
 		"Finish and mark the ones that belong to this goal.",
-		"The others are not yours: leave them in the plan just as they are, and call this again with each of them in `leave`, word for word.",
-		`If a step of this goal is a person's to do, call \`${BLOCK}\` instead.`,
+		"The others are not yours: leave them in the plan just as they are, and call this again with them in `leave`, word for word, along with any you named already.",
+		`If a step of this goal is a person's to do, the goal isn't complete: call \`${BLOCK}\` instead.`,
 	].join("\n");
 }
 

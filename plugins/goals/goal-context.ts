@@ -34,12 +34,15 @@ function news(
 		const text = goalBrief(thing, view);
 		return told?.active === true && told.text === text ? undefined : { goal: thing, active: true, text };
 	}
-	if (told?.active !== true) return undefined;
+	if (told === undefined) return undefined;
 	const last = goals.find(({ thing }) => thing === told.goal);
 	const view = last && withTicks(last.ref, "read")?.goal.value;
 	// Held, but not here yet (a worker just started): the next request tells it.
 	if (last !== undefined && view === undefined) return undefined;
-	return { goal: told.goal, active: false, text: goalOver(told.goal, view?.status) };
+	// Of a goal that waits, one change more is news: a Stop, after which it can't be completed.
+	if (!told.active && view?.status !== "stopped") return undefined;
+	const text = goalOver(told.goal, view?.status);
+	return told.text === text ? undefined : { goal: told.goal, active: false, text };
 }
 
 /** What the hook reads: the session's harness, and the goals its agents hold, once known. */
