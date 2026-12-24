@@ -112,6 +112,8 @@ function PlanView({
 	const conflict = draft !== null && draft.revision !== plan.revision && !saving;
 	const done = plan.plan.filter(({ status }) => status === "completed").length;
 	const total = plan.plan.length;
+	// Nothing left to go on with. A draft may add something.
+	const finished = draft === null && total > 0 && done === total;
 	const percent = total === 0 ? 0 : Math.round((100 * done) / total);
 	/** Saves the draft over revision `revision`; answers the plan's Markdown then, `undefined` when it wasn't saved. */
 	const save = async (revision: number) => {
@@ -134,7 +136,11 @@ function PlanView({
 				<Text className={styles.progress} data-plan-progress={`${done}/${total}`}>
 					{total === 0 ? t("empty") : t("progress", done, total, percent)}
 				</Text>
-				{change === undefined || conflict || tooLong || (draft ?? plan).markdown.trim() === "" ? null : (
+				{change === undefined ||
+				conflict ||
+				tooLong ||
+				finished ||
+				(draft ?? plan).markdown.trim() === "" ? null : (
 					<SubmitPlan
 						begun={begun(plan.plan)}
 						// A draft is saved first; one that can't be is never sent.

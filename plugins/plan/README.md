@@ -10,7 +10,7 @@ Open **Plan** from the **+** menu of a session's tabs, or run **Open plan** from
 - **Mark a step:** press its mark to go from *Pending* (a ring) to *In progress* (a half-filled circle) to *Completed* (a check), and back. While another step is in progress, a pending one goes straight to *Completed*, so you never stop the step the agent is on.
 - **Add a step:** type it into **Add a step** and press `Enter`.
 - **Change anything else:** press the pencil to edit the plan's Markdown.
-- **Hand it to the agent:** press **Submit plan**, or **Continue** once work has begun. This sends the agent the plan as a message from you, and asks it to go on with the next step. If you are editing, your edit is saved first. If the agent is busy, it gets the message when it finishes.
+- **Hand it to the agent:** press **Submit plan**, or **Continue** once work has begun. This sends the agent the plan as a message from you, and asks it to go on with the next step. If you are editing, your edit is saved first. If the agent is busy, it gets the message when it finishes, followed by the plan as it is by then if that has changed. Once every step is completed, there is nothing to continue and the button is gone.
 - **Start over:** press **Reset** to put the starter plan back.
 
 Changes appear at once for everyone in the session, and the last line says whether the agent or a person made the latest one. Save an edit with its button or `Cmd+S` / `Ctrl+S`. Until then it stays a draft on this device, also when you switch sessions or reload. If the plan changes meanwhile, your draft stays as it is, and you choose whether to save it over the new plan or discard it.
@@ -47,7 +47,7 @@ The session's main agent gets these tools in the `rcarmo__plan__tools` namespace
 | `edit` | Edits the Markdown by exact text |
 | `write`, or `set` | Writes the whole plan as Markdown |
 
-Each change is made whole or not at all. The agent can pass the `revision` it read, and the change is refused if the plan changed since.
+Each change is made whole or not at all. A change that names steps by number, or replaces the whole plan, is refused if anyone else changed the plan since the agent last saw it. So a rewrite does not drop a change the agent has not seen, and removing a step does not shift the agent's mark onto another one. The agent can also pass the `revision` it read to have any change checked this way.
 
 Switch each tool off under **Agent tools** in a place's Settings. Each name has its own switch, so to take away reading, switch off both `read` and `get`. The agent is then not told the plan either.
 

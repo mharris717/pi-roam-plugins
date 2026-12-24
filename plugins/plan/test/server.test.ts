@@ -36,6 +36,7 @@ import {
 	type StepStatus,
 } from "../contract.ts";
 import { planText, SHOWN_MAX } from "../plan-context.ts";
+import { PLAN_DESCRIPTION, PLAN_INSTRUCTIONS } from "../plan-tools.ts";
 import { buildPlanSubmissionPrompt } from "../submission.ts";
 
 const ROOT = fileURLToPath(new URL("../", import.meta.url));
@@ -182,6 +183,11 @@ describe("a plan's changes", () => {
 		assert.notEqual(planText(changedLate), long);
 	});
 
+	it("describes the tools within what code mode keeps", () => {
+		assert.ok(PLAN_DESCRIPTION.length <= 110);
+		assert.ok(PLAN_INSTRUCTIONS.length <= 400, `${PLAN_INSTRUCTIONS.length}`);
+	});
+
 	it("hands the agent the whole plan, fenced whatever is in it", () => {
 		const prompt = buildPlanSubmissionPrompt(three.markdown);
 		assert.match(prompt, /^Use this session plan as the working plan\.\n/);
@@ -325,6 +331,55 @@ describe("a session's plan", () => {
 			const before = requests[index - 1] ?? [];
 			assert.deepEqual(request.slice(0, before.length), before, "the prefix is untouched");
 		}
+	});
+
+	it("refuses a change that counts on a plan someone changed meanwhile", async () => {
+		await written("- [x] a\n- [-] b\n- [ ] c");
+		await reached(1);
+		/** Has the agent answer with `code` while a person writes `markdown`. */
+		const meanwhile = async (code: string, markdown: string) => {
+			const { revision } = await planNow();
+			const answer = answering(
+				fauxAssistantMessage([fauxToolCall("codemode", { code })], { stopReason: "toolUse" }),
+			);
+			h.respond([
+				async (request) => {
+					await written(markdown);
+					await reached(revision + 1);
+					return answer(request);
+				},
+				answering(fauxAssistantMessage([fauxText("Done.")])),
+			]);
+			assert.equal((await h.ask("Go on.", context)).status, "done");
+			return h.results().at(-1)!.text;
+		};
+		const plan = "tools.rcarmo.plan.tools";
+		const second = `await ${plan}.patch({ patches: [{ operation: "update", index: 2, status: "completed" }] });`;
+		const removeFirst = `await ${plan}.patch({ patches: [{ operation: "remove", index: 1 }] });`;
+		assert.match(await meanwhile(second, "- [-] b\n- [ ] c"), /someone changed the plan since/);
+		assert.deepEqual(words(await planNow()), ["- b", "  c"]);
+		const rewrite = `await ${plan}.update({ plan: [{ step: "a", status: "completed" }] });`;
+		assert.match(await meanwhile(rewrite, "- [-] b"), /someone changed the plan since/);
+		// A change by a step's words is made, and teaches no numbers.
+		const byWords = `await ${plan}.patch({ patches: [{ operation: "update", match: "b", status: "completed" }] });`;
+		assert.match(await meanwhile(byWords + second, "- [ ] new\n- [-] b"), /someone changed the plan since/);
+		assert.deepEqual(words(await planNow()), ["  new", "x b"]);
+		// Told, or read, again: numbers count.
+		await script(second + removeFirst);
+		assert.deepEqual(words(await planNow()), ["x b"]);
+		await meanwhile(`await ${plan}.read({}); ${removeFirst}`, "- [ ] d\n- [ ] e");
+		assert.deepEqual(words(await planNow()), ["  e"]);
+	});
+
+	it("tells the plan again after a handed plan that waited and is out of date", async () => {
+		await written("- [x] a\n- [x] b");
+		await reached(1);
+		await say("Go on.");
+		await say(buildPlanSubmissionPrompt("- [x] a\n- [ ] b\n"));
+		assert.equal(told().length, 2);
+		assert.match(requests.at(-1)!.at(-1)!, /<plan>.*- \[x\] b/);
+		await say(buildPlanSubmissionPrompt("- [x] a\n- [x] b\n"));
+		assert.equal(told().length, 2, "the same plan needs no telling");
 	});
 
 	it("keeps the plan through a conversation's reset, and tells it anew", async () => {
