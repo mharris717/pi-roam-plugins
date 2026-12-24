@@ -43,7 +43,7 @@
     },
     "plugins/drawio": {
       "name": "@rcarmo/pi-roam-plugin-drawio",
-      "version": "0.1.0",
+      "version": "0.1.1",
       "devDependencies": {
         "@earendil-works/pi-roam": "^1.11.0",
       },
@@ -63,7 +63,7 @@
     },
     "plugins/editor": {
       "name": "@rcarmo/pi-roam-plugin-editor",
-      "version": "0.1.0",
+      "version": "0.1.1",
       "dependencies": {
         "@codemirror/commands": "6.11.2",
         "@codemirror/lang-css": "6.3.1",
@@ -105,7 +105,7 @@
     },
     "plugins/images": {
       "name": "@rcarmo/pi-roam-plugin-images",
-      "version": "0.1.0",
+      "version": "0.1.1",
       "dependencies": {
         "@imagemagick/magick-wasm": "0.0.47",
         "@resvg/resvg-wasm": "2.6.2",
@@ -155,7 +155,7 @@
     },
     "plugins/office": {
       "name": "@rcarmo/pi-roam-plugin-office",
-      "version": "0.1.0",
+      "version": "0.1.1",
       "dependencies": {
         "fflate": "0.8.4",
         "markdown-it": "15.2.1",

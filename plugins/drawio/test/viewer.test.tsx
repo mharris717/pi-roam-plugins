@@ -49,8 +49,8 @@ afterEach(async () => {
 	globalThis.fetch = realFetch;
 });
 
-/** The viewer on file `name` holding `text`, for a person with Use or Read alone. */
-async function viewing(name: string, text: string, access: "use" | "read" = "use") {
+/** The viewer on file `name` holding `text`, for a person with Use or Read alone; `before` runs before it renders. */
+async function viewing(name: string, text: string, access: "use" | "read" = "use", before = () => {}) {
 	disk = text;
 	const path = `/home/${name}`;
 	const unused = async () => {
@@ -108,6 +108,7 @@ async function viewing(name: string, text: string, access: "use" | "read" = "use
 		page: unused,
 	};
 	const onStatus = (status: ViewerStatus) => statuses.push(status);
+	before();
 	page.render(<DiagramViewer file={viewed} onStatus={onStatus} />);
 	return page;
 }
@@ -255,6 +256,57 @@ it("doesn't take an agent's edit, told by the editor as a change, for the person
 	await waitFor(() => assert.ok(drawio.held.sent.indexOf("status", merged) !== -1), { timeout: 200 });
 	assert.deepEqual(drawio.held.sent.slice(merged - 2, merged + 2), ["export", "merge", "merge", "export"]);
 	assert.equal(disk, next);
+});
+
+it("leaves the editor alone behind another view of the file, and catches up as it shows again", async (t) => {
+	const sized: (() => void)[] = [];
+	class Observer {
+		constructor(tell: () => void) {
+			sized.push(tell);
+		}
+		observe() {}
+		unobserve() {}
+		disconnect() {}
+	}
+	await viewing("a.drawio", file(shape("a", "Shop")), "use", () => {
+		t.mock.getter(globalThis, "ResizeObserver", () => Observer as never);
+	});
+	const drawio = await editor();
+	const show = (shown: boolean) => {
+		Object.defineProperty(drawio.frame, "checkVisibility", { configurable: true, value: () => shown });
+		for (const tell of sized) tell();
+	};
+	show(false);
+	drawio.start();
+	await new Promise((resolve) => setTimeout(resolve, 100));
+	assert.deepEqual(drawio.held.sent, ["configure"]);
+	show(true);
+	await waitFor(() => assert.equal(status(), "Saved"));
+	assert.match(drawio.held.shown, /Shop/);
+	show(false);
+	disk = file(shape("a", "Shop"), shape("b", "Queue"));
+	version++;
+	await new Promise((resolve) => setTimeout(resolve, 2300));
+	assert.doesNotMatch(drawio.held.shown, /Queue/);
+	show(true);
+	await waitFor(() => assert.match(drawio.held.shown, /Queue/), { timeout: 1000 });
+	assert.deepEqual(page!.errors, []);
+});
+
+it("draws a plain picture anew when it is written again", async (t) => {
+	const drawn: string[] = [];
+	t.mock.method(globalThis.URL, "createObjectURL", (blob: Blob) => {
+		void blob.text().then((text) => drawn.push(text));
+		return "blob:picture";
+	});
+	t.mock.method(globalThis.URL, "revokeObjectURL", () => {});
+	const picture = (fill: string) => `<svg xmlns="http://www.w3.org/2000/svg"><path fill="${fill}"/></svg>`;
+	await viewing("logo.svg", picture("red"));
+	await waitFor(() => assert.match(drawn.at(-1) ?? "", /red/));
+	disk = picture("blue");
+	version++;
+	await waitFor(() => assert.match(drawn.at(-1) ?? "", /blue/), { timeout: 4000 });
+	assert.deepEqual(page!.errors, []);
 });
 
 it("tells the editor the file's name and Pi Roam's own scheme", async () => {
