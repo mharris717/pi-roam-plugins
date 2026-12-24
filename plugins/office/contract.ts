@@ -6,8 +6,11 @@ import { officePlugin } from "./plugin.ts";
 
 export { messages } from "./messages.ts";
 
-/** The tools' switches, in the order Settings shows them. */
-export const OFFICE_SWITCHES = ["inspect", "read", "cells", "write-xlsx", "write-docx"] as const;
+/**
+ * The tools' switches, in the order Settings shows them. Each is the last part of its tool's name as agents see it, `_` and
+ * all: under any other name a switch turns nothing off.
+ */
+export const OFFICE_SWITCHES = ["inspect", "read", "cells", "write_xlsx", "write_docx"] as const;
 
 /** The document tools: one switch per tool; Use gives the agents those switched on. */
 export const OfficeToolsKind = officePlugin.thing("doc", toolSwitches(OFFICE_SWITCHES, "Office"));

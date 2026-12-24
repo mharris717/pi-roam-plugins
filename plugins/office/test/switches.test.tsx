@@ -21,7 +21,7 @@ let page: PageStandIns;
 let refusing: boolean;
 beforeEach(async () => {
 	refusing = false;
-	const disabled = standInValue<("inspect" | "read" | "cells" | "write-xlsx" | "write-docx" | "manage")[]>([]);
+	const disabled = standInValue<("inspect" | "read" | "cells" | "write_xlsx" | "write_docx" | "manage")[]>([]);
 	page = await pageStandIns(
 		{
 			tree: {

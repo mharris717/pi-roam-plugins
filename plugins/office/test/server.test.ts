@@ -31,9 +31,9 @@ it("lets an Editor switch a tool off and on", async () => {
 	const tools = await seeded();
 	await k.role(k.pi, tools, { kind: "person", person: ann.person }, "editor");
 	await k.holding(ann, k.pi, tools, async (ref, ctx) => {
-		assert.deepEqual(await ref.switchTool!({ tool: "write-xlsx", on: false }, ctx), ["write-xlsx"]);
+		assert.deepEqual(await ref.switchTool!({ tool: "write_xlsx", on: false }, ctx), ["write_xlsx"]);
 		await until(ref.disabled!, (disabled) => disabled.length === 1, within("the switch", ctx));
-		assert.deepEqual(await ref.switchTool!({ tool: "write-xlsx", on: true }, ctx), []);
+		assert.deepEqual(await ref.switchTool!({ tool: "write_xlsx", on: true }, ctx), []);
 	});
 });
 

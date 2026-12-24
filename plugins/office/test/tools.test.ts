@@ -7,19 +7,23 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { it, type TestContext } from "node:test";
 import { fileURLToPath } from "node:url";
-import { BACKGROUND_CONTEXT as context, until } from "@earendil-works/pi-roam/v1";
+import { agentTool, BACKGROUND_CONTEXT as context, until } from "@earendil-works/pi-roam/v1";
 import { type MachineId, ThisDevice } from "@earendil-works/pi-roam/v1/environments";
 import { fauxAssistantMessage, fauxToolCall, OneThing } from "@earendil-works/pi-roam/v1/server";
 import {
 	builtInPlugin,
 	ids,
+	kindServer,
 	TEST_MODEL_PROVIDER,
 	testHarness,
 	testServer,
 	within,
 } from "@earendil-works/pi-roam/v1/testing";
+import { OFFICE_SWITCHES, OfficeToolsKind } from "../contract.ts";
 import { inspect } from "../extract.ts";
 import { FILE_MAX } from "../formats.ts";
+import { officePlugin } from "../plugin.ts";
+import officeServer from "../server.ts";
 import { PNG, paragraph, pdf, word, workbook } from "./fixtures.ts";
 
 const ROOT = fileURLToPath(new URL("../", import.meta.url));
@@ -132,4 +136,27 @@ it("gives agents tools that read and write documents where they work, and say wh
 	assert.match(await said(tool("write_xlsx", { path: "wrong.xlsx", sheets: wrong })), /no sheet name/);
 	assert.deepEqual(harness.errors, []);
 	assert.deepEqual(server.errors, []);
+});
+
+it("takes each tool from the agents with its own switch, and only that one", async (t) => {
+	const root = await repository(t);
+	const k = await kindServer({ name: officePlugin.name, root, server: officeServer }, OfficeToolsKind, context);
+	t.after(() => k.close());
+	const named = (tool: string) => agentTool(OfficeToolsKind.name, tool);
+	const given = async (disabled: string[]) => {
+		// A place holds one thing of the kind: each case has a session of its own.
+		const session = ids.session(`s-${disabled.join()}`);
+		const workspace = await k.workspace(session);
+		const tools = await k.thingIn(workspace, "Office", { disabled });
+		return k.giving({ session, workspace }, [tools], async (part) => {
+			const names = (part.tools ?? []).map((tool) => tool.name);
+			return OFFICE_SWITCHES.filter((tool) => names.includes(named(tool)));
+		});
+	};
+	assert.deepEqual(await given([]), [...OFFICE_SWITCHES]);
+	for (const off of OFFICE_SWITCHES)
+		assert.deepEqual(
+			await given([off]),
+			OFFICE_SWITCHES.filter((tool) => tool !== off),
+		);
 });

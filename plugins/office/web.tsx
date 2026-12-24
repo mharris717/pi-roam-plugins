@@ -21,8 +21,8 @@ const CARDS = {
 	inspect: { running: "cardInspecting", done: "cardInspected", kind: "read" },
 	read: { running: "cardReading", done: "cardRead", kind: "read" },
 	cells: { running: "cardReadingCells", done: "cardReadCells", kind: "read" },
-	"write-xlsx": { running: "cardWriting", done: "cardWrote", kind: "edit" },
-	"write-docx": { running: "cardWriting", done: "cardWrote", kind: "edit" },
+	write_xlsx: { running: "cardWriting", done: "cardWrote", kind: "edit" },
+	write_docx: { running: "cardWriting", done: "cardWrote", kind: "edit" },
 } as const;
 
 export default defineFacet((_host, self) => {
@@ -40,8 +40,8 @@ export default defineFacet((_host, self) => {
 			inspect: { label: messages.message("toolInspect"), line: messages.message("toolInspectLine") },
 			read: { label: messages.message("toolRead"), line: messages.message("toolReadLine") },
 			cells: { label: messages.message("toolCells"), line: messages.message("toolCellsLine") },
-			"write-xlsx": { label: messages.message("toolWriteXlsx"), line: messages.message("toolWriteXlsxLine") },
-			"write-docx": { label: messages.message("toolWriteDocx"), line: messages.message("toolWriteDocxLine") },
+			write_xlsx: { label: messages.message("toolWriteXlsx"), line: messages.message("toolWriteXlsxLine") },
+			write_docx: { label: messages.message("toolWriteDocx"), line: messages.message("toolWriteDocxLine") },
 		},
 	});
 	for (const tool of OFFICE_SWITCHES)
