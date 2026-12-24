@@ -130,8 +130,7 @@ self.addEventListener("fetch", (event) => event.respondWith(fetch(event.request)
 
 /** A page whose service worker has Chromium itself ask for the site's pages, denied ones too, and reads the answers. */
 const SERVED = `<title>Waiting</title><h1>Served</h1><a href="/secret/preloaded-link">Go on</a><script>
-let read = [];
-navigator.serviceWorker.onmessage = ({ data }) => read.push(data);
+navigator.serviceWorker.onmessage = ({ data }) => { document.title = "Read " + data; };
 (async () => {
 	await navigator.serviceWorker.register("/served-worker.js");
 	await navigator.serviceWorker.ready;
@@ -142,7 +141,7 @@ navigator.serviceWorker.onmessage = ({ data }) => read.push(data);
 		return new Promise((resolve) => { frame.onload = resolve; });
 	});
 	await Promise.race([Promise.all(frames), new Promise((resolve) => setTimeout(resolve, 1500))]);
-	document.title = read.length === 0 ? "Read nothing" : "Read " + read.join();
+	if (document.title === "Waiting") document.title = "Read nothing";
 })();</script>`;
 
 const SERVED_WORKER = `self.addEventListener("install", (event) => {
