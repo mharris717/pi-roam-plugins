@@ -18,7 +18,7 @@ Edit opens JavaScript, TypeScript, Python, Go, Rust, JSON, YAML, TOML, SQL, HTML
 
 The editor follows the file on disk. A file you haven't changed updates as the agent writes it. If you have unsaved changes, nothing is replaced: the editor says that the file changed, and you choose **Discard mine and load it** or **Overwrite with mine**. To decide change by change, press the compare button above the text: it marks what differs from the version on disk, and **Use disk version** takes one change over. From the keyboard, F7 and Shift+F7 move between the changes, and Cmd/Ctrl+Alt+Enter takes the one at the cursor. Compare works for your own unsaved changes too. Every save names the version you started from, and the server writes nothing if the file has a newer one.
 
-If the file is deleted, or its machine can't be reached, the editor says so and keeps your text.
+If the file is deleted, the editor says so. If its machine can't be reached, saving says so. Your text is kept either way.
 
 [![A file changed on disk while it had unsaved changes](https://rcarmo.github.io/pi-roam-plugins/assets/screenshots/editor-conflict.png)](https://rcarmo.github.io/pi-roam-plugins/assets/screenshots/editor-conflict.png)
 
