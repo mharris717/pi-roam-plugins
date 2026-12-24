@@ -95,6 +95,49 @@
       ]
     },
     {
+      "slug": "dream",
+      "pluginName": "rcarmo.dream",
+      "packageName": "@rcarmo/pi-roam-plugin-dream",
+      "title": "Dream",
+      "version": "0.1.0",
+      "description": "Consolidates recent sessions into a folder of Markdown notes overnight, and lets agents recall those notes with cited lines.",
+      "icon": "neurology",
+      "iconSvg": "plugins/dream/icon.svg",
+      "default": "off",
+      "path": "plugins/dream",
+      "facets": [
+        "server",
+        "worker",
+        "web"
+      ],
+      "requires": [
+        "pi.environments",
+        "pi.harness",
+        "pi.providers",
+        "pi.sessions"
+      ],
+      "tags": [
+        "consolidation",
+        "journal",
+        "markdown",
+        "memory",
+        "notes",
+        "recall"
+      ],
+      "compatibleVersions": "^1.10.0",
+      "homepage": "https://rcarmo.github.io/pi-roam-plugins/plugins/dream/",
+      "install": {
+        "source": "git:github.com/rcarmo/pi-roam-plugins",
+        "enable": "pi-roam plugin on rcarmo.dream"
+      },
+      "updatedAt": "2026-12-24",
+      "owner": {
+        "login": "rcarmo",
+        "url": "https://github.com/rcarmo"
+      },
+      "contributors": []
+    },
+    {
       "slug": "editor",
       "pluginName": "rcarmo.editor",
       "packageName": "@rcarmo/pi-roam-plugin-editor",
@@ -135,6 +178,51 @@
         "url": "https://github.com/rcarmo"
       },
       "contributors": []
+    },
+    {
+      "slug": "goals",
+      "pluginName": "rcarmo.goals",
+      "packageName": "@rcarmo/pi-roam-plugin-goals",
+      "title": "Goals",
+      "version": "0.1.0",
+      "description": "Keeps a session's agent working towards a goal, turn after turn, within token, turn and time limits and with a no-progress stop.",
+      "icon": "task_alt",
+      "iconSvg": "plugins/goals/icon.svg",
+      "default": "off",
+      "path": "plugins/goals",
+      "facets": [
+        "server",
+        "worker",
+        "web"
+      ],
+      "requires": [
+        "pi.harness",
+        "pi.sessions"
+      ],
+      "tags": [
+        "agents",
+        "autonomy",
+        "budgets",
+        "goals",
+        "loops"
+      ],
+      "compatibleVersions": "^1.10.0",
+      "homepage": "https://rcarmo.github.io/pi-roam-plugins/plugins/goals/",
+      "install": {
+        "source": "git:github.com/rcarmo/pi-roam-plugins",
+        "enable": "pi-roam plugin on rcarmo.goals"
+      },
+      "updatedAt": "2026-12-24",
+      "owner": {
+        "login": "rcarmo",
+        "url": "https://github.com/rcarmo"
+      },
+      "contributors": [
+        {
+          "login": "mharris717",
+          "url": "https://github.com/mharris717"
+        }
+      ]
     },
     {
       "slug": "images",
@@ -479,6 +567,52 @@
         "enable": "pi-roam plugin on rcarmo.proxmox"
       },
       "updatedAt": "2026-12-23",
+      "owner": {
+        "login": "rcarmo",
+        "url": "https://github.com/rcarmo"
+      },
+      "contributors": [
+        {
+          "login": "mharris717",
+          "url": "https://github.com/mharris717"
+        }
+      ]
+    },
+    {
+      "slug": "restic",
+      "pluginName": "rcarmo.restic",
+      "packageName": "@rcarmo/pi-roam-plugin-restic",
+      "title": "Restic",
+      "version": "0.1.0",
+      "description": "Encrypted Restic backups on a schedule, with snapshot browsing, targeted restores, retention cleanup, and verified restore drills.",
+      "icon": "archive",
+      "iconSvg": "plugins/restic/icon.svg",
+      "default": "off",
+      "path": "plugins/restic",
+      "facets": [
+        "server",
+        "worker",
+        "web"
+      ],
+      "requires": [
+        "pi.environments",
+        "pi.harness",
+        "pi.secrets"
+      ],
+      "tags": [
+        "backup",
+        "restic",
+        "restore",
+        "snapshots",
+        "storage"
+      ],
+      "compatibleVersions": "^1.10.0",
+      "homepage": "https://rcarmo.github.io/pi-roam-plugins/plugins/restic/",
+      "install": {
+        "source": "git:github.com/rcarmo/pi-roam-plugins",
+        "enable": "pi-roam plugin on rcarmo.restic"
+      },
+      "updatedAt": "2026-12-24",
       "owner": {
         "login": "rcarmo",
         "url": "https://github.com/rcarmo"
