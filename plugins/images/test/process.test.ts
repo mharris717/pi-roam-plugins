@@ -19,6 +19,7 @@ import { doJob, type MadeBy } from "../jobs.ts";
 import { MAX_SIDE, type OutputFormat } from "../limits.ts";
 import { processImage } from "../process.ts";
 import { feathered, markedBox, regionAround } from "../region.ts";
+import { bundledFamilies } from "../text.ts";
 
 const engine = new ImageEngine(createRequire(import.meta.url).resolve);
 /** The thread's work done here, for speed; `threads.test.ts` runs real threads. */
@@ -357,6 +358,21 @@ describe("formats", () => {
 				await drawn(`font-family="serif" ${more}`),
 				await drawn(`font-family="sans-serif" ${more}`),
 			);
+		}
+	});
+
+	it("names the bundled fonts in any case, and leaves words and other families alone", () => {
+		assert.equal(bundledFamilies('<text font-family="Arial, SERIF">'), '<text font-family="Arial, DejaVu Serif">');
+		assert.equal(
+			bundledFamilies("<style>text{font-family:Monospace}</style>"),
+			"<style>text{font-family:DejaVu Sans Mono}</style>",
+		);
+		for (const same of [
+			'<text font-family="DejaVu Serif">',
+			`<text font-family="'serif', Noto Serif">`,
+			'<text>write style="font-family: monospace" or font-family="serif"</text>',
+		]) {
+			assert.equal(bundledFamilies(same), same);
 		}
 	});
 

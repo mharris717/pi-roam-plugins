@@ -101,16 +101,24 @@ const FAMILIES: Readonly<Record<string, string>> = {
  * An SVG whose `serif` and `monospace` text names the bundled fonts, in attributes, `style` attributes and sheets (resvg
  * reads no `font` shorthand). */
 export function bundledFamilies(svg: string): string {
+	// A whole entry of the list, in any case: `DejaVu Serif` and a quoted name are families of their own.
 	const named = (value: string) =>
-		value.replace(/(^|[\s,"'])(ui-serif|serif|ui-monospace|monospace)(?=["'\s]*(?:,|!|$))/g, (_, before, family) => {
-			return `${before}${FAMILIES[family]}`;
+		value.replace(/(^|,)(\s*)([a-z-]+)(?=\s*(?:,|!|$))/gi, (whole, comma, space, family) => {
+			const bundled = FAMILIES[family.toLowerCase()];
+			return bundled === undefined ? whole : `${comma}${space}${bundled}`;
 		});
 	const declared = (css: string) =>
-		css.replace(/(font-family\s*:)([^;}]*)/g, (_, property, value) => `${property}${named(value)}`);
-	return svg
-		.replace(/(\sfont-family\s*=\s*)("[^"]*"|'[^']*')/g, (_, name, value) => `${name}${quoted(value, named)}`)
-		.replace(/(\sstyle\s*=\s*)("[^"]*"|'[^']*')/g, (_, name, value) => `${name}${quoted(value, declared)}`)
-		.replace(/(<style[^>]*>)([\s\S]*?)(<\/style>)/g, (_, open, css, close) => `${open}${declared(css)}${close}`);
+		css.replace(/(font-family\s*:)([^;}]*)/gi, (_, property, value) => `${property}${named(value)}`);
+	const tagged = (tag: string) =>
+		tag
+			.replace(/(\sfont-family\s*=\s*)("[^"]*"|'[^']*')/g, (_, name, value) => `${name}${quoted(value, named)}`)
+			.replace(/(\sstyle\s*=\s*)("[^"]*"|'[^']*')/g, (_, name, value) => `${name}${quoted(value, declared)}`);
+	return (
+		svg
+			// Inside tags alone: words that look like an attribute are drawn as they are.
+			.replace(/<[a-z](?:"[^"]*"|'[^']*'|[^"'>])*>/gi, tagged)
+			.replace(/(<style[^>]*>)([\s\S]*?)(<\/style>)/g, (_, open, css, close) => `${open}${declared(css)}${close}`)
+	);
 }
 
 /** An attribute's `value`, quotes and all, with what they hold changed. */
