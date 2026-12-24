@@ -28,6 +28,16 @@
         "@earendil-works/pi-roam": "^1.10.0",
       },
     },
+    "plugins/drawio": {
+      "name": "@rcarmo/pi-roam-plugin-drawio",
+      "version": "0.1.0",
+      "devDependencies": {
+        "@earendil-works/pi-roam": "^1.11.0",
+      },
+      "peerDependencies": {
+        "@earendil-works/pi-roam": "^1.10.0",
+      },
+    },
     "plugins/editor": {
       "name": "@rcarmo/pi-roam-plugin-editor",
       "version": "0.1.0",
@@ -180,6 +190,16 @@
     "plugins/subscriptions": {
       "name": "@rcarmo/pi-roam-plugin-subscriptions",
       "version": "0.1.2",
+      "devDependencies": {
+        "@earendil-works/pi-roam": "^1.11.0",
+      },
+      "peerDependencies": {
+        "@earendil-works/pi-roam": "^1.10.0",
+      },
+    },
+    "plugins/telegram": {
+      "name": "@rcarmo/pi-roam-plugin-telegram",
+      "version": "0.1.0",
       "devDependencies": {
         "@earendil-works/pi-roam": "^1.11.0",
       },
@@ -495,6 +515,8 @@
 
     "@rcarmo/pi-roam-plugin-astgrep": ["@rcarmo/pi-roam-plugin-astgrep@workspace:plugins/astgrep"],
 
+    "@rcarmo/pi-roam-plugin-drawio": ["@rcarmo/pi-roam-plugin-drawio@workspace:plugins/drawio"],
+
     "@rcarmo/pi-roam-plugin-editor": ["@rcarmo/pi-roam-plugin-editor@workspace:plugins/editor"],
 
     "@rcarmo/pi-roam-plugin-images": ["@rcarmo/pi-roam-plugin-images@workspace:plugins/images"],
@@ -518,6 +540,8 @@
     "@rcarmo/pi-roam-plugin-scheduler": ["@rcarmo/pi-roam-plugin-scheduler@workspace:plugins/scheduler"],
 
     "@rcarmo/pi-roam-plugin-subscriptions": ["@rcarmo/pi-roam-plugin-subscriptions@workspace:plugins/subscriptions"],
+
+    "@rcarmo/pi-roam-plugin-telegram": ["@rcarmo/pi-roam-plugin-telegram@workspace:plugins/telegram"],
 
     "@rcarmo/pi-roam-plugin-telemetry": ["@rcarmo/pi-roam-plugin-telemetry@workspace:plugins/telemetry"],
 
