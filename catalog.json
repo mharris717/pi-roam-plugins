@@ -95,6 +95,49 @@
       ]
     },
     {
+      "slug": "dream",
+      "pluginName": "rcarmo.dream",
+      "packageName": "@rcarmo/pi-roam-plugin-dream",
+      "title": "Dream",
+      "version": "0.1.0",
+      "description": "Consolidates recent sessions into a folder of Markdown notes overnight, and lets agents recall those notes with cited lines.",
+      "icon": "neurology",
+      "iconSvg": "plugins/dream/icon.svg",
+      "default": "off",
+      "path": "plugins/dream",
+      "facets": [
+        "server",
+        "worker",
+        "web"
+      ],
+      "requires": [
+        "pi.environments",
+        "pi.harness",
+        "pi.providers",
+        "pi.sessions"
+      ],
+      "tags": [
+        "consolidation",
+        "journal",
+        "markdown",
+        "memory",
+        "notes",
+        "recall"
+      ],
+      "compatibleVersions": "^1.10.0",
+      "homepage": "https://rcarmo.github.io/pi-roam-plugins/plugins/dream/",
+      "install": {
+        "source": "git:github.com/rcarmo/pi-roam-plugins",
+        "enable": "pi-roam plugin on rcarmo.dream"
+      },
+      "updatedAt": "2026-12-24",
+      "owner": {
+        "login": "rcarmo",
+        "url": "https://github.com/rcarmo"
+      },
+      "contributors": []
+    },
+    {
       "slug": "editor",
       "pluginName": "rcarmo.editor",
       "packageName": "@rcarmo/pi-roam-plugin-editor",

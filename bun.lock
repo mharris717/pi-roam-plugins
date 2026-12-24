@@ -38,6 +38,16 @@
         "@earendil-works/pi-roam": "^1.10.0",
       },
     },
+    "plugins/dream": {
+      "name": "@rcarmo/pi-roam-plugin-dream",
+      "version": "0.1.0",
+      "devDependencies": {
+        "@earendil-works/pi-roam": "^1.11.0",
+      },
+      "peerDependencies": {
+        "@earendil-works/pi-roam": "^1.10.0",
+      },
+    },
     "plugins/editor": {
       "name": "@rcarmo/pi-roam-plugin-editor",
       "version": "0.1.0",
@@ -526,6 +536,8 @@
     "@rcarmo/pi-roam-plugin-astgrep": ["@rcarmo/pi-roam-plugin-astgrep@workspace:plugins/astgrep"],
 
     "@rcarmo/pi-roam-plugin-drawio": ["@rcarmo/pi-roam-plugin-drawio@workspace:plugins/drawio"],
+
+    "@rcarmo/pi-roam-plugin-dream": ["@rcarmo/pi-roam-plugin-dream@workspace:plugins/dream"],
 
     "@rcarmo/pi-roam-plugin-editor": ["@rcarmo/pi-roam-plugin-editor@workspace:plugins/editor"],
 
