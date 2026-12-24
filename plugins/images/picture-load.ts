@@ -59,7 +59,17 @@ async function whole(files: FilesAccess, file: ImageFile, ctx: Context): Promise
 /** The longest side of a thumbnail, for a sharp one on a dense screen. */
 const THUMB_SIDE = 360;
 
-/** A file's picture drawn small. */
+/** What `canvas` shows, `undefined` where the browser won't say: an SVG with HTML in it (draw.io's labels) taints it. */
+async function blobOf(canvas: HTMLCanvasElement): Promise<Blob | undefined> {
+	try {
+		return (await new Promise<Blob | null>((done) => canvas.toBlob(done, "image/webp", 0.85))) ?? undefined;
+	} catch (error) {
+		if (error instanceof DOMException && error.name === "SecurityError") return undefined;
+		throw error;
+	}
+}
+
+/** A file's picture drawn small, or whole where it can't be. */
 async function thumbnail(files: FilesAccess, file: ImageFile, ctx: Context): Promise<Loaded> {
 	const full = await whole(files, file, ctx);
 	const scale = THUMB_SIDE / Math.max(full.width, full.height);
@@ -69,8 +79,8 @@ async function thumbnail(files: FilesAccess, file: ImageFile, ctx: Context): Pro
 		canvas.width = Math.max(1, Math.round(full.width * scale));
 		canvas.height = Math.max(1, Math.round(full.height * scale));
 		canvas.getContext("2d")!.drawImage(await decoded(full.url), 0, 0, canvas.width, canvas.height);
-		const small = await new Promise<Blob | null>((done) => canvas.toBlob(done, "image/webp", 0.85));
-		if (small === null) return full;
+		const small = await blobOf(canvas);
+		if (small === undefined) return full;
 		URL.revokeObjectURL(full.url);
 		return { ...full, url: URL.createObjectURL(small) };
 	} catch (error) {
