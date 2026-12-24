@@ -54,6 +54,7 @@ import {
 	lineSplitter,
 	list,
 	literalPattern,
+	type ResticError,
 	type RunOptions,
 	repositoryId,
 	snapshots,
@@ -241,6 +242,12 @@ describe("running restic", () => {
 		setTimeout(() => abort.abort(), 300);
 		await assert.rejects(cancelled, /cancelled/);
 		await assert.rejects(snapshots({ ...optionsFor("/slow"), timeoutSeconds: 0.3 }), /timed out/);
+		// Restic goes on trying its storage, and says why each time.
+		await assert.rejects(snapshots({ ...optionsFor("/away"), timeoutSeconds: 1 }), (error: ResticError) => {
+			assert.equal(error.reason.key, "noStorage");
+			assert.equal(error.message, "Stat: key=*** no");
+			return true;
+		});
 	});
 });
 
@@ -430,7 +437,7 @@ describe("a real repository", REAL, () => {
 		const result = await runDrill(
 			sample(100),
 			join(dir, "drills", "one"),
-			20,
+			await checkVersion(optionsFor(location)),
 			optionsFor(location),
 			context,
 			noProgress,
@@ -679,6 +686,9 @@ describe("the repository kind", () => {
 			await ended(ref, ctx);
 		});
 		assert.match(await script(`return await ${tools}status({ ${target} });`), /"kind":\s*"backup"/);
+		// The session is Editor here, as an agent is of what is made in its session: a restore still needs a person's yes.
+		const wanted = `{ ${target}, snapshot: "latest", path: "/home", target: ${JSON.stringify(join(dir, "x"))} }`;
+		assert.match(await script(`return await ${tools}restore(${wanted});`), /not recover it/);
 		for (const none of ["connect", "forget", "setPlan", "setSchedules", "unlock"])
 			assert.match(await script(`return typeof ${tools}${none};`), /undefined|not a function|no tool/i, none);
 	});
@@ -726,17 +736,21 @@ describe("the repository kind", () => {
 	});
 
 	it("starts what fell due while the server was off, once", async () => {
+		const longAgo = new Date(Date.now() - 5 * 86_400_000).toISOString();
 		await connect();
 		await holding(owner, async (ref, ctx) => {
-			await ref.setPlan!({ ...EMPTY_PLAN, paths: ["/home"] }, ctx);
 			const daily = { every: "daily", at: "04:00", weekday: 0 } as const;
 			await ref.setSchedules!({ ...DEFAULT_SCHEDULES, backup: daily }, ctx);
+			// Nothing was due while there was nothing to back up.
+			await t.host.root(async (root) => {
+				await (await root.get(ResticStore, {})).setFired({ repository, scheduled: "backup", at: longAgo }, root);
+			}, context);
+			await ref.setPlan!({ ...EMPTY_PLAN, paths: ["/home"] }, ctx);
 			await until(ref.next!, ({ backup }) => backup !== null, within("the schedule", ctx));
 			assert.ok(Date.parse(ref.next!.value.backup!) > Date.now());
 		});
 		await t.host.root(async (root) => {
-			const at = new Date(Date.now() - 5 * 86_400_000).toISOString();
-			await (await root.get(ResticStore, {})).setFired({ repository, scheduled: "backup", at }, root);
+			await (await root.get(ResticStore, {})).setFired({ repository, scheduled: "backup", at: longAgo }, root);
 		}, context);
 		t = await t.restart(context);
 		await holding(owner, async (ref, ctx) => {

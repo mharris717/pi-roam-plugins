@@ -19,6 +19,7 @@ export const messages = resticPlugin.messages({
 		noRepository: "There is no Restic repository at that location. Turn on “Create it” to make one.",
 		locked: "The repository is locked by another Restic process. Try again once it finishes.",
 		timedOut: "Restic took too long to answer.",
+		noStorage: (reason: string) => `Restic can't get through to the storage: ${reason}`,
 		cancelled: "Cancelled.",
 		resticFailed: (detail: string) => `Restic failed: ${detail}`,
 		badLocation: (why: string) => `That location can't be used: ${why}`,
@@ -241,6 +242,7 @@ export const messages = resticPlugin.messages({
 		maxAge: "Stale after (hours)",
 		maxAgeHint: "0 turns the age check off.",
 		savePolicy: "Save policy",
+		badWithin: "Use a time such as 30d, 6m or 1y6m for Keep within.",
 		badNumber: "Use whole numbers from 0 to 9999.",
 	},
 });

@@ -25,6 +25,13 @@ if (command === "version") {
 }
 if (process.env.RESTIC_PASSWORD !== "correct horse") fail(12, "Fatal: wrong password or no key found");
 if (mode === "nowhere") fail(10, "Fatal: repository does not exist");
+if (mode === "away") {
+	const say = () =>
+		process.stderr.write("Stat(<config/>) returned error, retrying after 914ms: Stat: key=correct horse no\n");
+	say();
+	setInterval(say, 50);
+	await new Promise(() => {});
+}
 if (mode === "locked") fail(11, "Fatal: unable to create lock");
 if (mode === "leaky") fail(1, `Fatal: denied for ${process.env.RESTIC_PASSWORD} ${process.env.AWS_SECRET_ACCESS_KEY}`);
 

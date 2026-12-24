@@ -14,7 +14,7 @@ The machine needs Restic 0.17 or newer on its `PATH`. It can be Pi's own device 
 - **Create it:** makes a new repository when there is none at the location.
 - **Storage credentials:** one `NAME=value` per line, such as `AWS_ACCESS_KEY_ID`. Only the variables Restic's storage backends read are accepted.
 
-**Connect** opens the repository first and saves only a connection that works. Restic gets the password and credentials through its environment, never on its command line, and they are removed from what it reports.
+**Connect** opens the repository first and saves only a connection that works. When storage can't be reached, Pi says why after about 20 seconds; a backup keeps trying for longer, as Restic does. Restic gets the password and credentials through its environment, never on its command line, and they are removed from what it reports.
 
 ## Back up
 
@@ -22,7 +22,7 @@ Under **What to back up**, list the folders and files, what to leave out, and ta
 
 Under **Schedule**, set when Pi backs up, checks and cleans up: every hour, day or week, in the time zone of Pi's server. A run missed while Pi was off starts once it is back. Moving to another repository or machine turns the schedule off, so nothing runs on it unasked.
 
-One run at a time works on a repository. Any run can be cancelled. **Activity** lists the last 100 runs with who or what started them, and what came of them.
+One run at a time works on a repository. A run has no time limit, since a first backup can take days; any run can be cancelled. **Activity** lists the last 100 runs with who or what started them, and what came of them.
 
 ## Browse, compare and restore
 
@@ -75,7 +75,7 @@ Encrypted snapshots`"]
 | --- | --- | --- |
 | **Read** | Viewer | See the snapshots, the settings and past runs |
 | **Run** | Participant | Back up, check, run a drill, cancel |
-| **Restore** | Editor | Restore files to the machine |
+| **Restore** | Editor; agents only as Admin | Restore files to the machine |
 | **Edit** | Editor, people only | Connect, change settings and schedules, clean up, remove stale locks |
 
 Connecting, choosing what to back up and restoring also need **Use** on the machine, since Restic works there with that user's files.
@@ -88,7 +88,7 @@ If Pi or a machine stops in the middle of a run, the run is marked **Interrupted
 
 ## Ask an agent
 
-Agents in the workspace can list snapshots and folders, compare snapshots, check retention, back up, check, run a drill, cancel a run and read past runs. Restoring needs **Restore**, which an agent has to ask you for. They can't connect a repository, change its settings, remove a snapshot or see its password.
+Agents in the workspace can list snapshots and folders, compare snapshots, check retention, back up, check, run a drill, cancel a run and read past runs. Restoring needs Admin, which an agent has to ask you for, even for a repository made in its own session. They can't connect a repository, change its settings, remove a snapshot or see its password.
 
 ## Installation
 

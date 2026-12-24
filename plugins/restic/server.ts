@@ -50,6 +50,9 @@ const CAUSE = { person: "person", agent: "agent", server: "schedule" } as const 
 	Run["cause"]
 >;
 
+/** Opening a repository reads one small file. */
+const CONNECT_TIMEOUT_SECONDS = 60;
+
 /** Refuses a machine that `caller` may not use: Restic runs there as its user, with that user's files and keys. */
 async function checkUse(
 	workspace: WorkspaceId,
@@ -236,11 +239,13 @@ export default defineFacet((host) => {
 					let id: string;
 					try {
 						id = await service().read(host, machine, access, ctx, (options) =>
-							repositoryId(options).catch(async (error: unknown) => {
-								if (!create || !(error instanceof ResticError) || error.code !== NO_REPOSITORY) throw error;
-								await initialise(options);
-								return repositoryId(options);
-							}),
+							repositoryId({ ...options, timeoutSeconds: CONNECT_TIMEOUT_SECONDS }).catch(
+								async (error: unknown) => {
+									if (!create || !(error instanceof ResticError) || error.code !== NO_REPOSITORY) throw error;
+									await initialise(options);
+									return repositoryId(options);
+								},
+							),
 						);
 					} catch (error) {
 						throw refusal(error);
@@ -275,7 +280,7 @@ export default defineFacet((host) => {
 						throw invalid("args", `restic: ${relative} is not a full path`, {
 							message: messages.message("badPlanPath", relative),
 						});
-					return store.setPlan({ repository: thing, plan }, ctx);
+					return store.setPlan({ repository: thing, plan, at: new Date().toISOString() }, ctx);
 				},
 				setSchedules: (schedules, ctx) => {
 					connected();

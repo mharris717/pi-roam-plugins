@@ -2,6 +2,7 @@
 // up to it and when, and the runs that backed up, checked, cleaned up and restored.
 
 import {
+	admin,
 	arr,
 	bool,
 	editor,
@@ -391,7 +392,8 @@ export const RepositoryKind = resticPlugin.thing("repository", {
 		recover: {
 			label: messages.message("tickRestore"),
 			gives: ["read", "restoreTo"],
-			atLeast: editor,
+			// A session's own agent is Editor of what is made in it: it would write files without asking anyone.
+			atLeast: { people: editor, agents: admin },
 		},
 		edit: {
 			label: messages.message("tickEdit"),

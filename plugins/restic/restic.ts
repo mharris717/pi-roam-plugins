@@ -54,6 +54,13 @@ export interface Ended {
 }
 
 const READ_TIMEOUT_SECONDS = 180;
+/**
+ * How long a command that someone waits for may go on trying its storage again. Restic itself goes on for many minutes,
+ * which suits a backup at night.
+ */
+const RETRY_MS = 15_000;
+/** Restic's line for a try that failed, with the reason after it. */
+const RETRYING = /retrying after [^:]+: (.+)$/;
 const MAX_PROBLEMS = 5;
 /** A shell's code for a program it didn't find. */
 const NOT_FOUND = 127;
@@ -200,6 +207,11 @@ async function runLines(
 	const problems: string[] = [];
 	const items = new Set<string>();
 	let broken: { readonly error: unknown } | undefined;
+	let retrying: { readonly since: number; reason: string } | undefined;
+	const noStorage = (reason: string) => {
+		const clean = redacted(reason, access).slice(0, 1_000);
+		return new ResticError(1, clean, messages.message("noStorage", clean));
+	};
 	const out = lineSplitter((line) => {
 		if (broken !== undefined) return;
 		try {
@@ -213,6 +225,16 @@ async function runLines(
 	const errors = lineSplitter((line) => {
 		const problem = problemOf(line);
 		if (problem.item !== "") items.add(problem.item);
+		const [, reason] = RETRYING.exec(problem.text) ?? [];
+		if (reason !== undefined) {
+			// Not a problem by itself: the next try may get through.
+			retrying ??= { since: Date.now(), reason };
+			retrying.reason = reason;
+			if (unlimited || broken !== undefined || Date.now() - retrying.since < RETRY_MS) return;
+			broken = { error: noStorage(reason) };
+			run.cancel();
+			return;
+		}
 		// Restic says some problems twice: once when it lists a folder, once when it reads it.
 		if (problem.text !== "" && problems.length < MAX_PROBLEMS && !problems.includes(problem.text))
 			problems.push(problem.text);
@@ -234,9 +256,12 @@ async function runLines(
 	}
 	if (broken !== undefined) throw broken.error;
 	if (context.abortSignal?.aborted) throw cancelled();
-	const said = redacted(problems.join("; "), access).slice(0, 1_000);
+	const said = redacted(problems.join("; ") || (retrying?.reason ?? ""), access).slice(0, 1_000);
 	if (!result.ok) {
-		if (result.error.code === "timeout") throw new ResticError(130, "timed out", messages.message("timedOut"));
+		if (result.error.code === "timeout")
+			throw retrying === undefined
+				? new ResticError(130, "timed out", messages.message("timedOut"))
+				: noStorage(retrying.reason);
 		throw failure(1, redacted(result.error.message, access).slice(0, 1_000));
 	}
 	const { exitCode } = result.value;

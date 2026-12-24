@@ -107,13 +107,17 @@ function Connected({
 		void measuring.overlap(async (ctx) => setStats(await read.stats({}, ctx)));
 		return loading.overlap(async (ctx) => setFound(await read.snapshots({}, ctx)));
 	};
-	const first = useRef(load);
+	const latest = useRef(load);
+	const loaded = useRef(false);
 	const running = progress !== null;
-	// A run that ended may have added or removed snapshots.
+	const [ended] = runs;
+	const changed = !running && (ended?.kind === "backup" || ended?.kind === "forget");
+	// Once at first, then after each run that may have added or removed snapshots: measuring reads Restic's whole index.
 	useEffect(() => {
-		void running;
-		void first.current();
-	}, [running]);
+		if (loaded.current && !changed) return;
+		loaded.current = true;
+		void latest.current();
+	}, [changed]);
 
 	const run = held.can.run;
 	const lastBackup = runs.find(

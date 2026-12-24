@@ -507,7 +507,7 @@ function PolicySection({ held, readOnly }: Props) {
 	const [within, setWithin] = useState(policy.within);
 	const [tags, setTags] = useState(policy.tags.join(", "));
 	const [groupBy, setGroupBy] = useState(policy.groupBy);
-	const [invalid, setInvalid] = useState(false);
+	const [invalid, setInvalid] = useState<"badNumber" | "badWithin">();
 
 	const groups = [
 		{ value: "host,paths", label: t("groupHostPaths") },
@@ -520,8 +520,9 @@ function PolicySection({ held, readOnly }: Props) {
 	const save = async () => {
 		if (edit === undefined) return;
 		const bad = RULES.some(([rule]) => !/^\d{1,4}$/.test((numbers[rule] ?? "").trim()));
-		setInvalid(bad);
-		if (bad) return;
+		const wrong = bad ? "badNumber" : /^(\d{1,5}[ymdh])*$/.test(within.trim()) ? undefined : "badWithin";
+		setInvalid(wrong);
+		if (wrong !== undefined) return;
 		const value = (rule: (typeof RULES)[number][0]) => Number(numbers[rule]);
 		const next: Policy = {
 			last: value("last"),
@@ -601,7 +602,7 @@ function PolicySection({ held, readOnly }: Props) {
 					</Button>
 				</div>
 			)}
-			<ErrorLine text={invalid ? t("badNumber") : action.error} />
+			<ErrorLine text={invalid === undefined ? action.error : t(invalid)} />
 		</section>
 	);
 }

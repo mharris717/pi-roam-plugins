@@ -85,7 +85,8 @@ export const ResticStore = resticPlugin.local("store", {
 		 */
 		setConnection: method(obj({ repository: RepositoryId, connection: union([StoredConnection, nul()]) })),
 		setPolicy: method(obj({ repository: RepositoryId, policy: Policy })),
-		setPlan: method(obj({ repository: RepositoryId, plan: Plan })),
+		/** Counts the backup's schedule from `at` when the plan was empty: it was never due before. */
+		setPlan: method(obj({ repository: RepositoryId, plan: Plan, at: str() })),
 		/** Counts every schedule that changed from `at`. */
 		setSchedules: method(obj({ repository: RepositoryId, schedules: Schedules, at: str() })),
 		setFired: method(
@@ -127,8 +128,9 @@ export function serveStore(host: FacetHost<PiRoamPrincipal>): void {
 				write(repository, ctx, (draft) => {
 					draft.policy = policy;
 				}),
-			setPlan: ({ repository, plan }, ctx) =>
+			setPlan: ({ repository, plan, at }, ctx) =>
 				write(repository, ctx, (draft) => {
+					if (draft.plan.paths.length === 0) draft.fired.backup = at;
 					draft.plan = plan;
 				}),
 			setSchedules: ({ repository, schedules, at }, ctx) =>
