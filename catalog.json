@@ -3,6 +3,98 @@
   "source": "git:github.com/rcarmo/pi-roam-plugins",
   "plugins": [
     {
+      "slug": "astgrep",
+      "pluginName": "rcarmo.astgrep",
+      "packageName": "@rcarmo/pi-roam-plugin-astgrep",
+      "title": "AST-Grep",
+      "version": "0.1.0",
+      "description": "Syntax-aware code search, rule scans, and previewable multi-file rewrites for agents, powered by ast-grep.",
+      "icon": "search",
+      "iconSvg": "plugins/astgrep/icon.svg",
+      "default": "off",
+      "path": "plugins/astgrep",
+      "facets": [
+        "server",
+        "worker",
+        "web"
+      ],
+      "requires": [
+        "pi.environments",
+        "pi.harness",
+        "pi.transcript"
+      ],
+      "tags": [
+        "ast",
+        "codemod",
+        "lint",
+        "refactoring",
+        "search"
+      ],
+      "compatibleVersions": "^1.10.0",
+      "homepage": "https://rcarmo.github.io/pi-roam-plugins/plugins/astgrep/",
+      "install": {
+        "source": "git:github.com/rcarmo/pi-roam-plugins",
+        "enable": "pi-roam plugin on rcarmo.astgrep"
+      },
+      "updatedAt": "2026-12-24",
+      "owner": {
+        "login": "rcarmo",
+        "url": "https://github.com/rcarmo"
+      },
+      "contributors": [
+        {
+          "login": "mharris717",
+          "url": "https://github.com/mharris717"
+        }
+      ]
+    },
+    {
+      "slug": "drawio",
+      "pluginName": "rcarmo.drawio",
+      "packageName": "@rcarmo/pi-roam-plugin-drawio",
+      "title": "Draw.io",
+      "version": "0.1.0",
+      "description": "Opens .drawio, .dio and .drawio.svg files in a live diagram editor in the File pane, and gives agents tools to check and outline diagram XML.",
+      "icon": "draw",
+      "iconSvg": "plugins/drawio/icon.svg",
+      "default": "off",
+      "path": "plugins/drawio",
+      "facets": [
+        "server",
+        "worker",
+        "web"
+      ],
+      "requires": [
+        "pi.files",
+        "pi.harness"
+      ],
+      "tags": [
+        "diagrams",
+        "drawio",
+        "editor",
+        "mxgraph",
+        "svg",
+        "viewer"
+      ],
+      "compatibleVersions": "^1.10.0",
+      "homepage": "https://rcarmo.github.io/pi-roam-plugins/plugins/drawio/",
+      "install": {
+        "source": "git:github.com/rcarmo/pi-roam-plugins",
+        "enable": "pi-roam plugin on rcarmo.drawio"
+      },
+      "updatedAt": "2026-12-24",
+      "owner": {
+        "login": "rcarmo",
+        "url": "https://github.com/rcarmo"
+      },
+      "contributors": [
+        {
+          "login": "mharris717",
+          "url": "https://github.com/mharris717"
+        }
+      ]
+    },
+    {
       "slug": "editor",
       "pluginName": "rcarmo.editor",
       "packageName": "@rcarmo/pi-roam-plugin-editor",
@@ -131,6 +223,52 @@
         "enable": "pi-roam plugin on rcarmo.keepass"
       },
       "updatedAt": "2026-12-23",
+      "owner": {
+        "login": "rcarmo",
+        "url": "https://github.com/rcarmo"
+      },
+      "contributors": []
+    },
+    {
+      "slug": "mail",
+      "pluginName": "rcarmo.mail",
+      "packageName": "@rcarmo/pi-roam-plugin-mail",
+      "title": "Mail",
+      "version": "0.1.0",
+      "description": "Read .eml files, triage and file mail from IMAP or Microsoft 365, and send drafts only after a person approves them.",
+      "icon": "inbox",
+      "iconSvg": "plugins/mail/icon.svg",
+      "default": "off",
+      "path": "plugins/mail",
+      "facets": [
+        "server",
+        "worker",
+        "web"
+      ],
+      "requires": [
+        "pi.auth",
+        "pi.files",
+        "pi.harness",
+        "pi.secrets",
+        "pi.sessions",
+        "pi.things"
+      ],
+      "tags": [
+        "approval",
+        "email",
+        "eml",
+        "imap",
+        "microsoft-365",
+        "smtp",
+        "triage"
+      ],
+      "compatibleVersions": "^1.10.0",
+      "homepage": "https://rcarmo.github.io/pi-roam-plugins/plugins/mail/",
+      "install": {
+        "source": "git:github.com/rcarmo/pi-roam-plugins",
+        "enable": "pi-roam plugin on rcarmo.mail"
+      },
+      "updatedAt": "2026-12-24",
       "owner": {
         "login": "rcarmo",
         "url": "https://github.com/rcarmo"

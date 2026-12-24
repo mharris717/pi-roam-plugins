@@ -1,0 +1,7 @@
+{
+	"name": "draw.io",
+	"version": "33.0.9",
+	"repository": "https://github.com/jgraph/drawio",
+	"commit": "cdf72adce764bcc945fab900b1213df3013418ec",
+	"license": "Apache-2.0"
+}
