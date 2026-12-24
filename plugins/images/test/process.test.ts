@@ -390,6 +390,28 @@ describe("formats", () => {
 		assert.deepEqual(await colour('class="b"', ":root{--c:#00f} .b{fill:var(--c)}"), BLUE);
 	});
 
+	it("gives an SVG's variable its last light definition", async () => {
+		const colour = async (sheet: string) => {
+			const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="4" height="4"><style>${sheet} rect{fill:var(--c)}</style><rect width="4" height="4"/></svg>`;
+			return pixel((await engine.decode(new TextEncoder().encode(svg), "drawing")).frames[0]!, 2, 2);
+		};
+		for (const sheet of [
+			"@media (prefers-color-scheme: dark){ :root{--c:#fff} } :root{--c:#00f}",
+			":root{--c:#00f} .dark{--c:#fff} @media (prefers-color-scheme: dark){ :root{--c:#fff} }",
+			"/* --c:#f00; } */ :root{--c:#00f}",
+			":root{--c:#f00} :root{--c:#00f}",
+		])
+			assert.deepEqual(await colour(sheet), BLUE, sheet);
+	});
+
+	it("keeps variables that name each other from growing without end", () => {
+		const chain = Array.from({ length: 40 }, (_, at) => `--v${at}:${`var(--v${at + 1}) `.repeat(9)};`).join("");
+		const small = `<svg><style>:root{${chain}--v40:red}</style><path fill="var(--v0)"/></svg>`;
+		assert.ok(settledSvg(small).length < 200_000);
+		const wide = `<svg><style>:root{--a:${"x".repeat(4_000)}}</style>${'<path fill="var(--a)"/>'.repeat(20_000)}</svg>`;
+		assert.ok(settledSvg(wide).length < 20 * 1024 * 1024);
+	});
+
 	it("leaves out draw.io's notice, and what names nothing, itself or words alone", () => {
 		const label = '<switch><foreignObject/><text style="fill: #000000">Order</text></switch>';
 		const notice =

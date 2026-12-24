@@ -44,17 +44,26 @@ export function useDocument<T>(props: FileViewerProps, read: (file: PackageFile)
 export function useBytes<T>({ file, onStatus }: FileViewerProps, read: (bytes: Uint8Array) => T): T | undefined {
 	const { t } = useMessages(messages);
 	const action = useAction();
-	useFollowed(file);
+	const { written, missed } = useFollowed(file);
 	const [outcome, setOutcome] = useState<Outcome<T>>();
-	const run = useEffectEvent(action.overlap);
+	const load = useEffectEvent((given: ViewedFile | undefined, by: typeof read, signal: AbortSignal) =>
+		action.overlap((ctx) => opened(given ?? file, by, withAbortSignal(signal, ctx))),
+	);
+	// A file that can't be followed is read again when the pane hands over new facts of it.
+	const facts = written?.stamp === undefined ? file : undefined;
 	useEffect(() => {
+		if (written === undefined) return;
 		const aborted = new AbortController();
-		void run((ctx) => opened(file, read, withAbortSignal(aborted.signal, ctx))).then((result) => {
+		void load(facts, read, aborted.signal).then((result) => {
 			if (aborted.signal.aborted) return;
-			setOutcome(result.kind === "done" ? result.value : { failure: "load" });
+			const next: Outcome<T> = result.kind === "done" ? result.value : { failure: "load" };
+			const lost = "failure" in next && next.failure === "load";
+			if (lost) missed();
+			// What was read before stays while a reading fails on the way.
+			setOutcome((now) => (lost && now !== undefined && "value" in now ? now : next));
 		});
 		return () => aborted.abort();
-	}, [file, read]);
+	}, [written, facts, missed, read]);
 	const failure = outcome !== undefined && "failure" in outcome ? outcome.failure : undefined;
 	const shown = outcome !== undefined && failure === undefined;
 	useEffect(() => {
@@ -67,9 +76,14 @@ export function useBytes<T>({ file, onStatus }: FileViewerProps, read: (bytes: U
 
 async function opened<T>(file: ViewedFile, read: (bytes: Uint8Array) => T, ctx: Context): Promise<Outcome<T>> {
 	try {
-		if (file.size > FILE_MAX) throw new DocumentFailure("too-large", "the file is too large");
 		const response = await fetch(await file.url("once", ctx), { signal: ctx.abortSignal ?? null });
 		if (!response.ok) return { failure: "load" };
+		// The file may have grown since the pane learned its size.
+		const size = Number(response.headers.get("content-length") ?? file.size);
+		if (size > FILE_MAX) {
+			await response.body?.cancel();
+			throw new DocumentFailure("too-large", "the file is too large");
+		}
 		const bytes = new Uint8Array(await response.arrayBuffer());
 		try {
 			return { value: read(bytes) };

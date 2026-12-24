@@ -8,7 +8,6 @@ import { ids } from "@earendil-works/pi-roam/v1/testing";
 import { type PageStandIns, pageStandIns } from "@earendil-works/pi-roam/v1/testing/page";
 import type { ViewedFile } from "@earendil-works/pi-roam/v1/web/files";
 import { waitFor } from "@testing-library/dom";
-import { useState } from "react";
 import { placeOf } from "../follow.ts";
 import { TABLE_VIEWER } from "../table-viewer.tsx";
 
@@ -23,14 +22,18 @@ afterEach(async () => {
 	globalThis.fetch = realFetch;
 });
 
-it("shows a file written again, its filters and order kept", async () => {
-	let disk = "Item,Cost\nPen,10\nInk,9\nBook,1200";
-	let version = 1;
-	let reads = 0;
-	let reread = () => {};
+/** Table on a file holding `text`; the pane's facts never change, as for a file opened through a link. */
+async function shown(text: string) {
+	const file = { text, version: 1, reads: 0, refreshed: 0, fails: 0, onRead: () => {} };
 	globalThis.fetch = (async () => {
-		reads++;
-		return new Response(disk);
+		file.reads++;
+		if (file.fails > 0) {
+			file.fails--;
+			throw new TypeError("the connection was lost");
+		}
+		const answer = new Response(file.text);
+		file.onRead();
+		return answer;
 	}) as typeof fetch;
 	const unused = async () => {
 		throw new Error("not asked in this test");
@@ -65,8 +68,8 @@ it("shows a file written again, its filters and order kept", async () => {
 										name: "stock.csv",
 										path: "/home/stock.csv",
 										kind: "file" as const,
-										size: disk.length,
-										modified: version as never,
+										size: file.text.length,
+										modified: file.version as never,
 									},
 								}),
 							}),
@@ -77,7 +80,7 @@ it("shows a file written again, its filters and order kept", async () => {
 							() => ({
 								entry: constant({ kind: "failed" as const, details: "" }) as never,
 								refresh: async () => {
-									reread();
+									file.refreshed++;
 									return null;
 								},
 							}),
@@ -90,36 +93,65 @@ it("shows a file written again, its filters and order kept", async () => {
 		},
 		context,
 	);
-	const viewed = (): ViewedFile => ({
+	const viewed: ViewedFile = {
 		name: "stock.csv",
 		path: "/home/stock.csv",
-		size: disk.length,
-		text: async () => disk,
+		size: text.length,
+		text: async () => file.text,
 		url: async () => URL,
 		page: unused,
-	});
+	};
 	const Viewer = TABLE_VIEWER.component;
-	/** The File pane's part: the facts read anew are another `ViewedFile`. */
-	function Pane() {
-		const [file, setFile] = useState(viewed);
-		reread = () => setFile(viewed());
-		return <Viewer file={file} onStatus={() => {}} />;
-	}
-	page.render(<Pane />);
-	const items = () =>
-		[...document.querySelectorAll("[data-office-table] tbody td:nth-child(2)")].map((at) => at.textContent);
-	await waitFor(() => assert.deepEqual(items(), ["Pen", "Ink", "Book"]));
+	page.render(<Viewer file={viewed} onStatus={() => {}} />);
+	return { page, file };
+}
+
+const write = (file: { text: string; version: number }, text: string) => {
+	file.text = text;
+	file.version++;
+};
+const cells = (column: number) =>
+	[...document.querySelectorAll(`[data-office-table] tbody td:nth-child(${column + 2})`)].map((at) => at.textContent);
+const filters = () =>
+	[...document.querySelectorAll<HTMLInputElement>("[data-office-filter]")].map(({ value }) => value);
+const soon = { timeout: 5000 };
+
+it("shows a file written again, its filters and order kept", async () => {
+	const { page, file } = await shown("Item,Cost\nPen,10\nInk,9\nBook,1200");
+	await waitFor(() => assert.deepEqual(cells(0), ["Pen", "Ink", "Book"]));
 	await page.user.type(document.querySelector('[data-office-filter="1"]')!, ">=10");
 	await page.user.click(document.querySelector('[data-office-sort="1"]')!);
-	await waitFor(() => assert.deepEqual(items(), ["Pen", "Book"]));
+	await waitFor(() => assert.deepEqual(cells(0), ["Pen", "Book"]));
 	// An unchanged file is looked at, not read again.
-	const before = reads;
+	const before = file.reads;
 	await new Promise((resolve) => setTimeout(resolve, 2300));
-	assert.equal(reads, before);
-	disk += "\nLamp,40\nClip,1";
-	version++;
-	await waitFor(() => assert.deepEqual(items(), ["Pen", "Lamp", "Book"]), { timeout: 4000 });
-	assert.equal(reads, before + 1);
+	assert.equal(file.reads, before);
+	write(file, `${file.text}\nLamp,40\nClip,1`);
+	await waitFor(() => assert.deepEqual(cells(0), ["Pen", "Lamp", "Book"]), soon);
+	assert.equal(file.reads, before + 1);
+	assert.equal(file.refreshed, 1, "the pane's facts follow too");
+	// The filter and the order go with their column, and end with it.
+	write(file, "Id,Item,Cost\n1,Ink,9\n2,Pen,30\n3,Lamp,20");
+	await waitFor(() => assert.deepEqual(cells(1), ["Lamp", "Pen"]), soon);
+	assert.deepEqual(filters(), ["", "", ">=10"]);
+	write(file, "Id,Item\n1,Ink\n2,Pen");
+	await waitFor(() => assert.deepEqual(cells(1), ["Ink", "Pen"]), soon);
+	assert.deepEqual(filters(), ["", ""]);
+	assert.deepEqual(page.errors, []);
+});
+
+it("misses no write that lands as the file is first read, and reads again after a lost connection", async () => {
+	const { page, file } = await shown("Item\nPen");
+	file.onRead = () => {
+		file.onRead = () => {};
+		write(file, "Item\nInk");
+	};
+	await waitFor(() => assert.deepEqual(cells(0), ["Ink"]), soon);
+	file.fails = 1;
+	write(file, "Item\nBook");
+	await waitFor(() => assert.equal(file.fails, 0), soon);
+	assert.deepEqual(cells(0), ["Ink"], "what was read stays");
+	await waitFor(() => assert.deepEqual(cells(0), ["Book"]), soon);
 	assert.deepEqual(page.errors, []);
 });
 

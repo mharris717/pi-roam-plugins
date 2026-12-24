@@ -4,7 +4,7 @@
 
 ### Fixed
 
-- An open document, workbook, deck or table shows what an agent or another program writes to its file, within about two seconds. The chosen sheet and a table's search, filters and order stay.
+- An open document, workbook, deck or table shows what an agent or another program writes to its file, within about two seconds. The chosen sheet stays, and so do a table's search, filters and order, which go with their columns.
 
 ## [0.1.0]
 
