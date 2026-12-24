@@ -157,6 +157,16 @@
         "@earendil-works/pi-roam": "^1.10.0",
       },
     },
+    "plugins/proxmox": {
+      "name": "@rcarmo/pi-roam-plugin-proxmox",
+      "version": "0.1.0",
+      "devDependencies": {
+        "@earendil-works/pi-roam": "^1.11.0",
+      },
+      "peerDependencies": {
+        "@earendil-works/pi-roam": "^1.10.0",
+      },
+    },
     "plugins/sample": {
       "name": "@rcarmo/pi-roam-plugin-sample",
       "version": "0.1.5",
@@ -522,6 +532,8 @@
     "@rcarmo/pi-roam-plugin-portainer": ["@rcarmo/pi-roam-plugin-portainer@workspace:plugins/portainer"],
 
     "@rcarmo/pi-roam-plugin-powertoys": ["@rcarmo/pi-roam-plugin-powertoys@workspace:plugins/powertoys"],
+
+    "@rcarmo/pi-roam-plugin-proxmox": ["@rcarmo/pi-roam-plugin-proxmox@workspace:plugins/proxmox"],
 
     "@rcarmo/pi-roam-plugin-sample": ["@rcarmo/pi-roam-plugin-sample@workspace:plugins/sample"],
 
