@@ -694,6 +694,20 @@ describe("who an answer is for", () => {
 		await check([ann], [from(ann), script(other), says, from(bob), says, agent]);
 	});
 
+	it("is told from a cut call that gave work to someone else", async () => {
+		await check(
+			[ann],
+			[from(ann), spawn("9"), send('{"to":"else","message":"a \\"to\\":\\"helper\\" cut'), says, report("9")],
+		);
+		const asks = (session: string) => ({
+			name: "pi__agent_to_agent__messages__send",
+			args: `{"session":"${session}","message":"cut`,
+		});
+		const agent = (session: string) => input({ kind: "agent", session, name: "Other" });
+		await check([ann], [from(ann), script(asks("one"), asks("two")), says, agent("one")]);
+		await check([ann], [from(ann), script(asks("one"), asks("two")), says, agent("two")]);
+	});
+
 	it("is nobody where a cut call doesn't say whom it gave the work", async () => {
 		await check([], [from(ann), spawn("9"), says, from(bob), send('{"message":"a long'), says, report("9")]);
 	});

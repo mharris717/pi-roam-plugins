@@ -174,8 +174,9 @@ function gaveWork({ name, args = "", status, subject }: ScriptCall, helper: Help
 	try {
 		return (JSON.parse(args) as Record<string, unknown>)[field] === to;
 	} catch {
-		// Inside a longer text the quotes are escaped, so this is the argument itself.
-		return args.includes(`${JSON.stringify(field)}:${JSON.stringify(to)}`) || undefined;
+		// Inside another argument's text the quotes are escaped, so what is found is the argument itself.
+		const [, named] = new RegExp(`"${field}":("(?:[^"\\\\]|\\\\.)*")`).exec(args) ?? [];
+		return named === undefined ? undefined : named === JSON.stringify(to);
 	}
 }
 
