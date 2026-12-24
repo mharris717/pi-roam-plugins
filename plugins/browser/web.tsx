@@ -5,6 +5,7 @@ import { defineFacet, Translations } from "@earendil-works/pi-roam/v1";
 import { SessionWorkspace } from "@earendil-works/pi-roam/v1/sessions";
 import { ComputerIcon, Recommended, thingPage } from "@earendil-works/pi-roam/v1/web";
 import { BrowserScreen } from "./browser-view.tsx";
+import { toolCards } from "./cards.ts";
 import { BrowserKind, BrowserView, DisplayKind, DisplayView } from "./contract.ts";
 import { DISPLAY_READ, DisplayScreen } from "./display-view.tsx";
 import { BrowserIcon } from "./icon.tsx";
@@ -45,4 +46,5 @@ export default defineFacet((_host, self) => {
 	});
 	self.contribute(Recommended, [{ place: SessionWorkspace, kinds: [BrowserKind] }]);
 	self.contribute(Translations, messages.translations);
+	toolCards(self);
 });

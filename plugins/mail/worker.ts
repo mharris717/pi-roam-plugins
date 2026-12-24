@@ -92,7 +92,7 @@ function list() {
 	return defineTool({
 		name: "list",
 		description:
-			`Lists a mailbox's messages, the newest first (${MAILBOX_FROM}): by triage \`status\`, by the words of \`query\` ` +
+			`Lists a mailbox's messages, such as new mail in its inbox, the newest first (${MAILBOX_FROM}): by triage \`status\`, by the words of \`query\` ` +
 			"(all of them, in the sender, subject, first line or note), from after message `after`. Answers " +
 			`\`{ rows, more, counts }\`. ${UNTRUSTED}`,
 		parameters: obj({
@@ -108,6 +108,7 @@ function list() {
 			counts: obj({ new: int(), todo: int(), waiting: int(), done: int(), junk: int() }),
 		}),
 		replay: "safe",
+		subject: ({ query }) => ({ query: query ?? null }),
 		execute: async ({ mailbox, limit, ...rest }, _api, context) =>
 			answered(
 				await chord(async (ctx) => {
@@ -253,13 +254,15 @@ function search() {
 	return defineTool({
 		name: "search",
 		description:
-			"Searches one folder of the mailbox's mail account (default: the one new mail is read from), also mail that was " +
+			"Searches one folder of the mailbox's mail account, such as for unread messages in the inbox (default: the " +
+			"folder new mail is read from), also mail that was " +
 			"never copied here, the newest first; every condition given must hold, and days are UTC (`2026-12-23`). Marks " +
 			"nothing. Answers `{ rows, next }`: a row's `ref` is for `fetch`, `flag` and `move`, its `mail` for `read` (null: " +
 			`not fetched yet); \`next\` goes in \`after\` for more (empty: no more). ${UNTRUSTED}`,
 		parameters: obj({ mailbox: MailboxId, ...SEARCH_FIELDS, limit: opt(int({ min: 1, max: 50 })) }),
 		structuredOutputSchema: ServerPage,
 		replay: "safe",
+		subject: ({ query }) => ({ query: query ?? null }),
 		execute: async ({ mailbox, limit, ...asked }, _api, context) =>
 			answered(
 				await chord(
@@ -352,6 +355,7 @@ function importEml() {
 		parameters: obj({ mailbox: MailboxId, path: str({ min: 1, max: 4_096 }) }),
 		structuredOutputSchema: obj({ mail: MailId, known: bool() }),
 		replay: "safe",
+		subject: ({ path }) => ({ path: path ?? null }),
 		execute: async ({ mailbox, path }, api, context) => {
 			const env = machine(api.env);
 			const file = done(await env.absolutePath(path, context));

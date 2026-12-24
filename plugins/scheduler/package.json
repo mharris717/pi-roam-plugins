@@ -1,6 +1,6 @@
 {
 	"name": "@rcarmo/pi-roam-plugin-scheduler",
-	"version": "0.1.1",
+	"version": "0.1.2",
 	"description": "Sends prompts to sessions on a cron expression, an interval, or once, with quiet hours and a run log.",
 	"type": "module",
 	"license": "MIT",

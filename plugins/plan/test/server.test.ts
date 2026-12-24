@@ -3,6 +3,7 @@ import { afterEach, beforeEach, describe, it } from "node:test";
 import { fileURLToPath } from "node:url";
 import { BACKGROUND_CONTEXT as context, sessionOf, until, Workspace } from "@earendil-works/pi-roam/v1";
 import {
+	ids,
 	owner,
 	type PagePerson,
 	person,
@@ -418,6 +419,22 @@ describe("a session's plan", () => {
 		assert.match(answer, /__write/);
 		assert.doesNotMatch(answer, /__read|__get|__patch/);
 		assert.equal(told().join().includes("unseen"), false);
+	});
+
+	it("tells no plan in a session Dream made, and still one where another plugin writes", async () => {
+		const sent = async (plugin: string, requestId: string) => {
+			h.respond([answering(fauxAssistantMessage([fauxText("Fine.")]))]);
+			const harness = await h.harness(context);
+			const author = { kind: "plugin", plugin: ids.plugin(plugin), name: "News" } as const;
+			const id = await harness.submit(undefined, { text: "Go on.", requestId, author }, context);
+			assert.equal((await (await harness.durable.submission(id, context))!.wait(context)).status, "done");
+		};
+		await sent("rcarmo.scheduler", "one");
+		assert.equal(told().length, 1);
+		await written("- [ ] a");
+		await reached(1);
+		await sent("rcarmo.dream", "two");
+		assert.equal(told().length, 1, "the new plan isn't told");
 	});
 
 	it("survives the agent's restart, and goes with its session", async () => {

@@ -1,6 +1,6 @@
 {
 	"name": "@rcarmo/pi-roam-plugin-autoresearch",
-	"version": "0.1.0",
+	"version": "0.1.1",
 	"description": "Hypothesis-driven benchmark loops: an agent tries changes in an isolated git worktree, keeps improvements, and reverts regressions.",
 	"type": "module",
 	"license": "MIT",

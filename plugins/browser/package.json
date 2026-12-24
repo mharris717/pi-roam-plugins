@@ -1,6 +1,6 @@
 {
 	"name": "@rcarmo/pi-roam-plugin-browser",
-	"version": "0.1.0",
+	"version": "0.1.1",
 	"description": "Managed Chromium browsers that people watch and drive beside a session while its agents navigate, inspect, click, and take screenshots, plus VNC remote display panes.",
 	"type": "module",
 	"license": "MIT",

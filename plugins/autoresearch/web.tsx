@@ -12,6 +12,7 @@ import {
 	useMakeState,
 	useMessages,
 } from "@earendil-works/pi-roam/v1/web";
+import { toolCards } from "./cards.ts";
 import { type Experiment, ExperimentKind, ExperimentView, type Outcome, type Trial } from "./contract.ts";
 import styles from "./experiment.module.css";
 import { formatChange, formatValue, OUTCOME_LABEL } from "./format.ts";
@@ -31,6 +32,7 @@ export default defineFacet((_host, self) => {
 		],
 	});
 	self.contribute(Translations, messages.translations);
+	toolCards(self);
 });
 
 /** "+ New" says how experiments start: an agent has to measure the baseline, so a person can't make one here. */

@@ -29,7 +29,7 @@
     "build:site": "bun build.ts",
     "format": "npx @biomejs/biome check --write plugins",
     "check": "bun run check:icons && bun run check:catalog && bun scripts/check-plugins.ts",
-    "test:repo": "bun test icons.test.ts sync-catalog.test.ts route-plugin-checks.test.ts triage-issue.test.ts site-layout.test.ts",
+    "test:repo": "bun test icons.test.ts sync-catalog.test.ts route-plugin-checks.test.ts triage-issue.test.ts site-layout.test.ts tool-cards.test.ts",
     "test:plugins": "bun scripts/run-plugin-tests.ts",
     "test": "bun run test:repo && bun run test:plugins"
   },

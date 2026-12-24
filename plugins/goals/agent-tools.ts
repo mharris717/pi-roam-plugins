@@ -41,11 +41,12 @@ function make(here: SessionObjects["here"]) {
 		name: "make",
 		scope: "main",
 		description:
-			"Sets a goal for this session, when a person asks for one: you are then given turn after turn until it is " +
+			"Sets a goal for this session, when a person asks you to keep working until something is done: you are then given turn after turn until it is " +
 			`complete. \`turns\` limits it (${DEFAULT_TURNS} when left out), \`tokens\` and \`minutes\` too when given. ` +
 			`A session has one unfinished goal at a time. Answers \`{ goal }\`. ${MAKER_NOTE}`,
 		parameters: obj({ name: str({ min: 1, max: 200 }), ...INPUT_FIELDS }),
 		structuredOutputSchema: obj({ goal: GoalId }),
+		subject: ({ name }) => ({ name: name ?? null }),
 		execute: async ({ name, ...input }, _api, context) =>
 			answered({
 				goal: await chord((ctx) => makeAsAgents(here, undefined, GoalKind, { name, input }, ctx), context),

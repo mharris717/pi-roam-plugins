@@ -169,8 +169,8 @@ export function EndpointMake({ onState, blocked, prefill }: MakeProps<EndpointIn
 		const host = typed
 			.replace(/^[a-z]+:\/\//i, "")
 			.replace(/^[^/?#]*@/, "")
-			.split(/[:/?#]/)[0]!;
-		return { kind: "ready", input: { url: typed, allowInsecureTls: insecure }, name: host };
+			.match(/^(\[[^\]]*\]|[^:/?#]*)(:\d+)?/)![0];
+		return { kind: "ready", input: { url: typed, allowInsecureTls: insecure }, name: t("nameOn", host) };
 	}, [url, insecure, t]);
 	return (
 		<div data-portainer-make="">

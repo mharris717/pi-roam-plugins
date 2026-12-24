@@ -223,7 +223,7 @@ beforeEach(async () => {
 					},
 				})),
 			],
-			builtIns: ["things"],
+			builtIns: ["things", "transcript", "mentions", "preferences"],
 			facets: [{ name: "restic", facet: resticWeb }],
 			address: `/w/${pi}/t/${repository}?view=${RepositoryView}`,
 		},

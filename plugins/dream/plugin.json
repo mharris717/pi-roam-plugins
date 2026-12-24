@@ -1,10 +1,10 @@
 {
 	"$schema": "https://pi.dev/schemas/pi-roam-plugin.schema.json",
 	"name": "rcarmo.dream",
-	"version": "0.1.1",
+	"version": "0.1.2",
 	"title": "Dream",
 	"description": "Consolidates recent sessions into a folder of Markdown notes overnight, and lets agents recall those notes with cited lines.",
 	"icon": "neurology",
-	"requires": ["pi.environments", "pi.harness", "pi.providers", "pi.sessions"],
+	"requires": ["pi.environments", "pi.harness", "pi.providers", "pi.sessions", "pi.transcript"],
 	"default": "off"
 }

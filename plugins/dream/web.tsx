@@ -2,6 +2,7 @@
 
 import { defineFacet, Translations } from "@earendil-works/pi-roam/v1";
 import { thingPage } from "@earendil-works/pi-roam/v1/web";
+import { toolCards } from "./cards.ts";
 import { NotesKind, NotesView } from "./contract.ts";
 import { DreamIcon } from "./icon.tsx";
 import { messages } from "./messages.ts";
@@ -19,4 +20,5 @@ export default defineFacet((_host, self) => {
 		settings: { component: NotesSettings, read: SETTINGS_READ },
 	});
 	self.contribute(Translations, messages.translations);
+	toolCards(self);
 });

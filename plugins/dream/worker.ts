@@ -85,7 +85,7 @@ function query() {
 	return defineTool({
 		name: "query",
 		description:
-			`Searches Dream notes (${NOTES_FROM}) for passages with any of the words in \`query\`, the best first (at most ` +
+			`Searches Dream notes, the memory of past work and what was decided (${NOTES_FROM}), for passages with any of the words in \`query\`, the best first (at most ` +
 			`\`limit\`, 8 when left out, ${MAX_RESULTS} at most). Answers \`{ results }\`, each ` +
 			"`{ chunkId, sourceRevision, path, startLine, endLine, text }`, read from the file as it is now; `cut: true` when " +
 			"`text` is only the start of those lines.",
@@ -96,6 +96,7 @@ function query() {
 		}),
 		structuredOutputSchema: obj({ results: arr(Passage) }),
 		replay: "safe",
+		subject: ({ query }) => ({ query: query ?? null }),
 		execute: async ({ notes, ...args }, _api, context) =>
 			answered(
 				await chord(async (ctx) => (await getThingWith(NotesKind, notes, "read", ctx)).query(args, ctx), context),

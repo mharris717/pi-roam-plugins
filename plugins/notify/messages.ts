@@ -13,6 +13,7 @@ export const messages = notifyPlugin.messages({
 		serviceNtfy: "ntfy",
 		serviceWebpush: "Browser push",
 		serviceWebhook: "Webhook",
+		webhookTo: (host: string) => `Webhook to ${host}`,
 
 		makeNote:
 			"A channel covers every session in this workspace and below that you can open. Add several to be told in more than one place.",
@@ -141,5 +142,9 @@ export const messages = notifyPlugin.messages({
 		noteSession: "A session",
 		noteTestTitle: "Pi Roam test",
 		noteTest: "Notifications from this channel work.",
+
+		cardSend: "Sent a notification",
+		cardHeld: "Held back a notification",
+		cardSendNow: "Sending a notification",
 	},
 });

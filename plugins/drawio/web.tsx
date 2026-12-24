@@ -5,6 +5,7 @@ import { fileTypes } from "@earendil-works/pi-roam/v1/files";
 import { CheckRow } from "@earendil-works/pi-roam/v1/web";
 import { fileViewer } from "@earendil-works/pi-roam/v1/web/files";
 import { switchesPage } from "@earendil-works/pi-roam/v1/web/harness";
+import { toolCards } from "./cards.ts";
 import { DIAGRAM_SWITCHES, DiagramKind } from "./contract.ts";
 import { DrawioIcon } from "./icon.tsx";
 import { messages } from "./messages.ts";
@@ -14,6 +15,7 @@ import { DiagramViewer } from "./viewer.tsx";
 
 export default defineFacet((_host, self) => {
 	self.contribute(Translations, messages.translations);
+	toolCards(self);
 	fileTypes(self, DIAGRAM_TYPES);
 	fileViewer(self, {
 		viewer: drawioPlugin.id("diagram"),

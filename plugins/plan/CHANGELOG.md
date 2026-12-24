@@ -1,3 +1,9 @@
+## [0.1.1]
+
+### Fixed
+
+- A session that the Dream plugin made to write its notes is no longer told a plan: it came last, after the text to consolidate, and asked for work that an agent without tools can't do.
+
 ## [0.1.0]
 
 ### Added

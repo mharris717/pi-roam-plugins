@@ -30,7 +30,7 @@
     },
     "plugins/autoresearch": {
       "name": "@rcarmo/pi-roam-plugin-autoresearch",
-      "version": "0.1.0",
+      "version": "0.1.1",
       "devDependencies": {
         "@earendil-works/pi-roam": "^1.11.0",
       },
@@ -40,7 +40,7 @@
     },
     "plugins/browser": {
       "name": "@rcarmo/pi-roam-plugin-browser",
-      "version": "0.1.0",
+      "version": "0.1.1",
       "dependencies": {
         "@novnc/novnc": "1.5.0",
       },
@@ -53,7 +53,7 @@
     },
     "plugins/drawio": {
       "name": "@rcarmo/pi-roam-plugin-drawio",
-      "version": "0.1.1",
+      "version": "0.1.2",
       "devDependencies": {
         "@earendil-works/pi-roam": "^1.11.0",
       },
@@ -63,7 +63,7 @@
     },
     "plugins/dream": {
       "name": "@rcarmo/pi-roam-plugin-dream",
-      "version": "0.1.1",
+      "version": "0.1.2",
       "devDependencies": {
         "@earendil-works/pi-roam": "^1.11.0",
       },
@@ -105,7 +105,7 @@
     },
     "plugins/goals": {
       "name": "@rcarmo/pi-roam-plugin-goals",
-      "version": "0.1.1",
+      "version": "0.1.2",
       "devDependencies": {
         "@earendil-works/pi-roam": "^1.11.0",
       },
@@ -131,7 +131,7 @@
     },
     "plugins/keepass": {
       "name": "@rcarmo/pi-roam-plugin-keepass",
-      "version": "0.1.0",
+      "version": "0.1.1",
       "devDependencies": {
         "@earendil-works/pi-roam": "^1.11.0",
       },
@@ -141,7 +141,7 @@
     },
     "plugins/mail": {
       "name": "@rcarmo/pi-roam-plugin-mail",
-      "version": "0.1.0",
+      "version": "0.1.1",
       "dependencies": {
         "nodemailer": "11.1.0",
         "postal-mime": "4.3.0",
@@ -155,7 +155,7 @@
     },
     "plugins/notify": {
       "name": "@rcarmo/pi-roam-plugin-notify",
-      "version": "0.1.2",
+      "version": "0.1.3",
       "devDependencies": {
         "@earendil-works/pi-roam": "^1.11.0",
       },
@@ -182,7 +182,7 @@
     },
     "plugins/plan": {
       "name": "@rcarmo/pi-roam-plugin-plan",
-      "version": "0.1.0",
+      "version": "0.1.1",
       "devDependencies": {
         "@earendil-works/pi-roam": "^1.11.0",
       },
@@ -192,7 +192,7 @@
     },
     "plugins/portainer": {
       "name": "@rcarmo/pi-roam-plugin-portainer",
-      "version": "0.1.0",
+      "version": "0.1.1",
       "devDependencies": {
         "@earendil-works/pi-roam": "^1.11.0",
       },
@@ -212,7 +212,7 @@
     },
     "plugins/proxmox": {
       "name": "@rcarmo/pi-roam-plugin-proxmox",
-      "version": "0.1.0",
+      "version": "0.1.1",
       "devDependencies": {
         "@earendil-works/pi-roam": "^1.11.0",
       },
@@ -222,7 +222,7 @@
     },
     "plugins/restic": {
       "name": "@rcarmo/pi-roam-plugin-restic",
-      "version": "0.1.0",
+      "version": "0.1.1",
       "devDependencies": {
         "@earendil-works/pi-roam": "^1.11.0",
       },
@@ -242,7 +242,7 @@
     },
     "plugins/scheduler": {
       "name": "@rcarmo/pi-roam-plugin-scheduler",
-      "version": "0.1.1",
+      "version": "0.1.2",
       "devDependencies": {
         "@earendil-works/pi-roam": "^1.11.0",
       },
@@ -292,7 +292,7 @@
     },
     "plugins/usage": {
       "name": "@rcarmo/pi-roam-plugin-usage",
-      "version": "0.1.0",
+      "version": "0.1.1",
       "devDependencies": {
         "@earendil-works/pi-roam": "^1.11.0",
       },

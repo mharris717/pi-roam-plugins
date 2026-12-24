@@ -1,5 +1,10 @@
 # Changelog
 
+## [0.1.1] - 2026-12-24
+
+- What the agent did with a tool reads as a short line in the session, such as **Started a backup**, in place of the tool's full name and an id.
+- While a tool runs or waits for your approval, its line says so (**Starting a restore**), not that it is done.
+
 ## [0.1.0] - 2026-12-24
 
 - Initial release of `rcarmo.restic` (`Restic`): connect or create an encrypted Restic repository on any Mac or Linux machine in Pi, with its password and storage credentials kept in Pi's vault.

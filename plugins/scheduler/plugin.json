@@ -1,7 +1,7 @@
 {
 	"$schema": "https://pi.dev/schemas/pi-roam-plugin.schema.json",
 	"name": "rcarmo.scheduler",
-	"version": "0.1.1",
+	"version": "0.1.2",
 	"title": "Scheduler",
 	"description": "Sends prompts to sessions on a cron expression, an interval, or once, with quiet hours and a run log.",
 	"icon": "calendar_month",

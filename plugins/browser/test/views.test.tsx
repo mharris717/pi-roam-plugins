@@ -223,7 +223,7 @@ it("makes a browser from an address as typed", async () => {
 	const field = await page.screen.findByRole("textbox", { name: "Home page" });
 	await waitFor(() => assert.equal(state.now?.kind, "missing"));
 	await page.user.type(field, "example.com");
-	const made = { kind: "ready", input: { home: "https://example.com" }, name: "example.com" };
+	const made = { kind: "ready", input: { home: "https://example.com" }, name: "Browser: example.com" };
 	await waitFor(() => assert.deepEqual(state.now, made));
 });
 
@@ -241,11 +241,11 @@ it("stages a display's password and makes with its handle alone", async () => {
 	);
 	await page.user.type(await page.screen.findByRole("textbox", { name: "VNC host" }), "desk.local");
 	const address = { host: "desk.local", port: 5900 };
-	await waitFor(() => assert.deepEqual(state.now, { kind: "ready", input: { address }, name: "desk.local" }));
+	await waitFor(() => assert.deepEqual(state.now, { kind: "ready", input: { address }, name: "Display: desk.local" }));
 	await page.user.type(page.screen.getByLabelText("Password"), "secret");
 	assert.equal(state.now?.kind, "waiting", "not before the password is staged");
 	await waitFor(() => {
-		assert.deepEqual(state.now, { kind: "ready", input: { address, password: "h1" }, name: "desk.local" });
+		assert.deepEqual(state.now, { kind: "ready", input: { address, password: "h1" }, name: "Display: desk.local" });
 	});
 	assert.deepEqual(calls, [["stagePassword", { password: "secret" }]]);
 	await page.user.type(page.screen.getByRole("textbox", { name: "Port" }), "70000");

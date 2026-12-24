@@ -1,6 +1,6 @@
 {
 	"name": "@rcarmo/pi-roam-plugin-dream",
-	"version": "0.1.1",
+	"version": "0.1.2",
 	"description": "Consolidates recent sessions into a folder of Markdown notes overnight, and lets agents recall those notes with cited lines.",
 	"type": "module",
 	"license": "MIT",

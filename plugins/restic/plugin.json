@@ -1,10 +1,10 @@
 {
 	"$schema": "https://pi.dev/schemas/pi-roam-plugin.schema.json",
 	"name": "rcarmo.restic",
-	"version": "0.1.0",
+	"version": "0.1.1",
 	"title": "Restic",
 	"description": "Encrypted Restic backups on a schedule, with snapshot browsing, targeted restores, retention cleanup, and verified restore drills.",
 	"icon": "archive",
-	"requires": ["pi.environments", "pi.harness", "pi.secrets"],
+	"requires": ["pi.environments", "pi.harness", "pi.secrets", "pi.transcript"],
 	"default": "off"
 }

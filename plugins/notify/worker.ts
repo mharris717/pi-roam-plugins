@@ -44,6 +44,10 @@ const send = defineTool({
 		"`unreachable`, `not-set-up` or `blocked` when it didn't arrive.",
 	parameters: obj({ thing: PushId, ...SEND_FIELDS }),
 	structuredOutputSchema: SendReceipt,
+	subject: ({ title }, outcome) => {
+		const { outcome: became } = (outcome?.structuredOutput ?? {}) as { outcome?: string };
+		return { title: title ?? null, held: became === "held" };
+	},
 	execute: async ({ thing, ...note }, _api, context) =>
 		answered(await chord(async (ctx) => (await getThingWith(PushKind, thing, "use", ctx)).send(note, ctx), context)),
 });

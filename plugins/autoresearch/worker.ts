@@ -353,6 +353,7 @@ function start(here: SessionObjects["here"], session: Session) {
 			included: described(arr(str()), "The uncommitted files it starts with."),
 			trialsLeft: int(),
 		}),
+		subject: ({ name }) => ({ name: name ?? null }),
 		execute: async ({ name, include, guards, metric, ...given }, api, context) => {
 			session.checkMayRun();
 			const location = await session.location(api.conversationId, context);
@@ -517,6 +518,7 @@ function recordRun(session: Session) {
 			trialsLeft: int(),
 			output: described(str(), "The end of the last command's output."),
 		}),
+		subject: ({ hypothesis }) => ({ hypothesis: hypothesis ?? null }),
 		execute: async ({ experiment: id, hypothesis, simpler }, api, context) => {
 			session.checkMayRun();
 			const conversation = await driving(api, context);

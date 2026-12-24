@@ -86,7 +86,7 @@ const entry = defineTool({
 const code = defineTool({
 	name: "code",
 	description:
-		`Gets an entry's live TOTP code (${VAULT_FROM}; ${TARGET_FROM}) and the seconds it stays valid. Get it right ` +
+		`Gets an entry's live one-time code (TOTP) (${VAULT_FROM}; ${TARGET_FROM}) and the seconds it stays valid. Get it right ` +
 		"before using it. The seed is never answered.",
 	parameters: obj({ vault: VaultId, target: EntryTarget }),
 	structuredOutputSchema: OneTimeCode,

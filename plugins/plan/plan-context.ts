@@ -3,6 +3,7 @@
 // model that takes no system message mid-conversation (most), a changed section rewrites the first message.
 
 import { type Context, withAbortSignal } from "@earendil-works/pi-roam/v1";
+import { inputAuthor } from "@earendil-works/pi-roam/v1/harness";
 import {
 	type ContextView,
 	contentText,
@@ -61,6 +62,16 @@ function isTold({ entries, contributions }: ContextView, { markdown }: Pick<Plan
 	return false;
 }
 
+/**
+ * Whether Dream wrote to the conversation: the one request of a session it made, whose agent has no tools and answers in
+ * a form Dream reads. A plan after it would be the last word there, and nobody could follow it.
+ */
+const isDream = ({ entries }: ContextView): boolean =>
+	entries.some((entry) => {
+		const author = inputAuthor(entry);
+		return author?.kind === "plugin" && author.plugin === "rcarmo.dream";
+	});
+
 export type PlanSource = {
 	/** The session's harness, once open. */
 	readonly harness: () => Harness | undefined;
@@ -88,9 +99,11 @@ export const planHook = ({ harness, plan, reads, seen }: PlanSource) =>
 			const now = await plan(seen.last(api.conversationId), context);
 			const conversation = await durable.conversation(api.conversationId, context);
 			if (now === undefined || conversation === undefined) return undefined;
+			const view = await conversation.context(context);
+			if (isDream(view)) return undefined;
 			const text = planText(now);
 			seen.saw(api.conversationId, now.revision);
-			if (isTold(await conversation.context(context), now, text)) return undefined;
+			if (isTold(view, now, text)) return undefined;
 			const message = { role: "user" as const, content: text, timestamp: api.now() };
 			await durable.commit(
 				(tx) => tx.appendEntry(PlanTold, api.conversationId, { data: null, model: [message] }),
