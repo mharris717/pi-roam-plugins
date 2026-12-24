@@ -128,6 +128,41 @@ const renewedWorker = (version: number) => `self.addEventListener("install", (ev
 self.addEventListener("activate", (event) => event.waitUntil(clients.claim()));
 self.addEventListener("fetch", (event) => event.respondWith(fetch(event.request)));`;
 
+/** A page whose service worker has Chromium itself ask for the site's pages, denied ones too, and reads the answers. */
+const SERVED = `<title>Waiting</title><h1>Served</h1><a href="/secret/preloaded-link">Go on</a><script>
+let read = [];
+navigator.serviceWorker.onmessage = ({ data }) => read.push(data);
+(async () => {
+	await navigator.serviceWorker.register("/served-worker.js");
+	await navigator.serviceWorker.ready;
+	while (navigator.serviceWorker.controller === null) await new Promise((resolve) => setTimeout(resolve, 50));
+	const frames = ["/secret/preloaded", "/secret/raced"].map((src) => {
+		const frame = Object.assign(document.createElement("iframe"), { src });
+		document.body.append(frame);
+		return new Promise((resolve) => { frame.onload = resolve; });
+	});
+	await Promise.race([Promise.all(frames), new Promise((resolve) => setTimeout(resolve, 1500))]);
+	document.title = read.length === 0 ? "Read nothing" : "Read " + read.join();
+})();</script>`;
+
+const SERVED_WORKER = `self.addEventListener("install", (event) => {
+	self.skipWaiting();
+	const condition = { urlPattern: new URLPattern({ pathname: "/secret/raced" }) };
+	event.addRoutes({ condition, source: "race-network-and-fetch-handler" });
+});
+self.addEventListener("activate", (event) =>
+	event.waitUntil(self.registration.navigationPreload.enable().then(() => clients.claim())));
+self.addEventListener("fetch", (event) => {
+	const { pathname } = new URL(event.request.url);
+	if (pathname === "/by-worker") event.respondWith(new Response("<title>By the worker</title>", { headers: { "content-type": "text/html" } }));
+	if (!pathname.startsWith("/secret/preloaded")) return;
+	event.respondWith((async () => {
+		const answer = await event.preloadResponse;
+		for (const client of await clients.matchAll()) client.postMessage(answer === undefined ? "none" : answer.status);
+		return answer ?? new Response("none");
+	})());
+});`;
+
 /** A running site: its address, what was asked of it so far (a path, or `udp` for a datagram), and its end. */
 export type Site = { readonly origin: string; readonly asked: string[]; close(): Promise<void> };
 
@@ -204,6 +239,9 @@ export async function startSite({ secure = false } = {}): Promise<Site> {
 		else if (path === "/report.csv")
 			response.writeHead(200, { "content-type": "text/csv", "content-disposition": "attachment" }).end("a,b");
 		else if (path === "/never") return;
+		else if (path === "/served") response.end(SERVED);
+		else if (path === "/served-worker.js")
+			response.writeHead(200, { "content-type": "text/javascript" }).end(SERVED_WORKER);
 		else if (path === "/leaves") response.end(LEAVES);
 		else if (path === "/built") response.end(BUILT);
 		else if (path === "/late") response.end(LATE);

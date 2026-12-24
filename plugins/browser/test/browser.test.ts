@@ -265,17 +265,37 @@ it("reaches nothing denied on an https site, whose paths only interception sees"
 				await new Promise((resolve) => setTimeout(resolve, 1500));
 				const link = refIn((await ref.inspect!({}, ctx)).snapshot, "Go on");
 				await refused(ref.click!({ at: { kind: "element", ref: link } }, ctx), "forbidden");
+				await ref.navigate!({ url: `${secure.origin}/served` }, ctx);
+				await eventually("the frames", async () => (await ref.inspect!({}, ctx)).title.startsWith("Read"));
+				const served = await ref.inspect!({}, ctx);
+				assert.equal(served.title, "Read nothing");
+				const next = refIn(served.snapshot, "Go on");
+				await refused(ref.click!({ at: { kind: "element", ref: next } }, ctx), "forbidden");
 				await ref.navigate!({ url: `${secure.origin}/two` }, ctx);
 				await new Promise((resolve) => setTimeout(resolve, 500));
 			}),
 		);
 		assert.deepEqual(
 			secure.asked.filter((path) => path !== "/favicon.ico"),
-			["/hop", "/leaking", "/ahead", "/worker.js", "/two"],
+			["/hop", "/leaking", "/ahead", "/worker.js", "/served", "/served-worker.js", "/two"],
 		);
 	} finally {
 		await secure.close();
 	}
+});
+
+it("keeps a site's service worker in use, but not while a rule names a path", { skip: NO_CHROMIUM }, async () => {
+	await holding(t, BrowserKind, as(mike), async (ref, ctx) => {
+		const title = async (path: string) => (await ref.navigate!({ url: `${site.origin}${path}` }, ctx)).title;
+		await ref.navigate!({ url: `${site.origin}/served` }, ctx);
+		await eventually("the worker's answer", async () => (await ref.inspect!({}, ctx)).title === "Read 200");
+		await policy(["http://elsewhere.example/"]);
+		assert.equal(await title("/by-worker"), "By the worker");
+		await policy([`${site.origin}/secret`]);
+		await eventually("the page without the worker", async () => (await title("/by-worker")) === "/by-worker");
+		await policy([]);
+		await eventually("the page with the worker", async () => (await title("/by-worker")) === "By the worker");
+	});
 });
 
 it("gives up a page that never answers, and stays usable", { skip: NO_CHROMIUM }, async () => {

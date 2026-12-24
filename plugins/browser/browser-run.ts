@@ -109,10 +109,22 @@ export function serveBrowserRun(host: FacetHost<PiRoamPrincipal>): Browsers {
 			const refused = writeBlock(policyNow(policy), facts, row, runsUrl(url), { kind: "caller" });
 			return refused === undefined ? undefined : policyRefusal(BrowserKind.name, refused);
 		};
+		/** Whether a rule of device policy names a path, not only a host. */
+		const byPath = (): boolean => {
+			const facts = kinds.value.get(BrowserKind.name)?.value.policy;
+			const rules = facts === undefined ? undefined : policyNow(policy).compiled.of(facts);
+			if (rules === undefined) return false;
+			const matchers = [
+				...rules.allow.flatMap((each) => each.matchers),
+				...rules.deny.map(({ matcher }) => matcher),
+			];
+			return matchers.some((matcher) => matcher.kind === "url" && matcher.path.length > 0);
+		};
 		const managed: ManagedBrowser = new ManagedBrowser({
 			home: () => home.value.value,
 			folder: () => folderOf(runtime.value.dataDir),
 			judge,
+			byPath,
 			full: () => (runningNow(browsers) < BROWSERS_MAX ? undefined : tooMany()),
 			onChange: () => {
 				if (ended) return;

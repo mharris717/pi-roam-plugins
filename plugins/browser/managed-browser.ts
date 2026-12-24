@@ -49,6 +49,8 @@ export type ManagedBrowserOptions = {
 	readonly full: () => Error | undefined;
 	/** Why the browser may not reach `url` now; `undefined`: it may. */
 	readonly judge: (url: string) => Error | undefined;
+	/** Whether what `judge` answers now depends on more of an address than its host. */
+	readonly byPath: () => boolean;
 	/** Told after each change of its state. */
 	readonly onChange: () => void;
 };
@@ -120,6 +122,8 @@ export class ManagedBrowser {
 	#used = Date.now();
 	#tick: ReturnType<typeof setInterval> | undefined;
 	#nextRef = 1;
+	/** Whether pages load past their site's service worker now (`#pastWorkers`). */
+	#bypassing = false;
 	/** Rises with each start and stop: what an ended Chromium says of itself after another began is dropped. */
 	#life = 0;
 
@@ -166,6 +170,10 @@ export class ManagedBrowser {
 	/** Device policy changed: pages it no longer allows are left, and connections it no longer allows end. */
 	recheck(): void {
 		this.#gate?.recheck();
+		if (this.#bypassing !== this.#options.byPath()) {
+			this.#bypassing = !this.#bypassing;
+			for (const { session } of [...this.#tabs.values(), ...this.#frames.values()]) this.#pastWorkers(session);
+		}
 		for (const tab of this.#tabs.values()) {
 			if (isWeb(tab.url) && this.#options.judge(tab.url) !== undefined)
 				this.#cdp?.tell("Page.navigate", { url: "about:blank" }, tab.session);
@@ -392,6 +400,7 @@ export class ManagedBrowser {
 		const full = this.#options.full();
 		if (full !== undefined) throw full;
 		const life = ++this.#life;
+		this.#bypassing = this.#options.byPath();
 		this.#set({ status: "starting", problem: null, tabs: [] });
 		try {
 			const path = findChromium();
@@ -820,12 +829,23 @@ export class ManagedBrowser {
 		this.#told();
 	}
 
+	/**
+	 * Has the page of `session` load past its site's service worker while a rule names a path: for a worker Chromium
+	 * may ask for a page itself (navigation preload, a static route), which no interception sees and the worker can read.
+	 */
+	#pastWorkers(session: string): void {
+		// The one does nothing without the other.
+		this.#cdp?.tell(this.#bypassing ? "Network.enable" : "Network.disable", {}, session);
+		this.#cdp?.tell("Network.setBypassServiceWorker", { bypass: this.#bypassing }, session);
+	}
+
 	#attached(session: string, target: CdpObject, parent: string | undefined): void {
 		const tell = (method: string, params: CdpObject = {}) => this.#cdp?.tell(method, params, session);
 		tell("Target.setAutoAttach", attachTo("iframe"));
 		tell("Page.enable");
 		tell("Page.addScriptToEvaluateOnNewDocument", { source: PICKER_SCRIPT, worldName: "pi-roam-picker" });
 		tell("Page.setInterceptFileChooserDialog", { enabled: true });
+		if (this.#bypassing) this.#pastWorkers(session);
 		if (target.type === "page") {
 			if (this.#tabs.size >= TABS_MAX) {
 				this.#cdp?.tell("Target.closeTarget", { targetId: target.targetId });
