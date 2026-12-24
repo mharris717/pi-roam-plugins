@@ -2,8 +2,8 @@
 
 ## [0.1.1] - 2026-12-24
 
-- Fixed private answers reaching other chats: when someone answers a question or approves something in Pi Roam, what the agent says next goes only to the chat the request was raised for, not to every linked chat.
-- Fixed a question the agent asks sometimes arriving without its words, only as "waiting for someone's answer in Pi Roam".
+- Fixed private answers reaching other chats: when someone answers a question or approves something in Pi Roam, or a subagent or another session's agent reports back, what the agent says next goes only to the chat that work was for. This holds after long runs and stopped runs too. If that chat can't be told, no chat gets the answer.
+- Fixed a question the agent asks sometimes arriving without its words, only as "waiting for someone's answer in Pi Roam", or with an older question's words.
 
 ## [0.1.0] - 2026-12-23
 

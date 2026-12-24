@@ -177,8 +177,9 @@ export class SessionTracker {
 			const tookMs = known.began === undefined ? 0 : ended - known.began;
 			known.began = undefined;
 			known.answered = known.latest;
-			// It ended its turn by asking: that was told, and is what matters. A question from an earlier run is not its end.
-			const asked = [...known.raised].some((request) => known.open.has(request));
+			// It ended its turn by asking: that was told, and is what matters. A question from an earlier run is not its end,
+			// nor is one someone wrote to the agent after.
+			const asked = [...known.raised].some((request) => known.open.has(request) && !known.passed.has(request));
 			known.raised.clear();
 			if (event === "completed" && asked) return;
 			this.#tell({

@@ -90,6 +90,8 @@ async function report(
 	let told: string | undefined;
 	/** When someone last wrote to the agent, as far as this worker saw. */
 	let saidAt = 0;
+	/** When each message still queued was written: the agent may ask something before it takes them in. */
+	const queued = new Map<string, number>();
 	const attach = () => {
 		const open = harness.value;
 		if (open === attached) return;
@@ -99,7 +101,7 @@ async function report(
 		if (open === undefined || open.closing) return;
 		observation = open.durable.observeCommits({
 			advance: ({ changes }) => {
-				if (changes.some(isSaid)) saidAt = Date.now();
+				saidAt = Math.max(saidAt, ...saidTimes(changes, queued));
 				// A request comes with its card; how one ended is no entry, so while any is open every commit may tell.
 				if (told !== "" || changes.some(isRequestCard)) wake.resolve();
 			},
@@ -162,9 +164,27 @@ function isRequestCard(change: CommitChange): boolean {
 	return change.type === "entry" && change.value.kind.startsWith("pi.things.request");
 }
 
-/** Whether `change` adds what a person wrote to a conversation, here or through a plugin that says their name. */
-function isSaid(change: CommitChange): boolean {
-	if (change.type !== "entry") return false;
-	const author = inputAuthor(change.value);
-	return author?.kind === "person" || (author?.kind === "plugin" && author.name !== undefined);
+/** The entry kinds of what people write in other services, which come as a plugin's input. */
+const RELAYED: ReadonlySet<string> = new Set(["rcarmo.telegram.message"]);
+
+/**
+ * When each message a person wrote that `changes` add to a conversation was written, here or in another service. What
+ * plugins write themselves (a scheduled prompt, a goal's next turn) answers no question. Keeps `queued` up to date.
+ */
+export function saidTimes(changes: readonly CommitChange[], queued: Map<string, number>, now = Date.now()): number[] {
+	const written = new Map<unknown, number>();
+	for (const change of changes) {
+		if (change.type !== "submission" || change.value.type !== "input") continue;
+		const { id, status, entry } = change.value;
+		const at = queued.get(String(id)) ?? now;
+		if (status === "queued") queued.set(String(id), at);
+		else queued.delete(String(id));
+		if (entry !== undefined) written.set(entry, at);
+	}
+	return changes.flatMap((change) => {
+		if (change.type !== "entry") return [];
+		const { id, kind } = change.value;
+		const said = inputAuthor(change.value)?.kind === "person" || RELAYED.has(kind);
+		return said ? [written.get(id) ?? now] : [];
+	});
 }
