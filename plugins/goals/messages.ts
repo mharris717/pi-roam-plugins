@@ -40,6 +40,7 @@ export const messages = goalsPlugin.messages({
 		status_stopped: "Stopped",
 		reason_person_paused: "Paused by a person.",
 		reason_interrupted: "Paused because its turn was stopped.",
+		reason_raised: "The limit was raised. Resume to go on.",
 		reason_agent: "The agent needs something from a person.",
 		reason_no_progress: (count: number) => `Stopped after ${count} turns in a row without progress.`,
 		reason_tokens: "The token limit is used up.",

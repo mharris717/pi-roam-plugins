@@ -36,6 +36,8 @@ export function reasonText({ status, reason }: Pick<GoalView, "status" | "reason
 			return messages.message("reason_person_paused");
 		case "interrupted":
 			return messages.message("reason_interrupted");
+		case "raised":
+			return messages.message("reason_raised");
 		case "agent":
 			return messages.message("reason_agent");
 		case "no_progress":
@@ -47,6 +49,7 @@ export function reasonText({ status, reason }: Pick<GoalView, "status" | "reason
 		case "minutes":
 			return messages.message("reason_minutes");
 		case "none":
+		case "resumed":
 		case "evidence":
 			return undefined;
 	}

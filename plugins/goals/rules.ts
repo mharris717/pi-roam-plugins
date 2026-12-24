@@ -3,6 +3,7 @@
 import { bool, type EpochMs, int, nul, obj, type Static, str, union } from "@earendil-works/pi-roam/v1";
 import {
 	activeFor,
+	cutBy,
 	DEFAULT_TURNS,
 	type GoalEdit,
 	type GoalInput,
@@ -60,29 +61,36 @@ export function start(input: GoalInput, now: EpochMs): GoalRow {
 	};
 }
 
-/** `row` no longer active: its clock stands still, and its tokens do once no turn of it is under way. */
+/** The statuses that end the turn under way at once; in the others it finishes. */
+const CUTS: readonly GoalStatus[] = ["budget_limited", "stopped"];
+
+/** `row` no longer active: its clock and its tokens stand still once no turn of it is under way. */
 function leaveActive(row: GoalRow, status: Exclude<GoalStatus, "active">, reason: GoalReason, now: EpochMs): GoalRow {
-	return {
-		...row,
-		status,
-		reason,
-		activeMs: activeFor(row, now),
-		activeSince: null,
-		meter: row.working ? row.meter : null,
-	};
+	const left = { ...row, status, reason, meter: row.working ? row.meter : null };
+	return row.working && !CUTS.includes(status) ? left : clockStopped(left, now);
 }
+
+const clockStopped = (row: GoalRow, now: EpochMs): GoalRow => ({
+	...row,
+	activeMs: activeFor(row, now),
+	activeSince: null,
+});
 
 /** The limit `row` has used up, if any. Turns count only between turns: the last one allowed may finish. */
 function usedUp(row: GoalRow, now: EpochMs): "tokens" | "turns" | "minutes" | undefined {
-	const { tokens, turns, minutes } = row.limits;
-	if (tokens !== null && row.tokens >= tokens) return "tokens";
-	if (minutes !== null && activeFor(row, now) >= minutes * 60_000) return "minutes";
+	const { turns } = row.limits;
+	const cut = cutBy(row, now);
+	if (cut !== undefined) return cut;
 	if (turns !== null && !row.working && row.turns >= turns) return "turns";
 	return undefined;
 }
 
+/** Whether the goal is in a turn the agent may still finish and report: an active goal's, or one a pause left. */
+const reportable = (row: GoalRow) => row.status === "active" || (row.status === "paused" && row.working);
+
+/** A blocked or finished goal keeps its status: only its turn, where one goes on, is cut off (`GoalDriver`). */
 function withinLimits(row: GoalRow, now: EpochMs): GoalRow {
-	if (row.status !== "active") return row;
+	if (!reportable(row)) return row;
 	const limit = usedUp(row, now);
 	return limit === undefined ? row : leaveActive(row, "budget_limited", limit, now);
 }
@@ -108,32 +116,33 @@ export function endTurn(row: GoalRow, { turn, outcome, tokens, planDone, note }:
 	// Told twice (a worker that restarted before it heard the answer): the turn has ended already.
 	if (!row.working || row.turns !== turn) return row;
 	const ended: GoalRow = { ...counted(row, tokens), working: false };
-	if (ended.status !== "active") return { ...ended, meter: null };
+	if (ended.status !== "active") return clockStopped({ ...ended, meter: null }, now);
 	if (outcome === "interrupted") return leaveActive(ended, "paused", "interrupted", now);
 	// Also of a turn that failed: what it reported before it did is done.
 	const progressed = row.progressed || planDone > row.planDone;
 	const strikes = progressed ? 0 : row.strikes + 1;
-	const probed: GoalRow = { ...ended, strikes, note: note ?? ended.note };
+	const probed: GoalRow = { ...ended, reason: "none", strikes, note: note ?? ended.note };
 	if (strikes >= MAX_STRIKES) return leaveActive(probed, "blocked", "no_progress", now);
 	return withinLimits(probed, now);
 }
 
 export function checkpoint(row: GoalRow, { progress, summary }: { progress: boolean; summary: string }): Step {
-	if (row.status !== "active") return { refused: "notActive" };
+	if (!reportable(row)) return { refused: "notActive" };
 	const note = summary.trim();
+	const reason = row.reason === "resumed" ? "none" : row.reason;
 	const counts = progress && note !== row.lastProgress;
 	return {
-		row: counts ? { ...row, note, progressed: true, lastProgress: note } : { ...row, note },
+		row: counts ? { ...row, note, reason, progressed: true, lastProgress: note } : { ...row, note, reason },
 	};
 }
 
 export function block(row: GoalRow, why: string, now: EpochMs): Step {
-	if (row.status !== "active") return { refused: "notActive" };
+	if (!reportable(row)) return { refused: "notActive" };
 	return { row: leaveActive({ ...row, note: why.trim() }, "blocked", "agent", now) };
 }
 
 export function complete(row: GoalRow, evidence: string, now: EpochMs): Step {
-	if (row.status !== "active") return { refused: "notActive" };
+	if (!reportable(row)) return { refused: "notActive" };
 	return { row: leaveActive({ ...row, note: evidence.trim(), strikes: 0 }, "complete", "evidence", now) };
 }
 
@@ -153,7 +162,9 @@ export function resume(row: GoalRow, now: EpochMs): Step {
 	if (row.status === "active") return { refused: "alreadyActive" };
 	const limit = usedUp(row, now);
 	if (limit !== undefined) return { refused: `${limit}Used` };
-	return { row: { ...row, status: "active", reason: "none", strikes: 0, activeSince: now } };
+	const reason = row.reason === "agent" ? "resumed" : "none";
+	// The clock still runs where the turn a pause left hasn't ended.
+	return { row: { ...row, status: "active", reason, strikes: 0, activeSince: row.activeSince ?? now } };
 }
 
 /** What a person changed. A new objective or rubric is a new thing to try: the no-progress count starts over. */
@@ -164,5 +175,8 @@ export function edit(row: GoalRow, change: GoalEdit, now: EpochMs): Step {
 	const rubric = change.rubric?.trim() ?? row.rubric;
 	const same = objective === row.objective && rubric === row.rubric;
 	const strikes = same ? row.strikes : 0;
-	return { row: withinLimits({ ...row, objective, rubric, strikes, limits: { tokens, turns, minutes } }, now) };
+	const edited: GoalRow = { ...row, objective, rubric, strikes, limits: { tokens, turns, minutes } };
+	if (edited.status === "budget_limited" && usedUp(edited, now) === undefined)
+		return { row: { ...edited, status: "paused", reason: "raised" } };
+	return { row: withinLimits(edited, now) };
 }

@@ -284,6 +284,33 @@ describe("a goal's turns", () => {
 		assert.equal((await durable.snapshot(LiveDoc, ROOT_CONVERSATION_ID, context))?.run, undefined);
 	});
 
+	it("may report once a person paused them, and are still cut off at the token limit", async () => {
+		const slow = held(says("Never said."));
+		let goal: GoalId | undefined;
+		let reported = "";
+		const placed = Promise.withResolvers<GoalId>();
+		h.respond([
+			async (asked) => {
+				goal = await placed.promise;
+				await steering(goal, (it, ctx) => it.pause(ctx));
+				return calls("checkpoint", { progress: true, summary: "Half of it" })(asked);
+			},
+			async (asked) => {
+				reported = h.results().at(-1)!.text;
+				const { tokens } = await goalWhen(goal!, "the first request counted", (now) => now.tokens >= 1_000);
+				await steering(goal!, (it, ctx) => it.edit({ tokens: tokens + 1 }, ctx));
+				return calls("read", {})(asked);
+			},
+			slow.step,
+		]);
+		placed.resolve(await goalOf({ objective: "Ship it" }));
+		const view = await goalWhen(await placed.promise, "the cut", (now) => now.reason === "tokens" && !now.working);
+		assert.deepEqual([view.status, view.turns, view.note], ["budget_limited", 1, "Half of it"]);
+		assert.match(reported, /Script completed/);
+		const { durable } = await h.harness(context);
+		assert.equal((await durable.snapshot(LiveDoc, ROOT_CONVERSATION_ID, context))?.run, undefined);
+	});
+
 	it("wait for a person's own run to end", async () => {
 		const persons = held(says("An answer."));
 		h.respond([persons.step, calls("complete", { evidence: "Done" }), says("Done.")]);

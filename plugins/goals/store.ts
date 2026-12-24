@@ -99,7 +99,8 @@ export function serveStore(host: FacetHost<PiRoamPrincipal>): void {
 				const answer = rule(stored.row, epochNow());
 				if ("refused" in answer) {
 					const refused = messages.message(REFUSED[answer.refused]);
-					throw invalid("args", `goals: ${REFUSED[answer.refused]}`, { message: refused });
+					// The agent reads the error itself, people its message: the same words.
+					throw invalid("args", `goals: ${messages.in(undefined).render(refused)}`, { message: refused });
 				}
 				const { row } = answer;
 				if (row !== stored.row) tx.update(rows, { goal }, { status: row.status, row });

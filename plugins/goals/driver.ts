@@ -21,7 +21,7 @@ import { type ConversationKey, conversationId } from "@earendil-works/pi-roam/v1
 import type { SubmissionId } from "@earendil-works/pi-roam/v1/worker";
 import type { HeldThing, Holding, OpenHarness, SessionSettings } from "@earendil-works/pi-roam/v1/worker/harness";
 import { stopConversation } from "@earendil-works/pi-roam/v1/worker/sessions";
-import { type GoalId, GoalKind, GoalTurn, type GoalView, NOTE_MAX, type TurnOutcome } from "./contract.ts";
+import { cutBy, type GoalId, GoalKind, GoalTurn, type GoalView, NOTE_MAX, type TurnOutcome } from "./contract.ts";
 import { messages } from "./messages.ts";
 import { doneIn, type PlanChecklist } from "./plan-checklist.ts";
 import { goalsPlugin } from "./plugin.ts";
@@ -241,8 +241,13 @@ export class GoalDriver {
 			return undefined;
 		}
 		const now = await this.#meter(goal, reading, context);
-		if ((now.status === "stopped" || now.status === "budget_limited") && !turn.cut)
-			await this.#cut(open, turn, context);
+		// Also of a goal that is paused, blocked or complete: its last turn is held to the limits like any other.
+		const over = now.status === "stopped" || now.status === "budget_limited" || cutBy(now, Date.now()) !== undefined;
+		if (over) {
+			if (!turn.cut) await this.#cut(open, turn, context);
+			// Its end is a commit, which wakes this again.
+			return undefined;
+		}
 		return leftOf(now);
 	}
 
@@ -274,7 +279,7 @@ export class GoalDriver {
 
 	/** Tells the server the session's count when it changed or the time is up; answers the goal as it is then. */
 	async #meter({ thing, view, ref }: DrivenGoal, { tokens }: SessionReading, context: Context): Promise<GoalView> {
-		if (view.status !== "active") return view;
+		if (view.status !== "active" && !view.working) return view;
 		const told = this.#told?.goal === thing && this.#told.tokens === tokens;
 		if (told && (leftOf(view) ?? 1) > 0) return view;
 		const now = await ref.meter({ tokens }, context);
@@ -286,8 +291,8 @@ export class GoalDriver {
 const requestOf = (goal: GoalId, turn: number) => `goals:${goal}:${turn}`;
 
 /** The milliseconds until `view`'s time is up; `undefined` without a time limit under way. */
-function leftOf({ status, limits, activeMs, activeSince }: GoalView): number | undefined {
-	if (status !== "active" || limits.minutes === null || activeSince === null) return undefined;
+function leftOf({ limits, activeMs, activeSince }: GoalView): number | undefined {
+	if (limits.minutes === null || activeSince === null) return undefined;
 	return Math.max(0, activeSince + limits.minutes * 60_000 - activeMs - Date.now());
 }
 

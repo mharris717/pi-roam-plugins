@@ -64,11 +64,16 @@ export type GoalEdit = Static<typeof GoalEdit>;
 export const GoalStatus = oneOf("active", "paused", "blocked", "budget_limited", "complete", "stopped");
 export type GoalStatus = Static<typeof GoalStatus>;
 
-/** Why a goal is where it stands (`none` while active). */
+/**
+ * Why a goal is where it stands. While active, `none`, or `resumed` once a person answered the agent's block, until the
+ * next word on a turn. `raised`: paused since a person lifted the limit that stopped it.
+ */
 export const GoalReason = oneOf(
 	"none",
 	"person",
 	"interrupted",
+	"raised",
+	"resumed",
 	"agent",
 	"no_progress",
 	"tokens",
@@ -92,9 +97,9 @@ export const VIEW_FIELDS = {
 	tokens: int({ min: 0 }),
 	/** Turns started. */
 	turns: int({ min: 0 }),
-	/** How long it was active before `activeSince`. */
+	/** How long its clock ran before `activeSince`. */
 	activeMs: int({ min: 0 }),
-	/** Since when it is active (`null`: it isn't). */
+	/** Since when its clock runs: while it is active, and to the end of the turn a pause leaves. `null`: it stands still. */
 	activeSince: union([EpochMs, nul()]),
 	/** Turns in a row without progress. */
 	strikes: int({ min: 0 }),
@@ -217,7 +222,18 @@ export function unfinished(status: GoalStatus): boolean {
 	return status !== "complete" && status !== "stopped";
 }
 
-/** How long the goal has been active at `now`. */
+/** How long the goal's clock has run at `now`. */
 export function activeFor(goal: Pick<GoalView, "activeMs" | "activeSince">, now: number): number {
 	return goal.activeMs + (goal.activeSince === null ? 0 : Math.max(0, now - goal.activeSince));
+}
+
+/** The limit that cuts a turn off (tokens or time) and is used up at `now`, if any. */
+export function cutBy(
+	goal: Pick<GoalView, "limits" | "tokens" | "activeMs" | "activeSince">,
+	now: number,
+): "tokens" | "minutes" | undefined {
+	const { tokens, minutes } = goal.limits;
+	if (tokens !== null && goal.tokens >= tokens) return "tokens";
+	if (minutes !== null && activeFor(goal, now) >= minutes * 60_000) return "minutes";
+	return undefined;
 }

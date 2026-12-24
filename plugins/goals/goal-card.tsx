@@ -177,26 +177,28 @@ function Controls({ held }: { readonly held: HeldGoal }) {
 	const { t } = useMessages(messages);
 	const action = useAction(held);
 	const [editing, setEditing] = useState(false);
+	/** The status the last press found: what was refused then says nothing of the goal once that changed. */
+	const [pressedIn, setPressedIn] = useState<GoalView["status"]>();
 	const steer = held.can.steer;
 	const { goal } = held.data;
 	if (steer === undefined || !unfinished(goal.status)) return null;
+	const press = (call: Parameters<typeof action.run>[0]) => {
+		setPressedIn(goal.status);
+		return action.run(call);
+	};
 	if (editing) return <EditForm goal={goal} held={held} onClose={() => setEditing(false)} />;
 	return (
 		<div className={styles.controls}>
 			<div className={styles.buttons}>
 				{goal.status === "active" ? (
-					<Button
-						data-goal-pause=""
-						onClick={() => action.run((ctx) => steer.pause(ctx))}
-						pending={action.pending}
-					>
+					<Button data-goal-pause="" onClick={() => press((ctx) => steer.pause(ctx))} pending={action.pending}>
 						{t("pause")}
 					</Button>
 				) : (
 					<Button
 						data-goal-resume=""
 						hierarchy="primary"
-						onClick={() => action.run((ctx) => steer.resume(ctx))}
+						onClick={() => press((ctx) => steer.resume(ctx))}
 						pending={action.pending}
 					>
 						{t("resume")}
@@ -220,7 +222,7 @@ function Controls({ held }: { readonly held: HeldGoal }) {
 					{t("edit")}
 				</Button>
 			</div>
-			<ErrorLine text={action.error} />
+			<ErrorLine text={pressedIn === goal.status ? action.error : undefined} />
 		</div>
 	);
 }

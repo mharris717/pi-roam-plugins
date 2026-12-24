@@ -155,6 +155,7 @@ describe("the pane", () => {
 		const cases: readonly [GoalView["status"], GoalView["reason"], RegExp][] = [
 			["paused", "person", /Paused by a person\./],
 			["paused", "interrupted", /Paused because its turn was stopped\./],
+			["paused", "raised", /The limit was raised\. Resume to go on\./],
 			["blocked", "agent", /needs something from a person.*What it needs/],
 			["blocked", "no_progress", /Stopped after 3 turns in a row without progress\./],
 			["budget_limited", "tokens", /The token limit is used up\. Raise or clear/],
@@ -177,12 +178,16 @@ describe("the pane", () => {
 		await waitFor(() => assert.match(words(), /Paused.*The turn under way is finishing\./));
 	});
 
-	it("shows a refused Resume in the reader's words", async () => {
-		const on = await opened(standInValue<GoalView>({ ...ACTIVE, status: "budget_limited", reason: "tokens" }));
+	it("shows a refused Resume in the reader's words, until the goal stands elsewhere", async () => {
+		const goal = standInValue<GoalView>({ ...ACTIVE, status: "budget_limited", reason: "tokens" });
+		const on = await opened(goal);
 		on.render(pane());
 		await waitFor(() => assert.ok(button("Resume")));
 		await on.user.click(button("Resume")!);
 		await waitFor(() => assert.match(words(), /The token limit is used up: raise or clear it first\./));
+		goal.set({ ...goal.value, status: "paused", reason: "raised" });
+		await waitFor(() => assert.match(words(), /The limit was raised\./));
+		assert.doesNotMatch(words(), /used up/);
 	});
 
 	it("Stop asks first, and a stopped goal offers a new one", async () => {

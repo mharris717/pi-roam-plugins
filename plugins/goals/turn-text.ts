@@ -44,14 +44,14 @@ const OVER: Record<Exclude<GoalStatus, "active" | "paused">, string> = {
 export function goalOver(goal: string, status: GoalStatus | undefined): string {
 	// Pause lets the turn under way end.
 	if (status === "paused")
-		return `<goal>\nPeople paused the goal \`${goal}\`. If you are in a turn of it, bring that to an end and report it with \`${CHECKPOINT}\`. Start nothing new for it.\n</goal>`;
+		return `<goal>\nPeople paused the goal \`${goal}\`. If you are in a turn of it, bring that to an end and report it as you would have. Start nothing new for it.\n</goal>`;
 	const why = status === undefined || status === "active" ? "is gone" : OVER[status];
 	return `<goal>\nThe goal \`${goal}\` ${why}. Don't work on it or call its tools any more, unless a person asks you to.\n</goal>`;
 }
 
 /** The input of the turn `view` has just started. */
 export function turnInput(view: GoalView, plan: readonly PlanStep[] | undefined): string {
-	const { limits, turns, tokens, strikes, note } = view;
+	const { limits, turns, tokens, strikes, note, reason } = view;
 	const lines = [
 		turns === 1
 			? "Start on the goal."
@@ -68,7 +68,8 @@ export function turnInput(view: GoalView, plan: readonly PlanStep[] | undefined)
 		lines.push(
 			"Less than a fifth of the budget is left, and work is cut off where it runs out: finish what is open, leave it in a good state, and let your checkpoint say what is left.",
 		);
-	if (turns > 1 && note !== "") lines.push(`Last checkpoint: ${note}`);
+	if (reason === "resumed") lines.push(`A person resumed the goal after you said what you need: ${note}`);
+	else if (turns > 1 && note !== "") lines.push(`Last checkpoint: ${note}`);
 	if (strikes > 0) {
 		const left = MAX_STRIKES - strikes;
 		lines.push(
@@ -81,7 +82,7 @@ export function turnInput(view: GoalView, plan: readonly PlanStep[] | undefined)
 		if (open.length > 0) lines.push(stepList(open));
 		else
 			lines.push(
-				`Every step is done, which is not yet the goal: check the objective against what is there now, then call \`${COMPLETE}\`, or add the steps that are still missing.`,
+				`Every step is done, which is not yet the goal. If the plan was for this goal, check the objective against what is there now, then call \`${COMPLETE}\`, or add the steps that are still missing. If it is from earlier work, write a new one or leave it.`,
 			);
 	}
 	return lines.join("\n");

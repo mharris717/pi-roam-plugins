@@ -6,7 +6,7 @@ Gives a session an objective and keeps its agent working on it, turn after turn,
 
 - **Always bounded:** A goal starts with a limit of 20 turns unless you choose another. Add a token limit, a time limit, or both. Tokens and time stop a turn while it runs; the last turn allowed may finish. A goal the agent makes for itself always has a turn limit.
 - **A no-progress stop:** After three turns in a row that report no new result, the goal is blocked and waits for you. Repeating the last checkpoint's words doesn't count as progress, and turns that fail count against it too, with the reason shown.
-- **Pause, Resume, Stop and Edit:** The Goal pane shows what is used of each limit as it happens. Pause lets the turn under way finish. Stop ends it at once and for good. Edit changes the objective, how to tell it is done, and the limits while the goal waits or runs. The stop button of the session's composer pauses the goal.
+- **Pause, Resume, Stop and Edit:** The Goal pane shows what is used of each limit as it happens. Pause lets the turn under way finish, still within the limits. Stop ends it at once and for good. Edit changes the objective, how to tell it is done, and the limits while the goal waits or runs. The stop button of the session's composer pauses the goal.
 - **Completion with evidence:** The agent ends a goal by saying what it checked and what that showed, and the pane keeps it. When only a person can unblock the work, the agent says what it needs.
 - **Works with Plan:** With [Plan](https://rcarmo.github.io/pi-roam-plugins/plugins/plan/) on, each turn names the plan's open steps, a finished step counts as progress, and a goal can't be completed while steps are open. Goals reads the session's plan and keeps no copy of it. Plan's untouched starter steps don't count.
 - **Nobody has to watch:** A goal goes on with the page closed and after a server restart.
@@ -39,14 +39,18 @@ Open and finished steps`"]
   Plan -.-> Worker
 ```
 
-Tokens are what the models read for the first time and wrote, in every conversation of the session while the goal is active, subagents included. Input served from a prompt cache isn't counted. A limit is checked after each model request, so the count can end a little over it.
+Tokens are what the models read for the first time and wrote, in every conversation of the session while the goal is active or its last turn still runs, subagents included. Input served from a prompt cache isn't counted. A limit is checked after each model request, so the count can end a little over it.
+
+Pi Roam cannot yet hide the message that tells the agent its goal fully. It leaves a small gap in the transcript and splits the steps of a run it falls in. With Goals turned off, earlier ones show up as messages from "Someone".
+
+Without Plan installed, the server log has one `unbound_long` line per session that names `rcarmo.plan.session`. It is harmless.
 
 ## Statuses
 
 | Status | What it means | What comes next |
 | --- | --- | --- |
 | Active | The agent is given its turns | It goes on by itself |
-| Paused | You paused it, or stopped its turn | Resume |
+| Paused | You paused it, stopped its turn, or raised the limit it had reached | Resume |
 | Blocked | Three turns without progress, or the agent needs something from you | Resume, once you have seen to it |
 | Limit reached | Its tokens, turns or time are used up | Raise or clear the limit, then Resume |
 | Complete | The agent showed that the goal is reached | Set a new goal |
