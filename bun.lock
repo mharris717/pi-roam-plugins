@@ -47,6 +47,16 @@
         "@earendil-works/pi-roam": "^1.10.0",
       },
     },
+    "plugins/scheduler": {
+      "name": "@rcarmo/pi-roam-plugin-scheduler",
+      "version": "0.1.0",
+      "devDependencies": {
+        "@earendil-works/pi-roam": "^1.11.0",
+      },
+      "peerDependencies": {
+        "@earendil-works/pi-roam": "^1.10.0",
+      },
+    },
     "plugins/subscriptions": {
       "name": "@rcarmo/pi-roam-plugin-subscriptions",
       "version": "0.1.2",
@@ -304,6 +314,8 @@
     "@rcarmo/pi-roam-plugin-powertoys": ["@rcarmo/pi-roam-plugin-powertoys@workspace:plugins/powertoys"],
 
     "@rcarmo/pi-roam-plugin-sample": ["@rcarmo/pi-roam-plugin-sample@workspace:plugins/sample"],
+
+    "@rcarmo/pi-roam-plugin-scheduler": ["@rcarmo/pi-roam-plugin-scheduler@workspace:plugins/scheduler"],
 
     "@rcarmo/pi-roam-plugin-subscriptions": ["@rcarmo/pi-roam-plugin-subscriptions@workspace:plugins/subscriptions"],
 
