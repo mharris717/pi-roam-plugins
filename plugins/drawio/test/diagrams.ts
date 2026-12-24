@@ -10,6 +10,14 @@ export function shape(id: string, label: string, x = 0, y = 0, more = ""): strin
 	);
 }
 
+/** A shape with data of its own, `attributes`. */
+export function data(id: string, label: string, attributes: string, x = 0): string {
+	return (
+		`<object label="${label}" ${attributes} id="${id}"><mxCell style="rounded=1;" vertex="1" parent="1">` +
+		`<mxGeometry x="${x}" y="0" width="120" height="60" as="geometry" /></mxCell></object>`
+	);
+}
+
 /** A connector. */
 export function connector(id: string, source: string, target: string): string {
 	return (

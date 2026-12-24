@@ -3,7 +3,7 @@
 // is sandboxed into an origin that has no name (`null`), so a message to it can't name one either.
 
 import { EDITOR_PATH, EDITOR_VERSION } from "./editor-address.ts";
-import { FILE_KEY, PAGE_KEY } from "./frame-start.ts";
+import { DARK_KEY, FILE_KEY, NAME_KEY, PAGE_KEY, RUN_KEY } from "./frame-start.ts";
 import type { EditorPort } from "./sync.ts";
 
 /** How long the editor has to answer, in milliseconds. */
@@ -12,10 +12,14 @@ const ANSWER_WITHIN = 20_000;
 /** The origin a sandboxed frame's messages come from. */
 const OPAQUE = "null";
 
-/** Which page the editor shows. */
-export type PagePort = {
+/** What the page around the editor sets in it. */
+export type FramePort = {
 	/** The next load shows the diagram's page with the id `page`. */
 	turnTo(page: string): void;
+	/** Shows it dark or light. */
+	setDark(dark: boolean): void;
+	/** Does what draw.io's own button or menu item `action` does. */
+	run(action: "zoomIn" | "zoomOut" | "smartFit"): void;
 };
 
 /** What the editor says, as far as it is read here. */
@@ -27,21 +31,34 @@ type Said = {
 	readonly message?: unknown;
 };
 
+/** A message of the embed protocol: its answer is the event of the same name. */
+type Message = { readonly action: string; readonly [key: string]: unknown };
+
 type Waiting = {
 	readonly event: string;
 	readonly done: (said: Said) => void;
 	readonly failed: (error: Error) => void;
 };
 
-/** The editor's settings: files stay plain XML that diffs, and its own dialogs about saving stay away. */
-const CONFIG = { compressXml: false, override: false };
+/**
+ * The editor's settings: files stay plain XML that diffs, its own dialogs about saving stay away, and so does what a
+ * page without an origin can't do: printing and PDFs draw into a window of their own, the shortcuts are a page.
+ */
+const CONFIG = {
+	compressXml: false,
+	override: false,
+	hideMenuItems: ["print", "exportPdf", "keyboardShortcuts"],
+	passThroughKeys: [{ key: "p", ctrl: true }],
+};
 
 /** Listens to the editor in `frame` until the returned function is called. */
 export function openEditor(options: {
 	readonly frame: HTMLIFrameElement;
 	readonly editable: boolean;
+	/** The open file's name without its extension. */
+	readonly name: string;
 	/** The editor is up, at each load of the frame. */
-	readonly onReady: (editor: EditorPort & PagePort) => void;
+	readonly onReady: (editor: EditorPort & FramePort) => void;
 	/** The person changed the diagram: what it is now. */
 	readonly onEdit: (xml: string) => void;
 	/** What an answer that didn't come says. */
@@ -50,15 +67,19 @@ export function openEditor(options: {
 	const { frame } = options;
 	const waiting = new Map<number, Waiting>();
 	let asked = 0;
+	/** The first and last question asked together: an edit heard between their answers is what they did, no person's. */
+	let change: { readonly from: number; readonly to: number } | undefined;
+	let changing = false;
+	const tell = (message: object) => frame.contentWindow?.postMessage(message, "*");
 	const post = (message: object) => frame.contentWindow?.postMessage(JSON.stringify(message), "*");
 	const dropAll = () => {
+		changing = false;
 		for (const { failed } of waiting.values()) failed(new Error(options.noAnswer()));
 		waiting.clear();
 	};
-	/** Posts `message`; answers the `event` that carries it back. */
-	const ask = (message: object, event: string) =>
+	/** Awaits the `event` that carries question `id` back. */
+	const answerTo = (id: number, event: string) =>
 		new Promise<Said>((resolve, reject) => {
-			const id = ++asked;
 			const timer = setTimeout(() => {
 				waiting.delete(id);
 				reject(new Error(options.noAnswer()));
@@ -74,33 +95,47 @@ export function openEditor(options: {
 					reject(error);
 				},
 			});
-			post({ ...message, piRoam: id });
 		});
-	const diagram = async () => textOf((await ask({ action: "export", format: "xml" }, "export")).xml);
-	const load = async (xml: string) => {
-		const autosave = options.editable ? 1 : 0;
-		await ask({ action: "load", xml, autosave, noExitBtn: 1, noSaveBtn: 1 }, "load");
-		return diagram();
+	const ask = (message: Message) => {
+		const id = ++asked;
+		const answer = answerTo(id, message.action);
+		post({ ...message, piRoam: id });
+		return answer;
 	};
-	const editor: EditorPort & PagePort = {
-		load,
+	/** Asks all `messages` in one go. */
+	const askTogether = async (...messages: readonly Message[]) => {
+		const all = messages.map((message) => ({ ...message, piRoam: ++asked }));
+		change = { from: all[0]!.piRoam, to: all.at(-1)!.piRoam };
+		const answers = Promise.all(all.map(({ piRoam, action }) => answerTo(piRoam, action)));
+		tell({ [RUN_KEY]: all.map((message) => JSON.stringify(message)) });
+		return answers;
+	};
+	const diagram: Message = { action: "export", format: "xml" };
+	const loading = (xml: string): Message => {
+		return { action: "load", xml, autosave: options.editable ? 1 : 0, noExitBtn: 1, noSaveBtn: 1 };
+	};
+	const editor: EditorPort & FramePort = {
+		load: async (xml) => {
+			const [, after] = await askTogether(loading(xml), diagram);
+			return textOf(after!.xml);
+		},
 		apply: async (from, to) => {
 			// The editor merges against what it was last given, not what it shows: told that first, `to` is a change of it.
-			const [before, , merged] = await Promise.all([
-				diagram(),
-				ask({ action: "merge", xml: from }, "merge"),
-				ask({ action: "merge", xml: to }, "merge"),
-			]);
-			return { before, after: merged.error ? await load(to) : await diagram() };
+			const merging = [from, to].map((xml): Message => ({ action: "merge", xml }));
+			let said = await askTogether(diagram, ...merging, diagram);
+			if (said[2]!.error) said = await askTogether(diagram, loading(to), diagram);
+			return { before: textOf(said[0]!.xml), after: textOf(said.at(-1)!.xml) };
 		},
 		svg: async () => {
-			const data = textOf((await ask({ action: "export", format: "xmlsvg" }, "export")).data);
+			const data = textOf((await ask({ action: "export", format: "xmlsvg" })).data);
 			const packed = /^data:image\/svg\+xml;base64,(.+)$/s.exec(data)?.[1];
 			if (packed === undefined) throw new Error(options.noAnswer());
 			return new TextDecoder().decode(Uint8Array.from(atob(packed), (char) => char.charCodeAt(0)));
 		},
 		saved: () => void post({ action: "status", modified: false }),
-		turnTo: (page) => void frame.contentWindow?.postMessage({ [PAGE_KEY]: page }, "*"),
+		turnTo: (page) => void tell({ [PAGE_KEY]: page }),
+		setDark: (dark) => void tell({ [DARK_KEY]: dark }),
+		run: (actionName) => void post({ action: "invokeAction", actionName }),
 	};
 	/** The load a `load` event answers: it is the one event that doesn't carry its message. */
 	const firstLoad = () => [...waiting].find(([, { event }]) => event === "load")?.[0];
@@ -117,14 +152,17 @@ export function openEditor(options: {
 		if (said.event === "configure") return post({ action: "configure", config: CONFIG });
 		if (said.event === "init") {
 			dropAll();
+			tell({ [NAME_KEY]: options.name });
 			return options.onReady(editor);
 		}
 		if ((said.event === "autosave" || said.event === "save") && typeof said.xml === "string")
-			return options.onEdit(said.xml);
+			return changing ? undefined : options.onEdit(said.xml);
 		const id = idOf(said) ?? (said.event === "load" ? firstLoad() : undefined);
 		const answered = id === undefined ? undefined : waiting.get(id);
 		if (id === undefined || answered === undefined || answered.event !== said.event) return;
 		waiting.delete(id);
+		if (id === change?.from) changing = true;
+		if (id === change?.to) changing = false;
 		answered.done(said);
 	};
 	window.addEventListener("message", heard);

@@ -37,6 +37,17 @@
 	box-sizing: border-box;
 }
 
+/* At the bar's end, whatever is before it. */
+.zoom {
+	display: flex;
+	margin-inline-start: auto;
+}
+
+/* What draw.io says until it has a diagram, that it loads one, isn't so of a file that can't be read. */
+.frame[data-blank] {
+	visibility: hidden;
+}
+
 /* A phone's header sits above the tabs. */
 .frame[data-narrow] {
 	block-size: max(20rem, calc(100dvh - 11.5rem));

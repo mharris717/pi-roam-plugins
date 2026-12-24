@@ -19,9 +19,12 @@ export type FilePort = {
 
 /** The editor, answering its diagram as it spells it. */
 export type EditorPort = {
-	/** Shows `xml`, whatever it showed before. */
+	/** Shows `xml`, whatever it showed before; answers it with nothing drawn in between, as `apply` does. */
 	load(xml: string): Promise<string>;
-	/** Turns `from` into `to` around the person's selection and undo; `before` is what it showed just before. */
+	/**
+	 * Turns `from` into `to` around the person's selection and undo; `before` is what it showed just before, `after` just
+	 * after. Nothing the person draws falls between the two, and the change itself is not told as an edit of theirs.
+	 */
 	apply(from: string, to: string): Promise<{ readonly before: string; readonly after: string }>;
 	/** Its diagram drawn as an SVG that holds it. */
 	svg(): Promise<string>;
@@ -47,6 +50,7 @@ export const LOOK_EVERY = 2000;
 export class DiagramSync {
 	readonly #file: FilePort;
 	readonly #editable: boolean;
+	readonly #blank: DiagramFile["kind"];
 	readonly #onState: (state: SyncState) => void;
 	#editor: EditorPort | undefined;
 	/** The file as last read or written, and the stamp that reading had. */
@@ -69,10 +73,13 @@ export class DiagramSync {
 	constructor(options: {
 		readonly file: FilePort;
 		readonly editable: boolean;
+		/** What an empty file becomes. */
+		readonly blank?: DiagramFile["kind"];
 		readonly onState: (state: SyncState) => void;
 	}) {
 		this.#file = options.file;
 		this.#editable = options.editable;
+		this.#blank = options.blank ?? "xml";
 		this.#onState = options.onState;
 	}
 
@@ -198,7 +205,7 @@ export class DiagramSync {
 		const text = await this.#file.read();
 		if (this.#theirs === undefined || text !== this.#text) {
 			try {
-				this.#theirs = await readDiagram(text);
+				this.#theirs = await readDiagram(text, this.#blank);
 			} catch (error) {
 				// Half-written, or an agent's slip: said, and read again once it is written again.
 				this.#theirs = undefined;
@@ -223,6 +230,8 @@ export class DiagramSync {
 		} else {
 			const applied = await editor.apply(writeDiagram(from), writeDiagram(target));
 			after = applied.after;
+			// `before` has every edit told until now; one told from here on was made in what the editor shows now.
+			this.#edited = undefined;
 			const before = (await readDiagram(applied.before))!.root;
 			target = mergeDiagrams(from, before, target);
 		}

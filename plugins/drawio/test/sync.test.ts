@@ -5,7 +5,7 @@ import { DiagramSync, type EditorPort, type SyncState } from "../sync.ts";
 import { file, shape, svg } from "./diagrams.ts";
 
 /** A file and an editor in memory, joined by a sync: what the person and the agent do to them. */
-function world(text: string | undefined, options: { editable?: boolean } = {}) {
+function world(text: string | undefined, options: { editable?: boolean; blank?: "svg" } = {}) {
 	let version = 1;
 	const w = {
 		text,
@@ -69,6 +69,7 @@ function world(text: string | undefined, options: { editable?: boolean } = {}) {
 			},
 		},
 		editable: options.editable ?? true,
+		...(options.blank === undefined ? {} : { blank: options.blank }),
 		onState: (state) => w.states.push(state),
 	});
 	open.push(sync);
@@ -81,7 +82,7 @@ afterEach(async () => {
 });
 
 /** An opened file. */
-async function opened(text: string, options: { editable?: boolean } = {}) {
+async function opened(text: string, options: { editable?: boolean; blank?: "svg" } = {}) {
 	const made = world(text, options);
 	made.sync.attach(made.editor);
 	await made.sync.look();
@@ -240,6 +241,32 @@ describe("a diagram file and its editor", () => {
 		await sync.close();
 		assert.match(w.text!, /<g>drawn<\/g>/);
 		await holds(w.text, file(shape("a", "A", 9)));
+	});
+
+	it("keeps an agent's edit where the person's reached the editor in that moment and was told as well", async () => {
+		const { w, sync } = await opened(A);
+		w.beforeApply = () => {
+			w.beforeApply = undefined;
+			w.draw(file(shape("a", "A", 70)));
+		};
+		w.agent(file(shape("a", "Renamed")));
+		await sync.look();
+		await sync.look();
+		await holds(w.text, file(shape("a", "Renamed", 70)));
+	});
+
+	it("saves what is drawn in an empty SVG file as an SVG, also as it closes", async () => {
+		const { w, sync } = await opened("", { blank: "svg" });
+		assert.equal(w.text, "");
+		w.draw(A);
+		await sync.look();
+		assert.match(w.text!, /^<svg[\s\S]*<g>drawn<\/g>/);
+		await holds(w.text, A);
+		const other = await opened("", { blank: "svg" });
+		other.w.draw(A);
+		await other.sync.close();
+		assert.match(other.w.text!, /^<svg/);
+		await holds(other.w.text, A);
 	});
 
 	it("says a picture without a diagram is one", async () => {

@@ -18,8 +18,16 @@ export default defineFacet((_host, self) => {
 	fileViewer(self, {
 		viewer: drawioPlugin.id("diagram"),
 		title: messages.message("viewer"),
-		// A viewer is found by a name's last extension, so `.drawio.svg` is `svg`: one without a diagram shows as a picture.
-		extensions: ["drawio", "dio", "svg"],
+		extensions: ["drawio", "dio"],
+		holds: "text",
+		component: DiagramViewer,
+	});
+	// A viewer is found by a name's last extension, so `.drawio.svg` is `svg`. One without a diagram shows as a picture:
+	// its choice in the viewers menu is named for both.
+	fileViewer(self, {
+		viewer: drawioPlugin.id("drawing"),
+		title: messages.message("drawing"),
+		extensions: ["svg"],
 		holds: "text",
 		component: DiagramViewer,
 	});

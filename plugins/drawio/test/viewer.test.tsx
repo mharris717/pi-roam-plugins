@@ -7,7 +7,7 @@ import { type PageStandIns, pageStandIns } from "@earendil-works/pi-roam/v1/test
 import type { ViewedFile, ViewerStatus } from "@earendil-works/pi-roam/v1/web/files";
 import { waitFor } from "@testing-library/dom";
 import { EDITOR_PATH, EDITOR_VERSION } from "../editor-address.ts";
-import { FILE_KEY, PAGE_KEY } from "../frame-start.ts";
+import { DARK_KEY, FILE_KEY, NAME_KEY, PAGE_KEY, RUN_KEY } from "../frame-start.ts";
 import { DiagramViewer } from "../viewer.tsx";
 import { file, shape, svg } from "./diagrams.ts";
 
@@ -124,32 +124,43 @@ async function editor() {
 		sent: [] as string[],
 		files: [] as { [FILE_KEY]: number; file?: Blob }[],
 		pages: [] as string[],
+		names: [] as string[],
+		dark: [] as boolean[],
+		actions: [] as string[],
 	};
 	const speaker = {
-		postMessage: (text: string | (typeof held.files)[number] | { [PAGE_KEY]: string }) => {
-			if (typeof text !== "string")
-				return void (PAGE_KEY in text ? held.pages.push(text[PAGE_KEY]) : held.files.push(text));
-			const message = JSON.parse(text) as { action: string; xml?: string; format?: string };
-			held.sent.push(message.action);
-			queueMicrotask(() => {
-				if (message.action === "load") {
-					held.shown = message.xml!;
-					say({ event: "load" });
-				} else if (message.action === "merge") {
-					held.shown = message.xml!;
-					say({ event: "merge", message });
-				} else if (message.action === "export")
-					say(
-						message.format === "xml"
-							? { event: "export", xml: held.shown, message }
-							: {
-									event: "export",
-									data: `data:image/svg+xml;base64,${btoa(svg(held.shown, "<g>new</g>"))}`,
-									message,
-								},
-					);
-			});
+		postMessage: (told: unknown) => {
+			if (typeof told === "string") return queueMicrotask(() => hear(told));
+			const text = told as Record<string, never>;
+			if (RUN_KEY in text) queueMicrotask(() => (text[RUN_KEY] as string[]).forEach(hear));
+			else if (PAGE_KEY in text) held.pages.push(text[PAGE_KEY]);
+			else if (NAME_KEY in text) held.names.push(text[NAME_KEY]);
+			else if (DARK_KEY in text) held.dark.push(text[DARK_KEY]);
+			else held.files.push(text as unknown as (typeof held.files)[number]);
 		},
+	};
+	const hear = (text: string) => {
+		const message = JSON.parse(text) as { action: string; xml?: string; format?: string; actionName?: string };
+		held.sent.push(message.action);
+		if (message.action === "invokeAction") held.actions.push(message.actionName!);
+		else if (message.action === "load") {
+			held.shown = message.xml!;
+			say({ event: "load" });
+		} else if (message.action === "merge") {
+			// The real one tells its own change as an edit too.
+			if (held.shown !== message.xml) say({ event: "autosave", xml: message.xml });
+			held.shown = message.xml!;
+			say({ event: "merge", message });
+		} else if (message.action === "export")
+			say(
+				message.format === "xml"
+					? { event: "export", xml: held.shown, message }
+					: {
+							event: "export",
+							data: `data:image/svg+xml;base64,${btoa(svg(held.shown, "<g>new</g>"))}`,
+							message,
+						},
+			);
 	};
 	// jsdom loads no frame: the window in it is the test's.
 	Object.defineProperty(frame, "contentWindow", { configurable: true, value: speaker });
@@ -231,6 +242,43 @@ it("shows an agent's edit of the open file", async () => {
 	assert.ok(drawio.held.sent.includes("merge"));
 });
 
+it("doesn't take an agent's edit, told by the editor as a change, for the person's", async () => {
+	await viewing("a.drawio", file(shape("a", "Shop")));
+	const drawio = await editor();
+	drawio.start();
+	await waitFor(() => assert.equal(status(), "Saved"));
+	const next = file(shape("a", "Shop"), shape("b", "Queue"));
+	disk = next;
+	version++;
+	await waitFor(() => assert.match(drawio.held.shown, /Queue/), { timeout: 4000 });
+	const merged = drawio.held.sent.lastIndexOf("merge");
+	await waitFor(() => assert.ok(drawio.held.sent.indexOf("status", merged) !== -1), { timeout: 200 });
+	assert.deepEqual(drawio.held.sent.slice(merged - 2, merged + 2), ["export", "merge", "merge", "export"]);
+	assert.equal(disk, next);
+});
+
+it("tells the editor the file's name and Pi Roam's own scheme", async () => {
+	await viewing("shop.drawio.svg", "");
+	const drawio = await editor();
+	assert.equal(new URL(drawio.frame.src).searchParams.get(DARK_KEY), "0");
+	drawio.start();
+	await waitFor(() => assert.equal(status(), "Saved"));
+	assert.deepEqual(drawio.held.names, ["shop"]);
+	document.documentElement.dataset["colorScheme"] = "dark";
+	await waitFor(() => assert.equal(drawio.held.dark.at(-1), true));
+	drawio.draw(file(shape("a", "Shop")));
+	await waitFor(() => assert.match(disk, /^<svg/));
+});
+
+it("zooms for a reader", async () => {
+	const standIns = await viewing("a.drawio", file(shape("a", "Shop")), "read");
+	const drawio = await editor();
+	drawio.start();
+	for (const name of ["Zoom in", "Zoom out", "Fit"])
+		await standIns.user.click(await standIns.screen.findByRole("button", { name }));
+	await waitFor(() => assert.deepEqual(drawio.held.actions, ["zoomIn", "zoomOut", "smartFit"]));
+});
+
 it("is a viewer that never saves with Read alone", async () => {
 	const before = file(shape("a", "Shop"));
 	await viewing("a.drawio", before, "read");
@@ -280,6 +328,8 @@ it("says why a save was refused and saves at Try again", async () => {
 it("says where a file breaks, without an editor up", async () => {
 	await viewing("a.drawio", "<mxfile>\n<diagram>");
 	await waitFor(() => assert.match(said(), /line 2/));
+	const frame = document.querySelector("[data-drawio-frame]")!;
+	assert.ok(frame.hasAttribute("data-blank"), "draw.io's own word that it loads is hidden");
 	assert.equal(disk, "<mxfile>\n<diagram>");
 });
 

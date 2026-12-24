@@ -6,7 +6,7 @@ import { frameAddress } from "../editor-address.ts";
 import { placeOf } from "../file-port.ts";
 import { mergeDiagrams } from "../merge.ts";
 import { parseXml, writeXml, XmlError } from "../xml.ts";
-import { connector, file, model, packed, shape, svg } from "./diagrams.ts";
+import { connector, data, file, model, packed, shape, svg } from "./diagrams.ts";
 
 const read = async (text: string) => (await readDiagram(text))!.root;
 
@@ -65,6 +65,15 @@ describe("diagram files", () => {
 		assert.equal(await readDiagram('<svg xmlns="http://www.w3.org/2000/svg"><rect/></svg>'), undefined);
 	});
 
+	it("makes an empty SVG file one that holds the diagram", async () => {
+		const blank = await readDiagram("", "svg");
+		assert.equal(blank?.kind, "svg");
+		const root = await read(file(shape("a", "A")));
+		const again = await readDiagram(withDiagram("", root));
+		assert.equal(again?.kind, "svg");
+		assert.ok(same(root, again.root));
+	});
+
 	it("refuses what is no diagram and damaged data", async () => {
 		await assert.rejects(readDiagram("<html></html>"), DiagramError);
 		await assert.rejects(readDiagram("<mxfile><diagram>not*base64</diagram></mxfile>"), /damaged/);
@@ -96,6 +105,12 @@ describe("diagram files", () => {
 		assert.ok(same(was, await read(noted)));
 		assert.ok(!same(was, await read(file(shape("a", "B")))));
 	});
+
+	it("counts a text that only looks like the same number as a change", async () => {
+		const service = (label: string, version: string) => file(data("a", label, `version="${version}"`));
+		assert.ok(!same(await read(service("7", "1")), await read(service("7", "1.0"))));
+		assert.ok(!same(await read(service("7", "1")), await read(service("007", "1"))));
+	});
 });
 
 describe("merging", () => {
@@ -122,6 +137,26 @@ describe("merging", () => {
 		);
 		assert.match(text, /value="Mine"/);
 		assert.doesNotMatch(text, /value="Theirs"/);
+	});
+
+	it("keeps a shape's data from one side and its move from the other", async () => {
+		const withData = file(data("a", "A", 'owner="x"'), shape("b", "B"));
+		const moved = file(shape("a", "A", 400), shape("b", "B"));
+		const both = await read(file(data("a", "A", 'owner="x"', 400), shape("b", "B")));
+		for (const [ours, theirs] of [
+			[withData, moved],
+			[moved, withData],
+		] as const) {
+			const text = await merge(base, ours, theirs);
+			assert.ok(same(both, await read(text)), text);
+			assert.deepEqual((await validate(text)).findings, []);
+		}
+	});
+
+	it("takes a shape's data away with the other side's move kept", async () => {
+		const was = file(data("a", "A", 'owner="x"'));
+		const text = await merge(was, file(shape("a", "A")), file(data("a", "A", 'owner="x"', 400)));
+		assert.ok(same(await read(file(shape("a", "A", 400))), await read(text)), text);
 	});
 
 	it("takes a deletion, unless the other side changed the cell", async () => {
@@ -278,6 +313,13 @@ describe("inspect", () => {
 		assert.deepEqual(page!.connectors, [{ id: "e", label: "", source: "a", target: "o" }]);
 	});
 
+	it("says an empty text holds no diagram", async () => {
+		const { valid, findings } = await validate(" \n");
+		assert.equal(valid, false);
+		assert.match(findings[0]!.message, /empty/);
+		await assert.rejects(inspect(""), /empty/);
+	});
+
 	it("bounds a page's cells", async () => {
 		const [page] = await inspect(file(...Array.from({ length: 510 }, (_, at) => shape(`s${at}`, "S"))));
 		assert.equal(page!.shapes.length, 500);
@@ -288,7 +330,7 @@ describe("inspect", () => {
 describe("addresses", () => {
 	it("asks for the editor, or its viewer where nothing may change", () => {
 		const asked = (editable: boolean, locale?: string) =>
-			new URL(frameAddress({ editable, narrow: false, locale }), "http://box").searchParams;
+			new URL(frameAddress({ editable, narrow: false, dark: false, locale }), "http://box").searchParams;
 		const edit = asked(true, "pt-BR");
 		assert.deepEqual(
 			["embed", "proto", "stealth", "chrome", "lang"].map((name) => edit.get(name)),

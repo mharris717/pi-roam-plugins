@@ -101,6 +101,8 @@ export async function inspect(text: string): Promise<readonly PageOutline[]> {
 }
 
 async function diagramOf(text: string) {
+	// draw.io opens an empty file as a blank page, but an agent that checks one lost what it meant to check.
+	if (text.trim() === "") throw new DiagramError("The text is empty: it holds no diagram.");
 	const diagram = await readDiagram(text);
 	if (diagram === undefined) throw new DiagramError("This SVG holds no diagram: its <svg> has no content attribute.");
 	return diagram;

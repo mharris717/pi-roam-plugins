@@ -25,10 +25,13 @@ function blankModel(): XmlElement {
 	return element("mxGraphModel", [], [element("root", [], cells)]);
 }
 
-/** The diagram `text` holds; `undefined` for an SVG that holds none. An empty file is a blank diagram. */
-export async function readDiagram(text: string): Promise<DiagramFile | undefined> {
+/** How an SVG starts that holds a diagram and no picture yet. */
+const BLANK_SVG = '<svg xmlns="http://www.w3.org/2000/svg" width="1" height="1" content=""></svg>\n';
+
+/** The diagram `text` holds; `undefined` for an SVG that holds none. An empty file is a blank diagram of kind `blank`. */
+export async function readDiagram(text: string, blank: DiagramFile["kind"] = "xml"): Promise<DiagramFile | undefined> {
 	if (text.length > DIAGRAM_MAX) throw new DiagramError("The diagram is larger than 16 MiB.");
-	if (text.trim() === "") return { kind: "xml", root: await plainFile(blankModel()) };
+	if (text.trim() === "") return { kind: blank, root: await plainFile(blankModel()) };
 	const top = parseXml(text, { rootOnly: true });
 	if (top.name !== "svg") return { kind: "xml", root: await plainFile(parseXml(text)) };
 	const content = top.attributes.get("content")?.trim() ?? "";
@@ -123,10 +126,13 @@ export function writeDiagram(root: XmlElement): string {
 	return `${writeXml(root)}\n`;
 }
 
-/** SVG `text` holding `root` in place of its diagram, its picture as it was. */
+/** SVG `text` holding `root` in place of its diagram, its picture as it was: none for an empty `text`. */
 export function withDiagram(text: string, root: XmlElement): string {
 	const content = writeDiagram(root).replace(/[&<>"\n]/g, (found) => `&#${found.charCodeAt(0)};`);
-	return text.replace(/(\scontent\s*=\s*)("[^"]*"|'[^']*')/, (_whole, name: string) => `${name}"${content}"`);
+	return (text.trim() === "" ? BLANK_SVG : text).replace(
+		/(\scontent\s*=\s*)("[^"]*"|'[^']*')/,
+		(_whole, name: string) => `${name}"${content}"`,
+	);
 }
 
 /** What draw.io notes in a file that is no change of the diagram: the program that saved it, and where it is scrolled. */
@@ -140,11 +146,14 @@ export function isNote(element: string, name: string): boolean {
 	return NOTES[element]?.has(name) === true;
 }
 
+/** The elements whose attributes are measures: `1.0` and `1` are one there, and two texts anywhere else. */
+const MEASURED: ReadonlySet<string> = new Set(["mxGeometry", "mxPoint", "mxRectangle", "mxGraphModel"]);
+
 const forms = new WeakMap<XmlElement, string>();
 
 /**
  * `node` in one spelling, equal for two that draw the same: attributes sorted, empty ones and a geometry's zeros left
- * out, numbers as numbers, and what isn't the diagram's (the saving program, the scroll position) dropped.
+ * out, measures as numbers, and what isn't the diagram's (the saving program, the scroll position) dropped.
  */
 export function canonical(node: XmlElement): string {
 	const known = forms.get(node);
@@ -158,7 +167,7 @@ export function canonical(node: XmlElement): string {
 		)
 		.map(([name, value]) => [
 			name,
-			/^-?\d+(?:\.\d+)?$/.test(value) && name !== "id" && name !== "value" ? String(Number(value)) : value,
+			MEASURED.has(node.name) && /^-?\d+(?:\.\d+)?$/.test(value) ? String(Number(value)) : value,
 		])
 		.sort(([a], [b]) => (a! < b! ? -1 : 1));
 	const form = JSON.stringify([node.name, attributes, node.text, node.children.map(canonical)]);

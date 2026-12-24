@@ -10,6 +10,18 @@ export const FILE_KEY = "piRoamFile";
 /** The key of the page's message that says which of the diagram's pages the next load shows: `{ [PAGE_KEY]: id }`. */
 export const PAGE_KEY = "piRoamPage";
 
+/**
+ * The key of the page's message with several of the embed protocol's: draw.io answers them all before anything else
+ * happens in its page, so no edit of the person's falls between two.
+ */
+export const RUN_KEY = "piRoamRun";
+
+/** The key of the page's message with the open file's name, which draw.io's exports are named after. */
+export const NAME_KEY = "piRoamName";
+
+/** The key of the page's message that says whether Pi Roam is dark now, and the address's parameter that says it first. */
+export const DARK_KEY = "piRoamDark";
+
 /** The stylesheets and scripts of draw.io's page, in its order. */
 const STYLES = ["styles/grapheditor.css"];
 const SCRIPTS = ["js/bootstrap.js", "js/main.js"];
@@ -27,6 +39,18 @@ export const FRAME_START = `(() => {
 		};
 		Object.defineProperty(window, name, { value: storage });
 	}
+
+	// The system's color scheme, to draw.io, is the one Pi Roam shows in.
+	const { matchMedia } = window;
+	const dark = new EventTarget();
+	const isDark = (value) => void Object.assign(dark, { matches: value, media: "(prefers-color-scheme: dark)" });
+	isDark(new URLSearchParams(location.search).get("${DARK_KEY}") === "1");
+	window.matchMedia = (query) => (query === dark.media ? dark : matchMedia.call(window, query));
+
+	// A window opened empty is of another origin than this page, which can't write into it: none opens, as where the
+	// browser blocks it, which draw.io says in its own words.
+	const { open: openWindow } = window;
+	window.open = (address = "", ...rest) => (String(address) === "" ? null : openWindow.call(window, address, ...rest));
 
 	const folder = new URL("./", location.href).href;
 	const page = location.pathname;
@@ -60,6 +84,23 @@ export const FRAME_START = `(() => {
 			urlParams["page-id"] = event.data.${PAGE_KEY};
 			return;
 		}
+		if (Array.isArray(event.data.${RUN_KEY})) {
+			event.stopImmediatePropagation();
+			const { source, origin } = event;
+			for (const data of event.data.${RUN_KEY}) dispatchEvent(new MessageEvent("message", { data, source, origin }));
+			return;
+		}
+		if (typeof event.data.${NAME_KEY} === "string") {
+			event.stopImmediatePropagation();
+			nameFiles(event.data.${NAME_KEY});
+			return;
+		}
+		if (typeof event.data.${DARK_KEY} === "boolean") {
+			event.stopImmediatePropagation();
+			isDark(event.data.${DARK_KEY});
+			dark.dispatchEvent(Object.assign(new Event("change"), { matches: dark.matches }));
+			return;
+		}
 		const asked = waiting.get(event.data.${FILE_KEY});
 		if (asked === undefined) return;
 		event.stopImmediatePropagation();
@@ -67,6 +108,21 @@ export const FRAME_START = `(() => {
 		if (event.data.file instanceof Blob) asked.resolve(URL.createObjectURL(event.data.file));
 		else asked.reject(new TypeError("draw.io has no file " + asked.name));
 	});
+
+	/** Names what draw.io exports after the file name: it takes an embedded diagram for one without a name. */
+	const nameFiles = (name) => {
+		const { getBaseFilename } = EditorUi.prototype;
+		EditorUi.prototype.getBaseFilename = function (...rest) {
+			const file = this.getCurrentFile();
+			if (file === null) return getBaseFilename.apply(this, rest);
+			file.getTitle = () => name;
+			try {
+				return getBaseFilename.apply(this, rest);
+			} finally {
+				delete file.getTitle;
+			}
+		};
+	};
 
 	const { setAttribute } = Element.prototype;
 	/** Gives element the file name as its src, or as what attribute says. */

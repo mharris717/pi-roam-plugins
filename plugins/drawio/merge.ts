@@ -32,6 +32,8 @@ function keyed(nodes: readonly XmlElement[]): ReadonlyMap<string, XmlElement> | 
 
 function merged(base: XmlElement | undefined, ours: XmlElement, theirs: XmlElement): XmlElement {
 	if (same(ours, theirs) || (base !== undefined && same(base, ours))) return theirs;
+	if (ours.name !== theirs.name && cellOf(ours) !== undefined && cellOf(theirs) !== undefined)
+		return mergedData(base, ours, theirs);
 	const attributes = new Map<string, string>();
 	for (const name of new Set([...theirs.attributes.keys(), ...ours.attributes.keys()])) {
 		const [was, mine, other] = [base, ours, theirs].map((node) => node?.attributes.get(name));
@@ -40,6 +42,28 @@ function merged(base: XmlElement | undefined, ours: XmlElement, theirs: XmlEleme
 	}
 	const text = ours.text === base?.text ? theirs.text : ours.text;
 	return { ...theirs, attributes, text, children: mergedChildren(base, ours, theirs) };
+}
+
+/**
+ * A cell that one side has with data of its own (an `object` around its `mxCell`) and the other without, put together
+ * with data; without, where one side took all of it away.
+ */
+function mergedData(base: XmlElement | undefined, ours: XmlElement, theirs: XmlElement): XmlElement {
+	const name = ours.name === "mxCell" ? theirs.name : ours.name;
+	const both = merged(base && withData(base, name), withData(ours, name), withData(theirs, name));
+	const had = base !== undefined && base.name !== "mxCell";
+	if (!had || [...both.attributes.keys()].some((key) => key !== "id" && key !== "label")) return both;
+	const cell = cellOf(both)!;
+	const own = [...both.attributes].map(([key, value]) => [key === "label" ? "value" : key, value] as const);
+	return { ...cell, attributes: new Map([...own, ...cell.attributes]) };
+}
+
+/** `node` as an element `name` around its `mxCell`, which has the cell's id and its label. */
+function withData(node: XmlElement, name: string): XmlElement {
+	if (node.name !== "mxCell") return { ...node, name };
+	const { id, value = "", ...rest } = Object.fromEntries(node.attributes);
+	const attributes = new Map([["label", value], ...(id === undefined ? [] : [["id", id] as const])]);
+	return { ...node, name, attributes, children: [{ ...node, attributes: new Map(Object.entries(rest)) }] };
 }
 
 function mergedChildren(base: XmlElement | undefined, ours: XmlElement, theirs: XmlElement): readonly XmlElement[] {

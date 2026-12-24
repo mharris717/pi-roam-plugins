@@ -3,7 +3,7 @@
 // file is read and written as the person themselves (`file-port.ts`), kept in step both ways (`sync.ts`). With Read
 // alone it is draw.io's viewer. An SVG that holds no diagram shows as the picture it is.
 
-import { Button, Tabs, Text } from "@earendil-works/elanor-react";
+import { Button, IconButton, Tabs, Text } from "@earendil-works/elanor-react";
 import { Files } from "@earendil-works/pi-roam/v1/files";
 import {
 	ErrorLine,
@@ -14,9 +14,9 @@ import {
 	useNarrowViewport,
 } from "@earendil-works/pi-roam/v1/web";
 import type { FileViewerProps, ViewedFile } from "@earendil-works/pi-roam/v1/web/files";
-import { useCallback, useEffect, useEffectEvent, useLayoutEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useEffectEvent, useLayoutEffect, useRef, useState, useSyncExternalStore } from "react";
 import { FRAME_SANDBOX, frameAddress } from "./editor-address.ts";
-import { openEditor, type PagePort } from "./editor-frame.ts";
+import { type FramePort, openEditor } from "./editor-frame.ts";
 
 import { type FilePlace, filePort, placeOf } from "./file-port.ts";
 import { messages } from "./messages.ts";
@@ -30,6 +30,13 @@ const UP_WITHIN = 20_000;
 const RETRY_EVERY = 10_000;
 
 const ACCESS = ["access"] as const;
+
+/** A reader's zoom buttons, each drawn by its path. */
+const ZOOMS = [
+	{ action: "zoomOut", label: "zoomOut", path: "M4 10h12" },
+	{ action: "zoomIn", label: "zoomIn", path: "M4 10h12M10 4v12" },
+	{ action: "smartFit", label: "zoomFit", path: "M3 7V3h4M13 3h4v4M17 13v4h-4M7 17H3v-4" },
+] as const;
 
 /** The plugin's texts in the reader's language. */
 function useTexts() {
@@ -80,14 +87,19 @@ function Diagram(props: {
 	const frame = useRef<HTMLIFrameElement>(null);
 	const [state, setState] = useState<SyncState>({ kind: "loading" });
 	const [late, setLate] = useState(false);
+	/** Whether the editor has shown the diagram: without one it says it loads. */
+	const [shown, setShown] = useState(false);
 	const [pages, setPages] = useState<readonly DiagramPage[]>([]);
 	const [chosen, setChosen] = useState<string>();
 	const sync = useRef<DiagramSync>(undefined);
-	const editor = useRef<EditorPort & PagePort>(undefined);
+	const editor = useRef<EditorPort & FramePort>(undefined);
 	// The frame's address is chosen once: another width or language would load the editor anew.
 	const narrow = useNarrowViewport();
-	const [src] = useState(() => frameAddress({ editable, narrow, locale }));
+	const dark = useDark();
+	const [src] = useState(() => frameAddress({ editable, narrow, dark, locale }));
+	useEffect(() => editor.current?.setDark(dark), [dark]);
 	const { path } = file;
+	const { stem, svg } = nameOf(file.name);
 	const text = useEffectEvent((key: "refused" | "noAnswer") => t(key));
 	const port = useEffectEvent(() =>
 		filePort(
@@ -102,29 +114,33 @@ function Diagram(props: {
 		),
 	);
 	const plain = state.kind === "plain";
+	const isDark = useEffectEvent(() => dark);
 	const heard = useEffectEvent((now: SyncState) => {
 		setState(now);
+		if (now.kind === "saved") setShown(true);
 		const next = sync.current?.pages ?? [];
 		if (now.kind === "saved" && !samePages(pages, next)) setPages(next);
 	});
 	// Before the frame can say it is up: both are there from the commit that shows it.
 	useLayoutEffect(() => {
-		const made = new DiagramSync({ file: port(), editable, onState: heard });
+		const made = new DiagramSync({ file: port(), editable, blank: svg ? "svg" : "xml", onState: heard });
 		sync.current = made;
 		// The file is read while the editor still loads: a broken one, or a plain picture, says so at once.
 		void made.look();
 		return () => void made.close();
-	}, [editable]);
+	}, [editable, svg]);
 	useLayoutEffect(() => {
 		if (plain) return;
 		const timer = setTimeout(() => setLate(true), UP_WITHIN);
 		const close = openEditor({
 			frame: frame.current!,
 			editable,
+			name: stem,
 			onReady: (up) => {
 				clearTimeout(timer);
 				setLate(false);
 				editor.current = up;
+				up.setDark(isDark());
 				sync.current?.attach(up);
 			},
 			onEdit: (xml) => sync.current?.edited(xml),
@@ -134,7 +150,7 @@ function Diagram(props: {
 			clearTimeout(timer);
 			close();
 		};
-	}, [plain, editable]);
+	}, [plain, editable, stem]);
 	// Looked at on a clock while the page shows, and at once when the File pane reads the file anew.
 	const failed = state.kind === "failed";
 	useEffect(() => {
@@ -178,7 +194,7 @@ function Diagram(props: {
 					</Text>
 				)}
 				<ErrorLine text={problem} />
-				{/* The editor has its own; the viewer's hide in a bar this pane is too small for. */}
+				{/* The editor has its own pages and zoom; the viewer's hide until the pointer moves. */}
 				{editable || pages.length < 2 ? null : (
 					<Tabs.Root
 						className={styles.pages}
@@ -195,6 +211,25 @@ function Diagram(props: {
 						</Tabs.List>
 					</Tabs.Root>
 				)}
+				{editable || !shown ? null : (
+					<div className={styles.zoom}>
+						{ZOOMS.map(({ action, label, path }) => (
+							<IconButton
+								aria-label={t(label)}
+								data-drawio-zoom={action}
+								density="compact"
+								hierarchy="tertiary"
+								key={action}
+								onClick={() => editor.current?.run(action)}
+								title={t(label)}
+							>
+								<svg aria-hidden="true" fill="none" height="20" viewBox="0 0 20 20" width="20">
+									<path d={path} stroke="currentColor" strokeWidth="1.5" />
+								</svg>
+							</IconButton>
+						))}
+					</div>
+				)}
 				{failed ? (
 					<Button data-drawio-retry="" density="compact" hierarchy="secondary" onClick={retry}>
 						{t("retry")}
@@ -204,6 +239,7 @@ function Diagram(props: {
 			<iframe
 				allow="clipboard-read; clipboard-write; fullscreen"
 				className={styles.frame}
+				data-blank={!shown && (state.kind === "broken" || state.kind === "gone") ? "" : undefined}
 				data-drawio-frame=""
 				data-narrow={narrow ? "" : undefined}
 				ref={frame}
@@ -214,6 +250,35 @@ function Diagram(props: {
 			/>
 		</div>
 	);
+}
+
+/** The scheme Pi Roam shows in: the person's Theme preference, else the system's. */
+const SYSTEM_DARK = "(prefers-color-scheme: dark)";
+
+function isDarkNow(): boolean {
+	const chosen = document.documentElement.dataset["colorScheme"];
+	return chosen === undefined ? matchMedia(SYSTEM_DARK).matches : chosen === "dark";
+}
+
+function onDarkChange(changed: () => void): () => void {
+	const system = matchMedia(SYSTEM_DARK);
+	system.addEventListener("change", changed);
+	const chosen = new MutationObserver(changed);
+	chosen.observe(document.documentElement, { attributes: true, attributeFilter: ["data-color-scheme"] });
+	return () => {
+		system.removeEventListener("change", changed);
+		chosen.disconnect();
+	};
+}
+
+/** Whether Pi Roam shows dark. */
+function useDark(): boolean {
+	return useSyncExternalStore(onDarkChange, isDarkNow);
+}
+
+/** File name `name` without the extensions of a diagram's, and whether it is an SVG's. */
+function nameOf(name: string): { readonly stem: string; readonly svg: boolean } {
+	return { stem: name.replace(/(?:\.(?:drawio|dio))?(?:\.svg)?$/i, "") || name, svg: /\.svg$/i.test(name) };
 }
 
 function samePages(a: readonly DiagramPage[], b: readonly DiagramPage[]): boolean {

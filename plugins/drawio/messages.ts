@@ -6,6 +6,7 @@ import { drawioPlugin } from "./plugin.ts";
 export const messages = drawioPlugin.messages({
 	en: {
 		viewer: "Diagram",
+		drawing: "Drawing",
 		saved: "Saved",
 		saving: "Saving…",
 		viewOnly: "View only",
@@ -19,6 +20,9 @@ export const messages = drawioPlugin.messages({
 		noAnswer: "The diagram editor doesn't answer.",
 		noEditor: "The diagram editor doesn't start. Reload the page, or switch the viewer to Source to read the file.",
 		pages: "Pages",
+		zoomOut: "Zoom out",
+		zoomIn: "Zoom in",
+		zoomFit: "Fit",
 		noImage: "The picture can't be shown.",
 		editorTitle: (name: string) => `Diagram ${name}`,
 		kindTitle: "Draw.io",
@@ -29,6 +33,7 @@ export const messages = drawioPlugin.messages({
 	},
 	de: {
 		viewer: "Diagramm",
+		drawing: "Zeichnung",
 		saved: "Gespeichert",
 		saving: "Speichert…",
 		viewOnly: "Nur Ansicht",
@@ -42,6 +47,9 @@ export const messages = drawioPlugin.messages({
 		noAnswer: "Der Diagrammeditor antwortet nicht.",
 		noEditor: "Der Diagrammeditor startet nicht. Lade die Seite neu, oder zeige die Quelle der Datei.",
 		pages: "Seiten",
+		zoomOut: "Verkleinern",
+		zoomIn: "Vergrößern",
+		zoomFit: "Einpassen",
 		noImage: "Das Bild kann nicht angezeigt werden.",
 		editorTitle: (name: string) => `Diagramm ${name}`,
 		kindTitle: "Draw.io",
