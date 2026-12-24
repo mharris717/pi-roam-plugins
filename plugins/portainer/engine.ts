@@ -16,7 +16,7 @@ import {
 	toYaml,
 } from "./docker.ts";
 import type { ContainerRow, EnvironmentRow, StackRow } from "./rows.ts";
-import { RollbackFailure, recreate, type UpgradeDocker } from "./upgrade.ts";
+import { RollbackFailure, recreate, refuseIrreplaceable, type UpgradeDocker } from "./upgrade.ts";
 import type { WorkflowName, WorkflowParams } from "./workflows.ts";
 
 export interface EngineOptions {
@@ -163,9 +163,15 @@ export class PortainerEngine {
 		return this.#docker(env, `/containers/${seg(id)}/json`);
 	}
 
+	/** Adds the MAC address someone chose to `full`: Docker's API 1.52 and newer leave it out of an inspect, 1.44 doesn't. */
+	async #chosenMac(env: Environment, full: DockerJson): Promise<void> {
+		if (full.Config == null || full.Config.MacAddress) return;
+		const earlier = await this.#docker(env, `/v1.44/containers/${seg(String(full.Id))}/json`).catch(() => null);
+		if (earlier?.Config?.MacAddress) full.Config.MacAddress = earlier.Config.MacAddress;
+	}
+
 	#guardPortainer(row: DockerJson, act: string): void {
-		const labels = row.Labels ?? {};
-		if (row.IsPortainer !== true && !labels["io.portainer.server"] && !labels["io.portainer.agent"]) return;
+		if (!isPortainer(row)) return;
 		throw portainerError(
 			`${containerName(row)} is Portainer itself, and ${act} it would cut off the connection doing so. Do that on its host.`,
 		);
@@ -224,7 +230,7 @@ export class PortainerEngine {
 			}
 			if (stack.Status !== DEPLOYING) return stack;
 			if (now() > deadline)
-				throw portainerError(`${stack.Name} is still deploying. Check stack-list for its outcome.`);
+				throw portainerError(`${stack.Name} is still deploying. Check stack_list for its outcome.`);
 			await this.#sleep(1_000);
 		}
 	}
@@ -253,7 +259,7 @@ export class PortainerEngine {
 			if (stack.GitConfig != null) {
 				if (change.content !== undefined) {
 					throw portainerError(
-						`${stack.Name} is deployed from Git. Change its file there, then use stack-pull-and-update.`,
+						`${stack.Name} is deployed from Git. Change its file there, then use stack_pull_and_update.`,
 					);
 				}
 				const auth = stack.GitConfig.Authentication;
@@ -315,10 +321,15 @@ export class PortainerEngine {
 	async #upgrade(params: WorkflowParams<"container.upgrade">): Promise<unknown> {
 		const { env, row, id, name } = await this.#found(params);
 		this.#guardPortainer(row, "upgrading");
-		const project = row.Labels?.["com.docker.compose.project"];
+		const { swarmService, stack: project } = containerSummary(row);
+		if (swarmService !== null) {
+			throw portainerError(
+				`${name} is a task of the Swarm service ${swarmService}, and Swarm would replace it. Redeploy its stack with stack_pull_and_update, or update the service in Portainer.`,
+			);
+		}
 		if (project && params.allowStack !== true) {
 			throw portainerError(
-				`${name} belongs to the Compose stack ${project}. Use stack-pull-and-update, or pass \`allowStack: true\` to recreate only this container.`,
+				`${name} belongs to the Compose stack ${project}. Use stack_pull_and_update, or pass \`allowStack: true\` to recreate only this container.`,
 			);
 		}
 		// They name this container by id: the new one's would leave them without a network at their next start.
@@ -332,6 +343,8 @@ export class PortainerEngine {
 		}
 		return this.#options.exclusive(`container:${env.id}:${id}`, async () => {
 			const old = await this.#inspect(env, id);
+			refuseIrreplaceable(old);
+			await this.#chosenMac(env, old);
 			const image = params.image ?? String(old.Config?.Image ?? "");
 			const pulled = await this.#pull(env, image);
 			if (pulled.Id === old.Image && image === old.Config?.Image && params.force !== true) {
@@ -339,7 +352,7 @@ export class PortainerEngine {
 			}
 			const outcome = await recreate(this.#upgradeDocker(env), old, image, {
 				timeout: params.timeout,
-				waitMs: (params.wait ?? 20) * 1000,
+				waitMs: params.wait === undefined ? undefined : params.wait * 1000,
 				suffix: randomBytes(3).toString("hex"),
 			});
 			return { ...outcome, image, previousImageId: old.Image, imageId: pulled.Id };
@@ -468,7 +481,7 @@ export class PortainerEngine {
 			const rows: DockerJson[] = await this.#docker(env, "/containers/json", { query: { all: 1 } });
 			return rows
 				.map(containerSummary)
-				.filter((row) => unmanaged !== true || row.stack === null)
+				.filter((row) => unmanaged !== true || (row.stack === null && row.swarmService === null))
 				.sort((a, b) => a.name.localeCompare(b.name));
 		},
 		"container.resolve": async (params) => containerSummary((await this.#found(params)).row),
@@ -504,6 +517,7 @@ export class PortainerEngine {
 		"container.compose": async (params) => {
 			const { env, id, name } = await this.#found(params);
 			const full = await this.#inspect(env, id);
+			await this.#chosenMac(env, full);
 			const image = await this.#docker(env, `/images/${seg(String(full.Image))}/json`).catch(() => null);
 			return { container: name, content: composeOf(full, image, name) };
 		},
@@ -529,7 +543,7 @@ export class PortainerEngine {
 					signal: this.#options.signal,
 				},
 			);
-			const lines = parseLogs(body, config.Tty === true);
+			const lines = parseLogs(body, config.Tty === true, truncated);
 			return {
 				container: name,
 				id,
@@ -560,12 +574,14 @@ export class PortainerEngine {
 					...(params.workdir === undefined ? {} : { WorkingDir: params.workdir }),
 				},
 			});
+			const seconds = params.timeout ?? 60;
 			const { body, truncated } = await this.#client.bytes(
 				`/api/endpoints/${env.id}/docker/exec/${seg(String(made.Id))}/start`,
 				{
 					method: "POST",
 					body: { Detach: false, Tty: false },
-					timeoutMs: (params.timeout ?? 60) * 1000,
+					timeoutMs: seconds * 1000,
+					late: `The command didn't end within ${seconds} s. It keeps running in ${name}: stop it there, or restart the container.`,
 					maxBytes: MAX_EXEC_BYTES,
 					truncate: true,
 					signal: this.#options.signal,
@@ -656,7 +672,7 @@ export class PortainerEngine {
 					throw error;
 				}
 				throw portainerError(
-					`${image}'s registry needs a sign-in, which Portainer uses for pulls only. image-pull says whether the image changed.`,
+					`${image}'s registry needs a sign-in, which Portainer uses for pulls only. image_pull says whether the image changed.`,
 				);
 			}
 			const remoteDigest: string | null = remote?.Descriptor?.digest ?? null;
@@ -861,16 +877,32 @@ export function containerSummary(raw: DockerJson): ContainerRow {
 		health: !health || health === "none" ? null : String(health).replace("health: ", ""),
 		stack: labels["com.docker.compose.project"] ?? labels["com.docker.stack.namespace"] ?? null,
 		service: labels["com.docker.compose.service"] ?? null,
+		swarmService:
+			labels["com.docker.swarm.service.name"] ??
+			labels["com.docker.swarm.service.id"] ??
+			labels["com.docker.swarm.task.id"] ??
+			null,
 		ports: [
 			...new Set(
 				((raw.Ports ?? []) as DockerJson[])
 					.filter((port) => port.PublicPort)
-					.map((port) => `${port.PublicPort}:${port.PrivatePort}/${port.Type}`),
+					.map((port) => `${hostAddress(port.IP)}${port.PublicPort}:${port.PrivatePort}/${port.Type}`),
 			),
 		],
-		portainer: raw.IsPortainer === true || labels["io.portainer.server"] !== undefined,
+		portainer: isPortainer(raw),
 		createdAt: isoSeconds(raw.Created),
 	};
+}
+
+/** Portainer's own container or its agent's. */
+function isPortainer({ IsPortainer, Labels: labels }: DockerJson): boolean {
+	return IsPortainer === true || Boolean(labels?.["io.portainer.server"] || labels?.["io.portainer.agent"]);
+}
+
+/** The address a port is published on, before its number; nothing for every address. */
+function hostAddress(ip: string | undefined): string {
+	if (!ip || ip === "0.0.0.0" || ip === "::") return "";
+	return ip.includes(":") ? `[${ip}]:` : `${ip}:`;
 }
 
 function mountsOf(full: DockerJson) {
@@ -949,7 +981,29 @@ export function composeOf(full: DockerJson, image: DockerJson | null, name: stri
 		.map((mount) => `${mount.source}:${mount.destination}${mount.readOnly ? ":ro" : ""}`);
 	const mode = String(host.NetworkMode ?? "default");
 	const builtIn = /^(default|bridge|host|none|container:.*)$/.test(mode);
-	const networks = builtIn ? [] : Object.keys(full.NetworkSettings?.Networks ?? {});
+	const shortId = String(full.Id ?? "").slice(0, 12);
+	const networks = Object.fromEntries(
+		Object.entries((builtIn ? {} : (full.NetworkSettings?.Networks ?? {})) as Record<string, DockerJson>).map(
+			([network, settings]) => {
+				const aliases = ((settings.Aliases ?? []) as string[]).filter((alias) => alias !== shortId);
+				return [
+					network,
+					{
+						ipv4_address: settings.IPAMConfig?.IPv4Address || undefined,
+						ipv6_address: settings.IPAMConfig?.IPv6Address || undefined,
+						aliases: aliases.length > 0 ? aliases : undefined,
+					},
+				];
+			},
+		),
+	);
+	// Compose writes its own labels again.
+	const labels = Object.fromEntries(
+		Object.entries((config.Labels ?? {}) as Record<string, string>)
+			.filter(([key, value]) => !key.startsWith("com.docker.compose.") && defaults.Labels?.[key] !== value)
+			.map(([key, value]) => [key, value.replaceAll("$", "$$$$")]),
+	);
+	const filled = <T extends object>(map: T) => (Object.keys(map).length > 0 ? map : undefined);
 	const named = mounts.filter((mount) => mount.type === "volume").map((mount) => String(mount.source));
 	const some = <T>(list: readonly T[]) => (list.length > 0 ? list : undefined);
 	const external = (names: readonly string[]) =>
@@ -962,13 +1016,16 @@ export function composeOf(full: DockerJson, image: DockerJson | null, name: stri
 			[name]: {
 				image: config.Image,
 				container_name: name,
+				hostname: config.Hostname && config.Hostname !== shortId ? config.Hostname : undefined,
+				mac_address: config.MacAddress || undefined,
 				entrypoint: same(config.Entrypoint, defaults.Entrypoint) ? undefined : literal(config.Entrypoint),
 				command: same(config.Cmd, defaults.Cmd) ? undefined : literal(config.Cmd),
 				user: same(config.User, defaults.User) ? undefined : config.User || undefined,
-				environment: Object.keys(environment).length > 0 ? environment : undefined,
+				environment: filled(environment),
+				labels: filled(labels),
 				ports: some(ports),
 				volumes: some(volumes),
-				networks: some(networks),
+				networks: filled(networks),
 				network_mode: builtIn && !/^(default|bridge)$/.test(mode) ? mode : undefined,
 				restart: restart && restart !== "no" ? restart : undefined,
 				privileged: host.Privileged ? true : undefined,
@@ -980,6 +1037,6 @@ export function composeOf(full: DockerJson, image: DockerJson | null, name: stri
 			},
 		},
 		volumes: external(named),
-		networks: external(networks),
+		networks: external(Object.keys(networks)),
 	});
 }

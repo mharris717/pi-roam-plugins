@@ -53,6 +53,8 @@ export interface ContainerRow {
 	/** The Compose project or Swarm stack it belongs to. */
 	readonly stack: string | null;
 	readonly service: string | null;
+	/** The Swarm service whose task it is: Swarm replaces it, so it can't be upgraded by itself. */
+	readonly swarmService: string | null;
 	readonly ports: readonly string[];
 	/** Portainer's own container, which these workflows won't stop. */
 	readonly portainer: boolean;

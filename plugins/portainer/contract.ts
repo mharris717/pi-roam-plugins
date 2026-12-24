@@ -4,6 +4,7 @@
 import {
 	admin,
 	bool,
+	described,
 	editor,
 	type IdOf,
 	int,
@@ -56,10 +57,12 @@ export const WorkflowAnswer = obj({ result: unknown() });
 /** What a raw request takes. */
 export const REQUEST_FIELDS = {
 	method: oneOf("GET", "POST", "PUT", "PATCH", "DELETE"),
-	/** A Portainer API path, such as `/api/endpoints`. */
-	path: str({ min: 5, max: 2048 }),
-	query: opt(map(str({ max: 4096 }))),
-	body: opt(unknown()),
+	path: described(
+		str({ min: 5, max: 2048 }),
+		"A path under /api/, such as /api/endpoints/1/docker/containers/json, without its query.",
+	),
+	query: opt(described(map(str({ max: 4096 })), "The query's values by name, as text.")),
+	body: opt(described(unknown(), "The body, sent as JSON.")),
 };
 
 export const RequestCall = obj(REQUEST_FIELDS);

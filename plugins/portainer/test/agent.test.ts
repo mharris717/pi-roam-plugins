@@ -72,7 +72,7 @@ it("lets a session's agent read an endpoint from above, and operate one of its o
 
 	const text = harness.results().at(-1)?.text ?? "";
 	const answer = JSON.parse(text.slice(text.indexOf("{")));
-	assert.deepEqual(answer.containers, ["blog-web-1", "portainer", "proxy"]);
+	assert.deepEqual(answer.containers, ["blog-web-1", "portainer", "proxy", "svc.1.abc"]);
 	assert.deepEqual(answer.file, ["DB_PASSWORD"]);
 	assert.match(answer.above, /refused: .*not operate it/);
 	assert.equal(answer.own, "running");

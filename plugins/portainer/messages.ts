@@ -83,10 +83,15 @@ export const messages = portainerPlugin.messages({
 		upgrade: "Upgrade",
 		upgradeTitle: "Pull and upgrade?",
 		upgradeText: (name: string) =>
-			`${name} is recreated on its image's newest version. If the new container doesn't start, the old one comes back.`,
+			`${name} is recreated on its image's newest version. If the new container doesn't start or fails its health check, the old one comes back.`,
 		upgraded: (name: string) => `Upgraded ${name}.`,
 		upToDate: (name: string) => `${name} already runs its image's newest version.`,
 		rolledBack: (name: string, reason: string) => `${name} is back on its old image: ${reason}.`,
+		upgradeOneTitle: "Upgrade only this container?",
+		upgradeOneText: (name: string, project: string) =>
+			`${name} belongs to the Compose project ${project}, which Portainer doesn't manage. Only this container is recreated on its image's newest version. If it doesn't start or fails its health check, the old one comes back.`,
+		swarmTask: (service: string) => `Swarm service ${service}`,
+		usage: "Live use",
 		logs: "Logs",
 		logsOf: (name: string) => `Logs: ${name}`,
 		composeOf: (name: string) => `Compose file: ${name}`,

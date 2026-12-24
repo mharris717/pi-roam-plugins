@@ -85,10 +85,19 @@ export function demultiplex(bytes: Buffer, tty: boolean): StreamPart[] {
 
 const LOG_LINE = /^(\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d(?:\.\d+)?Z) ?(.*)$/;
 
-/** Reads log bytes requested with timestamps; a line without one belongs to the line before it. */
-export function parseLogs(bytes: Buffer, tty: boolean): LogLine[] {
+/**
+ * Reads log bytes requested with timestamps; a line without one belongs to the line before it. Bytes `cut` off in the
+ * middle of a line end with the last whole one, unless there is no other.
+ */
+export function parseLogs(bytes: Buffer, tty: boolean, cut = false): LogLine[] {
 	const lines: { time: string; stream: LogLine["stream"]; text: string }[] = [];
-	for (const { stream, text } of demultiplex(bytes, tty)) {
+	const parts = demultiplex(bytes, tty);
+	const last = parts.at(-1);
+	const whole = last === undefined ? -1 : last.text.lastIndexOf("\n");
+	if (cut && last !== undefined && (whole !== -1 || parts.length > 1)) {
+		parts.splice(-1, 1, { stream: last.stream, text: last.text.slice(0, whole + 1) });
+	}
+	for (const { stream, text } of parts) {
 		for (const raw of text.split("\n")) {
 			const line = raw.replace(/\r$/, "");
 			if (line === "") continue;
@@ -201,6 +210,8 @@ export function rebuildBody(old: DockerJson, oldImage: DockerJson | null, image:
 	const primary =
 		attached.find(({ name }) => name === mode || (mode === "default" && name === "bridge")) ?? attached[0];
 	const body: DockerJson = { ...config, HostConfig: host };
+	// Docker reports `Config.MacAddress` only for an address someone chose. Newer engines take it from the network alone.
+	if (primary !== undefined && config.MacAddress) primary.endpoint.MacAddress = config.MacAddress;
 	if (primary !== undefined) body.NetworkingConfig = { EndpointsConfig: { [primary.name]: primary.endpoint } };
 	return { body, networks: attached.filter((network) => network !== primary) };
 }

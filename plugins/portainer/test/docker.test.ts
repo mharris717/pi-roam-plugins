@@ -3,7 +3,7 @@ import { it } from "node:test";
 import { failureText } from "../client.ts";
 import { normaliseUrl } from "../contract.ts";
 import { demultiplex, nextSince, parseImage, parseLogs, rebuildBody, statsOf } from "../docker.ts";
-import { composeOf, diskUsage, environmentSummary, stackSummary } from "../engine.ts";
+import { composeOf, containerSummary, diskUsage, environmentSummary, stackSummary } from "../engine.ts";
 import { frame } from "./fake-portainer.ts";
 
 it("normalises Portainer addresses and refuses ones that carry secrets", () => {
@@ -160,6 +160,42 @@ it("works out what a container uses as `docker stats` does", () => {
 	});
 	assert.equal(statsOf({ ...sample, precpu_stats: {} }).cpuPercent, null, "nothing to compare with yet");
 	assert.equal(statsOf({}).memoryBytes, null);
+});
+
+it("keeps a chosen MAC address and leaves an assigned one behind", () => {
+	const old = {
+		HostConfig: { NetworkMode: "front" },
+		NetworkSettings: { Networks: { front: { MacAddress: "02:42:ac:1e:00:99" } } },
+	};
+	const endpointOf = (Config: object) =>
+		rebuildBody({ ...old, Config }, null, "app:2").body.NetworkingConfig.EndpointsConfig.front;
+	assert.deepEqual(endpointOf({ MacAddress: "02:42:ac:1e:00:99" }), { MacAddress: "02:42:ac:1e:00:99" });
+	assert.deepEqual(endpointOf({}), {});
+});
+
+it("ends cut-off logs with the last whole line", () => {
+	const bytes = Buffer.from("2026-12-23T10:00:01Z one\n2026-12-23T10:00:02Z tw");
+	assert.deepEqual(
+		parseLogs(bytes, true, true).map(({ text }) => text),
+		["one"],
+	);
+	assert.equal(parseLogs(bytes, true).length, 2);
+	assert.equal(parseLogs(Buffer.from("2026-12-23T10:00:01Z on"), true, true).length, 1, "never nothing at all");
+});
+
+it("names what a container row leaves open or can't do", () => {
+	const row = (raw: object) => containerSummary({ Id: "a", Names: ["/a"], ...raw });
+	const port = { PublicPort: 80, PrivatePort: 8080, Type: "tcp" };
+	const Ports = [
+		{ ...port, IP: "127.0.0.1" },
+		{ ...port, IP: "0.0.0.0" },
+		{ ...port, IP: "::" },
+		{ ...port, IP: "::1" },
+	];
+	assert.deepEqual(row({ Ports }).ports, ["127.0.0.1:80:8080/tcp", "80:8080/tcp", "[::1]:80:8080/tcp"]);
+	assert.equal(row({ Labels: { "io.portainer.agent": "true" } }).portainer, true);
+	assert.equal(row({ Labels: { "com.docker.swarm.service.name": "svc" } }).swarmService, "svc");
+	assert.equal(row({}).swarmService, null);
 });
 
 it("reads disk usage in both of Docker's shapes", () => {

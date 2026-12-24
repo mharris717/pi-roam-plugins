@@ -1,7 +1,20 @@
 // The Portainer workflows as data: each one's tick, parameters, and one-line description. The server facet checks and runs
 // them, the worker facet offers each as a typed Code Mode tool, and the page calls the same names.
 
-import { arr, bool, int, lit, map, obj, oneOf, opt, type Static, str, union } from "@earendil-works/pi-roam/v1";
+import {
+	arr,
+	bool,
+	described,
+	int,
+	lit,
+	map,
+	obj,
+	oneOf,
+	opt,
+	type Static,
+	str,
+	union,
+} from "@earendil-works/pi-roam/v1";
 
 /** The ticks that give workflows, from the least to the most. */
 export type WorkflowTick = "read" | "inspect" | "operate";
@@ -15,17 +28,41 @@ function workflow<const F extends Fields>(tick: WorkflowTick, description: strin
 
 const Name = str({ min: 1, max: 255 });
 const ImageRef = str({ min: 1, max: 512 });
-const Seconds = int({ min: 0, max: 600 });
+const stopSeconds = opt(
+	described(
+		int({ min: 0, max: 600 }),
+		"Seconds the container gets to stop before it is killed (default: its own, or 10).",
+	),
+);
+const wait = opt(
+	described(
+		int({ min: 3, max: 1800 }),
+		"Most seconds to wait for the new container to prove itself (default: what its health check allows, else 5).",
+	),
+);
+const forceUpgrade = opt(described(bool(), "Recreate it even when its image is already the newest."));
 const StringMap = map(str({ max: 4096 }));
+const labels = opt(described(StringMap, "Labels to set, by name."));
+const options = opt(described(StringMap, "Options of the driver, by name."));
+const network = described(Name, "The network's name or id.");
+const volume = described(Name, "The volume's name.");
+const image = described(ImageRef, "An image name with its tag, such as nginx:1.29; latest when no tag is given.");
 
 /** Which Portainer environment: its id or name; left out, the only Docker environment there is. */
-const environment = opt(union([int({ min: 1 }), Name]));
-const container = Name;
-const stack = union([int({ min: 1 }), Name]);
+const environment = opt(
+	described(
+		union([int({ min: 1 }), Name]),
+		"The environment's id or name. Leave out when there is one Docker environment.",
+	),
+);
+const container = described(Name, "The container's name, id, or the start of its id.");
+const stack = described(union([int({ min: 1 }), Name]), "The stack's id or name.");
 /** Destructive workflows take a literal `confirm: true`, so none runs from a call that only guessed its arguments. */
-const confirm = lit(true);
+const confirm = described(lit(true), "Always true: a person agreed to exactly this.");
 const StackEnv = arr(obj({ name: Name, value: str({ max: 32_768 }) }), { max: 500 });
-const ComposeText = str({ min: 1, max: 262_144 });
+const content = described(str({ min: 1, max: 262_144 }), "The whole Compose file as YAML text.");
+const prune = opt(described(bool(), "Also remove containers of services the file no longer has."));
+const allUnused = (what: string) => opt(described(bool(), what));
 
 export const WORKFLOWS = {
 	"endpoint.list": workflow("read", "Lists the Portainer environments with their status and container counts.", {}),
@@ -52,7 +89,12 @@ export const WORKFLOWS = {
 	"stack.create-standalone": workflow(
 		"operate",
 		"Creates a standalone Compose stack from file content and waits for its deployment.",
-		{ environment, name: str({ min: 1, max: 200 }), content: ComposeText, env: opt(StackEnv) },
+		{
+			environment,
+			name: described(str({ min: 1, max: 200 }), "The new stack's name, in lower case."),
+			content,
+			env: opt(described(StackEnv, "The variables the file refers to.")),
+		},
 	),
 	"stack.update": workflow(
 		"operate",
@@ -60,16 +102,18 @@ export const WORKFLOWS = {
 		{
 			environment,
 			stack,
-			content: ComposeText,
-			env: opt(StackEnv),
-			prune: opt(bool()),
-			pull: opt(bool()),
+			content,
+			env: opt(
+				described(StackEnv, "Replaces every variable. Leave out to keep them, as their values can't be read."),
+			),
+			prune,
+			pull: opt(described(bool(), "Pull the images again first.")),
 		},
 	),
 	"stack.pull-and-update": workflow(
 		"operate",
-		"Redeploys a stack as it is, pulling its images again. Prefer this over container-upgrade for stack containers.",
-		{ environment, stack, prune: opt(bool()) },
+		"Redeploys a stack as it is, pulling its images again. Prefer this over container_upgrade for stack containers.",
+		{ environment, stack, prune },
 	),
 	"stack.start": workflow("operate", "Starts a stopped stack.", { environment, stack }),
 	"stack.stop": workflow("operate", "Stops a running stack.", { environment, stack }),
@@ -82,7 +126,10 @@ export const WORKFLOWS = {
 	"container.list": workflow(
 		"read",
 		"Lists an environment's containers; `unmanaged: true` keeps only those outside any Compose project.",
-		{ environment, unmanaged: opt(bool()) },
+		{
+			environment,
+			unmanaged: opt(described(bool(), "Only containers outside any Compose project or Swarm service.")),
+		},
 	),
 	"container.resolve": workflow("read", "Finds one container by id, id prefix or name.", { environment, container }),
 	"container.inspect": workflow(
@@ -102,8 +149,13 @@ export const WORKFLOWS = {
 		{
 			environment,
 			container,
-			tail: opt(int({ min: 1, max: 2000 })),
-			since: opt(str({ pattern: "^[0-9]{1,12}(\\.[0-9]{1,9})?$" })),
+			tail: opt(described(int({ min: 1, max: 2000 }), "How many of the last lines (default 200).")),
+			since: opt(
+				described(
+					str({ pattern: "^[0-9]{1,12}(\\.[0-9]{1,9})?$" }),
+					"Only lines from this time on, in Unix seconds: an answer's `next`, as it came.",
+				),
+			),
 		},
 	),
 	"container.stats": workflow(
@@ -112,31 +164,36 @@ export const WORKFLOWS = {
 		{ environment, container },
 	),
 	"container.start": workflow("operate", "Starts a container.", { environment, container }),
-	"container.stop": workflow("operate", "Stops a container.", { environment, container, timeout: opt(Seconds) }),
-	"container.restart": workflow("operate", "Restarts a container.", { environment, container, timeout: opt(Seconds) }),
+	"container.stop": workflow("operate", "Stops a container.", { environment, container, timeout: stopSeconds }),
+	"container.restart": workflow("operate", "Restarts a container.", { environment, container, timeout: stopSeconds }),
 	"container.exec": workflow(
 		"operate",
 		"Runs one short, non-interactive command in a container (an argument list, no shell) and answers its output.",
 		{
 			environment,
 			container,
-			command: arr(str({ max: 32_768 }), { min: 1, max: 256 }),
-			user: opt(Name),
-			workdir: opt(str({ min: 1, max: 4096 })),
-			timeout: opt(int({ min: 1, max: 600 })),
+			command: described(
+				arr(str({ max: 32_768 }), { min: 1, max: 256 }),
+				"The program and its arguments, one per item.",
+			),
+			user: opt(described(Name, "Run as this user (default: the container's own).")),
+			workdir: opt(described(str({ min: 1, max: 4096 }), "The folder to run in.")),
+			timeout: opt(
+				described(int({ min: 1, max: 600 }), "Seconds to wait (default 60). The command runs on after that."),
+			),
 		},
 	),
 	"container.upgrade": workflow(
 		"operate",
-		"Pulls a standalone container's image and recreates the container, putting the old one back if the new one doesn't start.",
+		"Pulls a standalone container's image and recreates the container, putting the old one back if the new one stops or its health check doesn't pass.",
 		{
 			environment,
 			container,
-			image: opt(ImageRef),
-			timeout: opt(Seconds),
-			wait: opt(int({ min: 3, max: 300 })),
-			force: opt(bool()),
-			allowStack: opt(bool()),
+			image: opt(described(ImageRef, "Another image to move to (default: the container's own name and tag).")),
+			timeout: stopSeconds,
+			wait,
+			force: forceUpgrade,
+			allowStack: opt(described(bool(), "Upgrade one container of a Compose project by itself.")),
 		},
 	),
 	"container.upgrade-many": workflow(
@@ -144,81 +201,81 @@ export const WORKFLOWS = {
 		"Upgrades several standalone containers one after another, stopping at the first that could not be put back.",
 		{
 			environment,
-			containers: arr(container, { min: 1, max: 50 }),
-			timeout: opt(Seconds),
-			wait: opt(int({ min: 3, max: 300 })),
-			force: opt(bool()),
+			containers: described(arr(Name, { min: 1, max: 50 }), "Names or ids, in the order to upgrade them."),
+			timeout: stopSeconds,
+			wait,
+			force: forceUpgrade,
 		},
 	),
 	"container.delete": workflow(
 		"operate",
 		"Deletes a container; `force` also deletes a running one. Needs `confirm: true`, once a person agreed.",
-		{ environment, container, force: opt(bool()), confirm },
+		{ environment, container, force: opt(described(bool(), "Also delete it while it runs.")), confirm },
 	),
 
 	"image.list": workflow("read", "Lists an environment's images.", { environment }),
-	"image.inspect": workflow("inspect", "Reads one image's facts.", { environment, image: ImageRef }),
-	"image.pull": workflow("operate", "Pulls an image.", { environment, image: ImageRef }),
+	"image.inspect": workflow("inspect", "Reads one image's facts.", { environment, image }),
+	"image.pull": workflow("operate", "Pulls an image.", { environment, image }),
 	"image.update-check": workflow(
 		"inspect",
 		"Compares a local image with its registry's current digest, pulling nothing.",
-		{ environment, image: ImageRef },
+		{ environment, image },
 	),
 	"image.delete": workflow("operate", "Deletes an image. Needs `confirm: true`, once a person agreed.", {
 		environment,
-		image: ImageRef,
-		force: opt(bool()),
+		image,
+		force: opt(described(bool(), "Also when it has other tags or a stopped container uses it.")),
 		confirm,
 	}),
 	"image.prune": workflow(
 		"operate",
 		"Deletes dangling images, or every unused one with `allUnused`. Needs `confirm: true`, once a person agreed.",
-		{ environment, allUnused: opt(bool()), confirm },
+		{ environment, allUnused: allUnused("Every image no container uses, not only untagged ones."), confirm },
 	),
 
 	"network.list": workflow("read", "Lists an environment's networks.", { environment }),
 	"network.inspect": workflow("inspect", "Reads one network and the containers on it.", {
 		environment,
-		network: Name,
+		network,
 	}),
 	"network.create": workflow("operate", "Creates a network.", {
 		environment,
-		name: Name,
-		driver: opt(Name),
-		internal: opt(bool()),
-		attachable: opt(bool()),
-		ipv6: opt(bool()),
-		labels: opt(StringMap),
-		options: opt(StringMap),
+		name: described(Name, "The new one's name."),
+		driver: opt(described(Name, "bridge by default.")),
+		internal: opt(described(bool(), "Without a way out to other networks.")),
+		attachable: opt(described(bool(), "Lets plain containers join a Swarm network.")),
+		ipv6: opt(described(bool(), "Give addresses of IPv6 too.")),
+		labels,
+		options,
 	}),
 	"network.delete": workflow("operate", "Deletes a network. Needs `confirm: true`, once a person agreed.", {
 		environment,
-		network: Name,
+		network,
 		confirm,
 	}),
 
 	"volume.list": workflow("read", "Lists an environment's volumes.", { environment }),
 	"volume.inspect": workflow("inspect", "Reads one volume and the containers that use it.", {
 		environment,
-		volume: Name,
+		volume,
 	}),
 	"volume.create": workflow("operate", "Creates a volume.", {
 		environment,
-		name: Name,
-		driver: opt(Name),
-		labels: opt(StringMap),
-		options: opt(StringMap),
+		name: described(Name, "The new one's name."),
+		driver: opt(described(Name, "local by default.")),
+		labels,
+		options,
 	}),
 	"volume.delete": workflow("operate", "Deletes a volume and its data. Needs `confirm: true`, once a person agreed.", {
 		environment,
-		volume: Name,
-		force: opt(bool()),
+		volume,
+		force: opt(described(bool(), "Also when its driver no longer finds it.")),
 		confirm,
 	}),
 	"volume.prune": workflow(
 		"operate",
 		"Deletes unused anonymous volumes, or every unused one with `allUnused`. Needs `confirm: true`, once a person agreed.",
-		{ environment, allUnused: opt(bool()), confirm },
+		{ environment, allUnused: allUnused("Named volumes too, with their data."), confirm },
 	),
 } as const;
 
@@ -230,7 +287,7 @@ export const WORKFLOW_NAMES = Object.keys(WORKFLOWS) as WorkflowName[];
 /** A workflow's name as calls carry it. */
 export const WorkflowNameSchema = oneOf(...WORKFLOW_NAMES);
 
-/** A workflow's agent tool verb: `container.upgrade-many` is `container-upgrade-many`. */
+/** A workflow's agent tool verb: `container.upgrade-many` is `container-upgrade-many`, which scripts call as `container_upgrade_many`. */
 export function workflowVerb(name: WorkflowName): string {
 	return name.replace(".", "-");
 }

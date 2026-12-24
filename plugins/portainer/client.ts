@@ -17,6 +17,8 @@ export interface RequestOptions {
 	readonly body?: unknown;
 	readonly headers?: Readonly<Record<string, string>>;
 	readonly timeoutMs?: number;
+	/** What to say when that time is up, where "didn't answer" would leave something out. */
+	readonly late?: string;
 	readonly maxBytes?: number;
 	/** Past `maxBytes`: answer what came so far instead of failing. */
 	readonly truncate?: boolean;
@@ -150,7 +152,8 @@ export class PortainerClient {
 						)
 					: httpRequest(url, { method: options.method ?? "GET", headers }, onResponse);
 			const timer = setTimeout(() => {
-				finish(() => reject(portainerError(`Portainer didn't answer within ${Math.round(timeoutMs / 1000)} s.`)));
+				const seconds = Math.round(timeoutMs / 1000);
+				finish(() => reject(portainerError(options.late ?? `Portainer didn't answer within ${seconds} s.`)));
 				request.destroy();
 			}, timeoutMs);
 			const onAbort = () => {

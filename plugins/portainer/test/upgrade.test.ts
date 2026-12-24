@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { beforeEach, it } from "node:test";
-import { RollbackFailure, recreate, type UpgradeDocker } from "../upgrade.ts";
+import { healthWaitMs, RollbackFailure, recreate, type UpgradeDocker } from "../upgrade.ts";
 
 const OLD = {
 	Id: "old",
@@ -100,14 +100,34 @@ it("leaves a stopped container stopped", async () => {
 	assert.ok(!calls.some((call) => call.startsWith("start")));
 });
 
-it("waits for a health check, and accepts one still starting at the deadline", async () => {
+it("waits for a health check, and gives up one that never passes", async () => {
 	states = [
 		{ State: { Running: true, Health: { Status: "starting" } } },
 		{ State: { Running: true, Health: { Status: "healthy" } } },
 	];
 	assert.equal((await recreate(docker, OLD, "app:2", OPTIONS)).health, "healthy");
+	calls = [];
 	states = [{ State: { Running: true, Health: { Status: "starting" } } }];
-	assert.equal((await recreate(docker, OLD, "app:2", OPTIONS)).health, "starting");
+	const outcome = await recreate(docker, OLD, "app:2", OPTIONS);
+	assert.equal(outcome.status, "rolled-back");
+	assert.match(outcome.reason ?? "", /hadn't passed after 5 s/);
+	assert.deepEqual(calls.slice(-3), BACK);
+});
+
+it("gives a health check the time it allows itself when nobody says how long", async () => {
+	const seconds = (count: number) => count * 1e9;
+	const Healthcheck = { StartPeriod: seconds(60), Interval: seconds(10), Timeout: seconds(5), Retries: 2 };
+	assert.equal(healthWaitMs(Healthcheck), 95_000);
+	assert.equal(healthWaitMs({}), 185_000, "Docker's defaults");
+	assert.equal(healthWaitMs({ StartPeriod: seconds(3600) }), 600_000, "no longer than ten minutes");
+
+	const starting = { State: { Running: true, Health: { Status: "starting" } }, Config: { Healthcheck } };
+	states = [
+		...Array.from({ length: 80 }, () => starting),
+		{ ...starting, State: { Running: true, Health: { Status: "healthy" } } },
+	];
+	const outcome = await recreate(docker, OLD, "app:2", { ...OPTIONS, waitMs: undefined });
+	assert.deepEqual([outcome.status, outcome.health], ["upgraded", "healthy"]);
 });
 
 it("refuses containers it couldn't put back, touching nothing", async () => {

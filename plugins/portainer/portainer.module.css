@@ -182,6 +182,10 @@
 	overflow-wrap: anywhere;
 }
 
+.code [data-stream="stderr"] {
+	color: var(--semantic-color-text-negative);
+}
+
 .logTime {
 	margin-inline-end: var(--semantic-dimension-space-gap-small);
 	color: var(--semantic-color-text-secondary);

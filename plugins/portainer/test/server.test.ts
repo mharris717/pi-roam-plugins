@@ -254,7 +254,8 @@ it("refuses what would break the fleet, before anything changes", async () => {
 		const run = (workflow: "container.stop" | "container.delete" | "container.upgrade", params: DockerJson) =>
 			ref.run!({ workflow, params }, ctx);
 		await assert.rejects(run("container.stop", { container: "portainer" }), /Portainer itself/);
-		await assert.rejects(run("container.upgrade", { container: "blog-web-1" }), /stack-pull-and-update/);
+		await assert.rejects(run("container.upgrade", { container: "blog-web-1" }), /stack_pull_and_update/);
+		await assert.rejects(run("container.upgrade", { container: "svc.1.abc" }), /task of the Swarm service svc/);
 		await assert.rejects(run("container.delete", { container: "proxy" }), /confirm/);
 		await assert.rejects(run("container.stop", { container: "nope" }), /No container "nope" in local/);
 		await assert.rejects(

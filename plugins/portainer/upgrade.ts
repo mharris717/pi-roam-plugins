@@ -39,11 +39,25 @@ function words(error: unknown): string {
 	return error instanceof Error ? error.message : String(error);
 }
 
-/** Waits until container `id` counts as started, or throws why it doesn't; answers its health. */
-async function proveStarted(docker: UpgradeDocker, id: string, waitMs: number): Promise<string | null> {
+/** The longest wait for a health check nobody gave a wait for. */
+const MAX_HEALTH_WAIT_MS = 10 * 60_000;
+
+/** How long Docker takes at most to call a container unhealthy, by its health check `check` (times in nanoseconds). */
+export function healthWaitMs(check: DockerJson | null | undefined): number {
+	const ms = (value: unknown, otherwise: number) => (Number(value) > 0 ? Number(value) / 1e6 : otherwise);
+	const round = ms(check?.Interval, 30_000) + ms(check?.Timeout, 30_000);
+	const longest = ms(check?.StartPeriod, 0) + (check?.Retries || 3) * round;
+	return Math.min(MAX_HEALTH_WAIT_MS, longest + 5_000);
+}
+
+/**
+ * Waits until container `id` counts as started, or throws why it doesn't; answers its health. A health check has to
+ * pass: within `limitMs`, or the time it allows itself.
+ */
+async function proveStarted(docker: UpgradeDocker, id: string, limitMs: number | undefined): Promise<string | null> {
 	let waited = 0;
 	for (;;) {
-		const { State: state = {}, RestartCount: restarts = 0 } = await docker.inspect(id);
+		const { State: state = {}, RestartCount: restarts = 0, Config: config = {} } = await docker.inspect(id);
 		const health: string | null = state.Health?.Status ?? null;
 		if (state.Restarting === true || restarts > 0 || state.Running !== true) {
 			const why = state.Error ? `: ${state.Error}` : "";
@@ -51,29 +65,40 @@ async function proveStarted(docker: UpgradeDocker, id: string, waitMs: number): 
 		}
 		if (health === "unhealthy") throw new Error("the new container's health check failed");
 		if (health === "healthy") return health;
-		if ((health === null || health === "none") && waited >= Math.min(SETTLED_MS, waitMs)) return null;
-		// Still "starting" at the deadline: it runs, and its own health check allows it more time than was asked here.
-		if (waited >= waitMs) return health;
+		if (health === null || health === "none") {
+			if (waited >= Math.min(SETTLED_MS, limitMs ?? SETTLED_MS)) return null;
+		} else {
+			const allowed = limitMs ?? healthWaitMs(config.Healthcheck);
+			if (waited >= allowed) {
+				throw new Error(`the new container's health check hadn't passed after ${Math.round(allowed / 1000)} s`);
+			}
+		}
 		await docker.sleep(POLL_MS);
 		waited += POLL_MS;
 	}
 }
 
-export async function recreate(
-	docker: UpgradeDocker,
-	old: DockerJson,
-	image: string,
-	options: { readonly timeout?: number | undefined; readonly waitMs: number; readonly suffix: string },
-): Promise<UpgradeOutcome> {
+/** Refuses a container that couldn't be put back, before anything is pulled or changed. */
+export function refuseIrreplaceable(old: DockerJson): void {
 	const name = String(old.Name ?? "").replace(/^\//, "");
-	const oldId = String(old.Id);
-	const wasRunning = old.State?.Running === true;
 	if (old.HostConfig?.AutoRemove === true) {
 		throw portainerError(
 			`${name} removes itself when it stops (--rm), so it can't be put back. Recreate it by hand.`,
 		);
 	}
 	if (old.State?.Paused === true) throw portainerError(`${name} is paused. Resume it before upgrading.`);
+}
+
+export async function recreate(
+	docker: UpgradeDocker,
+	old: DockerJson,
+	image: string,
+	options: { readonly timeout?: number | undefined; readonly waitMs: number | undefined; readonly suffix: string },
+): Promise<UpgradeOutcome> {
+	const name = String(old.Name ?? "").replace(/^\//, "");
+	const oldId = String(old.Id);
+	const wasRunning = old.State?.Running === true;
+	refuseIrreplaceable(old);
 	const { body, networks } = rebuildBody(old, await docker.inspectImage(String(old.Image)), image);
 	const parked = `${name}-before-upgrade-${options.suffix}`;
 

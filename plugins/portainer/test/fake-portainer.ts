@@ -1,4 +1,4 @@
-// A small Portainer over HTTP for the tests: one Docker environment, a Kubernetes one, two stacks and three containers,
+// A small Portainer over HTTP for the tests: one Docker environment, a Kubernetes one, two stacks and four containers,
 // with the answers' shapes taken from Portainer 2.45. It logs each request, and `fail` makes the next match fail.
 
 import { createServer, type IncomingMessage } from "node:http";
@@ -95,6 +95,7 @@ export async function fakePortainer(): Promise<FakePortainer> {
 	const rows: DockerJson[] = [
 		container("a", "proxy", "nginx:1", { Ports: [{ PublicPort: 80, PrivatePort: 80, Type: "tcp" }] }),
 		container("b", "blog-web-1", "blog:1", { Labels: { "com.docker.compose.project": "blog" } }),
+		container("d", "svc.1.abc", "svc:1", { Labels: { "com.docker.swarm.service.name": "svc" } }),
 		container("c", "portainer", "portainer/portainer-ce", { IsPortainer: true }),
 	];
 	const running = new Map<string, boolean>(rows.map((row) => [row.Id, true]));

@@ -166,7 +166,10 @@ export function EndpointMake({ onState, blocked, prefill }: MakeProps<EndpointIn
 	useMakeState(onState, (): MakeState<EndpointInput> => {
 		const typed = url.trim();
 		if (typed === "") return { kind: "missing", line: t("urlMissing") };
-		const host = typed.replace(/^[a-z]+:\/\//i, "").split(/[:/?#]/)[0] ?? "";
+		const host = typed
+			.replace(/^[a-z]+:\/\//i, "")
+			.replace(/^[^/?#]*@/, "")
+			.split(/[:/?#]/)[0]!;
 		return { kind: "ready", input: { url: typed, allowInsecureTls: insecure }, name: host };
 	}, [url, insecure, t]);
 	return (

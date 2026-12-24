@@ -2,6 +2,7 @@
 // Compose file.
 
 import { Button } from "@earendil-works/elanor-react";
+import { formatBytes } from "@earendil-works/pi-roam/v1";
 import { type Access, ErrorLine, type Held, RowNote, useAction, useMessages } from "@earendil-works/pi-roam/v1/web";
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import type { EndpointKind } from "./contract.ts";
@@ -13,6 +14,8 @@ import type { ContainerStats, LogLine, LogPage, StackFile, StackRow } from "./ro
 const STATS_MS = 5_000;
 const FOLLOW_MS = 2_000;
 const FIRST_LINES = 200;
+/** The most lines `container.logs` reads on at once. */
+const FOLLOW_LINES = 2_000;
 const MAX_LINES = 5_000;
 
 type Contract = (typeof EndpointKind)["contract"];
@@ -53,7 +56,8 @@ export function LogsPanel({
 			const page = (await inspect.examine({ workflow: "container.logs", params }, ctx)).result as LogPage;
 			since.current = page.next ?? undefined;
 			setLines((now = []) => [...now, ...page.lines].slice(-MAX_LINES));
-			if (page.truncated || page.lines.length >= FIRST_LINES) setCut(true);
+			// The first read asks for the last lines only; a later one leaves some out only at Docker's or our own limit.
+			if (page.truncated || page.lines.length >= (from === undefined ? FIRST_LINES : FOLLOW_LINES)) setCut(true);
 		});
 		busy.current = false;
 	};
@@ -145,8 +149,8 @@ export function StatsLine({
 		cpuPercent === null ? undefined : t("cpuUse", percentFormat.format(cpuPercent / 100)),
 		memoryBytes === null || memoryLimitBytes === null
 			? undefined
-			: t("memoryUse", size(memoryBytes), size(memoryLimitBytes)),
-		t("networkUse", size(receivedBytes), size(sentBytes)),
+			: t("memoryUse", memorySize(memoryBytes), memorySize(memoryLimitBytes)),
+		t("networkUse", formatBytes(receivedBytes), formatBytes(sentBytes)),
 	];
 	return (
 		<p className={styles.muted} data-portainer-stats="">
@@ -156,14 +160,12 @@ export function StatsLine({
 }
 
 const percentFormat = new Intl.NumberFormat(undefined, { style: "percent", maximumFractionDigits: 1 });
-const UNITS = ["kilobyte", "megabyte", "gigabyte", "terabyte"] as const;
+const memoryFormat = new Intl.NumberFormat(undefined, { maximumFractionDigits: 1 });
 
-/** A byte count to read at a glance: `1.4 GB`. */
-export function size(bytes: number): string {
-	const step = Math.min(UNITS.length - 1, bytes < 1e6 ? 0 : Math.floor(Math.log10(bytes) / 3) - 1);
-	const value = bytes / 1000 ** (step + 1);
-	const maximumFractionDigits = value < 10 ? 1 : 0;
-	return new Intl.NumberFormat(undefined, { style: "unit", unit: UNITS[step], maximumFractionDigits }).format(value);
+/** A memory size in the units limits are set in: 128 MiB, 15.7 GiB. */
+export function memorySize(bytes: number): string {
+	const unit = bytes < 1024 ** 3 ? 1024 ** 2 : 1024 ** 3;
+	return `${memoryFormat.format(bytes / unit)} ${unit === 1024 ** 2 ? "MiB" : "GiB"}`;
 }
 
 const clockFormat = new Intl.DateTimeFormat(undefined, { hour: "2-digit", minute: "2-digit", second: "2-digit" });

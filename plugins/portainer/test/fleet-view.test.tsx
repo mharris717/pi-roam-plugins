@@ -40,6 +40,7 @@ const container = (name: string, more: Partial<ContainerRow> = {}): ContainerRow
 	health: null,
 	stack: null,
 	service: null,
+	swarmService: null,
 	createdAt: null,
 	ports: [],
 	portainer: false,
@@ -91,8 +92,8 @@ beforeEach(async () => {
 		}),
 		"container.stats": () => ({
 			cpuPercent: 12.5,
-			memoryBytes: 256e6,
-			memoryLimitBytes: 2e9,
+			memoryBytes: 256 * 1024 ** 2,
+			memoryLimitBytes: 2 * 1024 ** 3,
 			receivedBytes: 1500,
 			sentBytes: 0,
 		}),
@@ -173,6 +174,9 @@ it("offers only what the viewer's ticks allow", async () => {
 	assert.ok(named("Logs proxy") && named("Compose file blog"));
 	page.behavior.setTicks(endpoint, ["read"]);
 	await waitFor(() => assert.ok(!named("Logs proxy") && !named("Compose file blog")));
+	await page.user.click(page.screen.getByRole("button", { name: "Live use proxy" }));
+	await page.screen.findByText(/CPU 12\.5%/);
+	assert.ok(document.querySelector("[data-portainer-logs]") === null);
 	assert.ok(row("proxy") !== null, "the fleet stays in view");
 	page.behavior.setTicks(endpoint, []);
 	await waitFor(() => assert.ok(row("proxy") === null));
@@ -211,7 +215,7 @@ it("says what an upgrade came to", async () => {
 it("shows a container's log lines", async () => {
 	await page.user.click(await page.screen.findByRole("button", { name: "Logs proxy" }));
 	await page.screen.findByText("listening on 80");
-	await page.screen.findByText(/CPU 12\.5% · Memory 256 MB of 2 GB · Network 1\.5 kB in/);
+	await page.screen.findByText(/CPU 12\.5% · Memory 256 MiB of 2 GiB · Network 1\.5 kB in/);
 	assert.ok(calls.some(({ workflow }) => workflow === "container.logs"));
 });
 
@@ -223,4 +227,24 @@ it("asks for a key before anything else", async () => {
 	page.behavior.setTicks(endpoint, ["read"]);
 	await waitFor(() => assert.ok(document.querySelector("[data-portainer-open-settings]") === null));
 	assert.ok(document.querySelector("[data-portainer-no-key]") !== null);
+});
+
+it("upgrades one container of a project Portainer doesn't manage, and never a Swarm task", async () => {
+	answers["container.list"] = () => [
+		container("shop-web-1", { stack: "shop" }),
+		container("svc.1.abc", { swarmService: "svc" }),
+	];
+	answers["container.upgrade"] = () => ({ status: "upgraded", reason: null });
+	const upgrade = await page.screen.findByRole("button", { name: "Upgrade shop-web-1" });
+	assert.ok(!named("Upgrade svc.1.abc") && named("Restart svc.1.abc"));
+	await page.user.click(upgrade);
+	assert.match(document.body.textContent ?? "", /belongs to the Compose project shop/);
+	await page.user.click(await page.screen.findByRole("button", { name: "Upgrade" }));
+	await waitFor(() =>
+		assert.deepEqual(calls.find(({ workflow }) => workflow === "container.upgrade")?.params, {
+			environment: 1,
+			container: container("shop-web-1").id,
+			allowStack: true,
+		}),
+	);
 });

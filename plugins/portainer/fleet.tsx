@@ -195,6 +195,7 @@ function FleetRows({ held }: { readonly held: Held }) {
 								<ContainerItem
 									environment={environment.id}
 									held={held}
+									managed={stacks.some(({ name }) => name.toLowerCase() === row.stack?.toLowerCase())}
 									// A recreated container has a new id under its old name, and its row says how that went.
 									key={`${environment.id}:${row.name}`}
 									onChanged={load}
@@ -329,11 +330,14 @@ function ContainerItem({
 	held,
 	environment,
 	row,
+	managed,
 	onChanged,
 }: {
 	readonly held: Held;
 	readonly environment: number;
 	readonly row: ContainerRow;
+	/** Whether its stack is one of Portainer's, which redeploys it. */
+	readonly managed: boolean;
 	readonly onChanged: () => Promise<void>;
 }) {
 	const { t } = useMessages(messages);
@@ -343,16 +347,21 @@ function ContainerItem({
 	const { read, inspect, operate } = held.can;
 	const { name } = row;
 
-	const run = async (access: Operate, workflow: WorkflowName, ctx: Context) => {
+	const run = async (access: Operate, workflow: WorkflowName, ctx: Context, more: object = {}) => {
 		setNotice(undefined);
 		try {
-			return (await access.run({ workflow, params: { environment, container: row.id } }, ctx)).result;
+			return (await access.run({ workflow, params: { environment, container: row.id, ...more } }, ctx)).result;
 		} finally {
 			void onChanged();
 		}
 	};
 	const upgrade = async (access: Operate, ctx: Context) => {
-		const { status, reason } = (await run(access, "container.upgrade", ctx)) as Upgraded;
+		const { status, reason } = (await run(
+			access,
+			"container.upgrade",
+			ctx,
+			row.stack === null ? {} : { allowStack: true },
+		)) as Upgraded;
 		if (status === "rolled-back") setNotice(t("rolledBack", name, reason ?? ""));
 		else setNotice(reason ?? t(status === "upgraded" ? "upgraded" : "upToDate", name));
 	};
@@ -360,11 +369,22 @@ function ContainerItem({
 	const live = row.state === "running" || row.state === "restarting" || row.state === "paused";
 	return (
 		<Item
-			about={[row.status, row.stack ?? undefined, ...row.ports].filter((part) => part).join(" · ")}
+			about={[
+				row.status,
+				row.stack ?? (row.swarmService === null ? undefined : t("swarmTask", row.swarmService)),
+				...row.ports,
+			]
+				.filter((part) => part)
+				.join(" · ")}
 			actions={
 				<>
-					{inspect === undefined ? null : (
-						<ToggleButton label={t("logs")} name={name} onToggle={() => setOpen(!open)} open={open} />
+					{inspect === undefined && (read === undefined || row.state !== "running") ? null : (
+						<ToggleButton
+							label={t(inspect === undefined ? "usage" : "logs")}
+							name={name}
+							onToggle={() => setOpen(!open)}
+							open={open}
+						/>
 					)}
 					{operate === undefined || row.portainer ? null : (
 						<>
@@ -396,13 +416,13 @@ function ContainerItem({
 									pending={starting.pending}
 								/>
 							)}
-							{row.stack === null ? (
+							{row.swarmService === null && !managed ? (
 								<ConfirmPopover
 									act={t("upgrade")}
 									data={{ "data-portainer-confirm": "upgrade" }}
 									onConfirm={(ctx) => upgrade(operate, ctx)}
-									text={t("upgradeText", name)}
-									title={t("upgradeTitle")}
+									text={row.stack === null ? t("upgradeText", name) : t("upgradeOneText", name, row.stack)}
+									title={t(row.stack === null ? "upgradeTitle" : "upgradeOneTitle")}
 									trigger={<RowButton act="upgrade" label={t("upgrade")} name={name} />}
 								/>
 							) : null}
@@ -411,8 +431,8 @@ function ContainerItem({
 				</>
 			}
 			data={{ "data-portainer-container": name }}
-			// Docker names an image by its id once its tag has moved to a newer one.
-			detail={row.image.replace(/^(sha256:[0-9a-f]{12})[0-9a-f]+$/, "$1")}
+			// Docker names an image by its id once its tag has moved to a newer one, and Swarm pins its digest.
+			detail={row.image.replace(/(sha256:[0-9a-f]{12})[0-9a-f]+$/, "$1")}
 			name={name}
 			notice={notice}
 			tone={containerTone(row)}
