@@ -250,6 +250,13 @@ it("reaches nothing denied on an https site, whose paths only interception sees"
 		await trusting(() =>
 			holding(t, BrowserKind, as(mike), async (ref, ctx) => {
 				await ref.start!({}, ctx);
+				await eventually("the policy", () =>
+					ref.navigate!({ url: `${secure.origin}/secret/again` }, ctx).then(
+						() => false,
+						() => true,
+					),
+				);
+				secure.asked.length = 0;
 				await refused(ref.navigate!({ url: `${secure.origin}/hop` }, ctx), "forbidden");
 				await ref.navigate!({ url: `${secure.origin}/leaking` }, ctx);
 				await eventually("the page's answer", async () => (await ref.inspect!({}, ctx)).title === "refused");
@@ -282,6 +289,23 @@ it("gives up a page that never answers, and stays usable", { skip: NO_CHROMIUM }
 		await ref.navigate!({ url: `${site.origin}/two` }, ctx);
 	});
 });
+
+it(
+	"says that a page is leaving for one that never answers, not that its elements are gone",
+	{ skip: NO_CHROMIUM },
+	async () => {
+		await holding(t, BrowserKind, as(mike), async (ref, ctx) => {
+			await ref.navigate!({ url: `${site.origin}/leaves` }, ctx);
+			const stay = refIn((await ref.inspect!({}, ctx)).snapshot, "Stay");
+			await eventually("the page's leaving", () => ref.tabs!.value[0]!.loading);
+			const before = Date.now();
+			const click = () => ref.click!({ at: { kind: "element", ref: stay } }, ctx);
+			await refused(click(), "invalid", "noAnswer");
+			assert.ok(Date.now() - before < 25_000);
+			await click();
+		});
+	},
+);
 
 it("goes on through a site whose service worker changes with every page", { skip: NO_CHROMIUM }, async () => {
 	await holding(t, BrowserKind, as(mike), async (ref, ctx) => {

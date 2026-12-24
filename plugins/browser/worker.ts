@@ -153,8 +153,8 @@ function make(here: SessionObjects["here"]) {
 	return defineTool({
 		name: "make",
 		description:
-			`Makes a browser at home page \`home\`. Answers \`{ browser }\`; show it to people with ${OPEN}. It starts when ` +
-			`you first look or act. In your session or in a place (${WORKSPACE_FROM}). ${MAKER_NOTE}`,
+			`Makes a browser at home page \`home\`, which people see once you open it with ${OPEN}. Answers ` +
+			`\`{ browser }\`. It starts when you first look or act. In your session or in a place (${WORKSPACE_FROM}). ${MAKER_NOTE}`,
 		parameters: obj({ workspace: opt(WorkspaceId), name: str({ min: 1, max: 200 }), home: WebAddress }),
 		structuredOutputSchema: obj({ browser: BrowserId }),
 		subject: madeBrowser,
@@ -254,7 +254,7 @@ function screenshot() {
 		name: "screenshot",
 		subject: onBrowser,
 		description:
-			"Pictures a page. See it with `image(answer.image)`, never return the answer whole. Without more, the 1280x800 " +
+			"Pictures a page, to see with `image(answer.image)`: never return the answer whole. Without more, the 1280x800 " +
 			`viewport; with \`fullPage\`, the page from \`top\` (0) on, ${PICTURE_MAX.height} pixels of it: \`pageHeight\` says how ` +
 			"much there is, so take the next with a larger `top`. Answers `{ image, tab, url, title, width, height, " +
 			`pageHeight, notices }\`. ${BROWSER_FROM}`,

@@ -73,7 +73,7 @@ An administrator can limit where browsers and displays connect, with an entry fo
 ## Limits
 
 - Up to 8 browsers run at once, with 12 tabs each, at a fixed size of 1280 by 800.
-- Downloads and file uploads are blocked, and a page's questions are answered with **Cancel**. A picture of a whole page shows up to 2000 pixels of its height at a time. Audio is not played, and text cannot be copied out of the live view.
+- Downloads and file uploads are blocked, and a page's questions are answered with **Cancel**. A picture of a whole page shows up to 2000 pixels of its height at a time. Audio is not played, and text cannot be copied out of the live view. A select list inside a closed shadow root, which a page's scripts cannot reach, does not open in the live view.
 - Chromium connects directly. A proxy that your network requires is not supported yet.
 
 ## Installation

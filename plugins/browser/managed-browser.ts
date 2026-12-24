@@ -88,6 +88,8 @@ type OpenTab = {
 	loading: boolean;
 	/** Whether what it loads has begun to arrive: until then the tab stands on the page before. */
 	arrived: boolean;
+	/** When what it loads was begun. */
+	since: number;
 	/** What its page asked since the last action or press in it began. */
 	notices: Notice[];
 	console: ConsoleMessage[];
@@ -274,7 +276,7 @@ export class ManagedBrowser {
 		button: "left" | "middle" | "right",
 		clicks: number,
 	): Promise<TabAnswer> {
-		const tab = await this.#acting(id);
+		const tab = await this.#touching(id);
 		const { x, y } = at.kind === "point" ? at : await this.#centerOf(tab, at.ref);
 		const bit = { left: 1, right: 2, middle: 4 }[button];
 		await this.#send("Input.dispatchMouseEvent", { type: "mouseMoved", x, y }, tab.session);
@@ -288,7 +290,7 @@ export class ManagedBrowser {
 	}
 
 	async hover(id: string | undefined, at: ClickAt): Promise<TabAnswer> {
-		const tab = await this.#acting(id);
+		const tab = await this.#touching(id);
 		const { x, y } = at.kind === "point" ? at : await this.#centerOf(tab, at.ref);
 		await this.#send("Input.dispatchMouseEvent", { type: "mouseMoved", x, y }, tab.session);
 		await this.#settle(tab);
@@ -299,7 +301,7 @@ export class ManagedBrowser {
 		id: string | undefined,
 		{ ref, text, clear, submit }: { ref: string | undefined; text: string; clear: boolean; submit: boolean },
 	): Promise<TabAnswer> {
-		const tab = await this.#acting(id);
+		const tab = await this.#touching(id);
 		const at = ref === undefined ? undefined : this.#element(tab, ref);
 		const picked = at === undefined ? false : await this.#onElement(at, FOCUS, [clear, text]);
 		if (at === undefined && clear) await this.#press(tab, process.platform === "darwin" ? "Meta+A" : "Control+A");
@@ -316,7 +318,7 @@ export class ManagedBrowser {
 		if (keyPressOf(key) === undefined) {
 			throw invalid("args", `browser: ${key} is no key`, { message: messages.message("unknownKey", key) });
 		}
-		const tab = await this.#acting(id);
+		const tab = await this.#touching(id);
 		await this.#press(tab, key);
 		await this.#settle(tab);
 		return answerOf(tab);
@@ -495,11 +497,23 @@ export class ManagedBrowser {
 		return tab;
 	}
 
-	/** The tab a look is at, once its page answers or is given up: until then Chromium says nothing of it. */
+	/** The tab an act on its page is for, as `#acting` has it, once its page can take it. */
+	async #touching(id: string | undefined): Promise<OpenTab> {
+		const tab = await this.#acting(id);
+		await this.#answered(tab);
+		return tab;
+	}
+
+	/** The tab a look is at, once its page can be read. */
 	async #looking(id: string | undefined): Promise<OpenTab> {
 		const tab = this.#tab(id);
-		if (isAwaited(tab)) await this.#loaded(tab);
+		await this.#answered(tab);
 		return tab;
+	}
+
+	/** Waits until the page `tab` is leaving for answers or is given up: until then Chromium does nothing in the tab. */
+	async #answered(tab: OpenTab): Promise<void> {
+		if (isAwaited(tab)) await this.#loaded(tab, tab.since + LOAD_MS);
 	}
 
 	async #newTab(): Promise<OpenTab> {
@@ -545,9 +559,8 @@ export class ManagedBrowser {
 		if (tab.refused !== undefined) throw tab.refused;
 	}
 
-	/** Waits until `tab` has loaded, `LOAD_MS` at most; a page that has not begun to arrive by then is given up. */
-	async #loaded(tab: OpenTab): Promise<void> {
-		const deadline = Date.now() + LOAD_MS;
+	/** Waits until `tab` has loaded, to `deadline` at most; a page that has not begun to arrive by then is given up. */
+	async #loaded(tab: OpenTab, deadline = Date.now() + LOAD_MS): Promise<void> {
 		while (tab.loading && this.#tabs.get(tab.id) === tab && Date.now() < deadline) {
 			await within(new Promise<void>((resolve) => tab.waiting.add(resolve)), deadline - Date.now());
 		}
@@ -744,6 +757,7 @@ export class ManagedBrowser {
 				if (params.frameId !== tab.id) return;
 				tab.loading = method === "Page.frameStartedLoading";
 				tab.arrived = !tab.loading;
+				if (tab.loading) tab.since = Date.now();
 				if (!tab.loading) {
 					this.#wake(tab);
 					void this.#titled(tab).catch(() => {});
@@ -827,6 +841,7 @@ export class ManagedBrowser {
 				title: target.title,
 				loading: false,
 				arrived: true,
+				since: Date.now(),
 				notices: [],
 				console: [],
 				refused: undefined,

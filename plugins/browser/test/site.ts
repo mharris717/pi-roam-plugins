@@ -177,6 +177,10 @@ export async function trusting(fn: () => Promise<void>): Promise<void> {
 export const NO_HTTPS: string | false =
 	NO_CHROMIUM || (process.platform === "win32" ? "no shell script stands in for Chromium here" : false);
 
+/** A page that leaves by itself, a moment after it opened, for one that never answers. */
+const LEAVES = `<title>Leaves</title><button>Stay</button>
+<script>setTimeout(() => { location.href = "/never"; }, 2000)</script>`;
+
 /** Starts the site, over https with `secure`. */
 export async function startSite({ secure = false } = {}): Promise<Site> {
 	const asked: string[] = [];
@@ -200,6 +204,7 @@ export async function startSite({ secure = false } = {}): Promise<Site> {
 		else if (path === "/report.csv")
 			response.writeHead(200, { "content-type": "text/csv", "content-disposition": "attachment" }).end("a,b");
 		else if (path === "/never") return;
+		else if (path === "/leaves") response.end(LEAVES);
 		else if (path === "/built") response.end(BUILT);
 		else if (path === "/late") response.end(LATE);
 		else if (path === "/slow") setTimeout(() => response.end("<title>Slow</title>"), 700);
