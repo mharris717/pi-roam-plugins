@@ -236,6 +236,8 @@ it("keeps following after saves cancelled halfway", async () => {
 			const cancelling = new AbortController();
 			setTimeout(() => cancelling.abort(), delay);
 			await file.save("mine\n", versionOfText("start\n"), undefined, cancelling.signal).catch(() => {});
+			// One save of a file runs at a time: this one, which writes nothing, answers once the cancelled one is over.
+			await file.save("nothing\n", versionOfText("no such version"));
 			await writeFile(path, `after ${delay}\n`);
 			await file.disk(holding(`after ${delay}\n`));
 		});
