@@ -241,6 +241,17 @@ it("tells each moment once, and nothing that was so before it started", () => {
 		see({ attention: "working", run: "busy", answeredAt: 2100 });
 		see({ answeredAt: 2150 });
 		assert.deepEqual(taken(), ["completed One"], "the next run, with the question of the one before still open");
+		assert.ok(tracker.waiting("s1"));
+		tracker.requests("s1", [{ request: "q1", raisedAt: 2000, passed: true }]);
+		assert.ok(!tracker.waiting("s1"), "someone wrote to the agent instead of answering in the form");
+		tracker.requests("s1", [{ request: "q1", raisedAt: 2000, passed: false }]);
+		assert.ok(!tracker.waiting("s1"), "nor after its worker started anew");
+		tracker.requests("s1", [
+			{ request: "q1", raisedAt: 2000, passed: false },
+			{ request: "approval", raisedAt: 2160, passed: false },
+		]);
+		assert.ok(tracker.waiting("s1"), "an approval still waits");
+		assert.deepEqual(taken(), ["needs-you One"]);
 		tracker.requests("s1", []);
 		see({ answeredAt: 2200 });
 		assert.deepEqual(taken(), ["completed One"]);

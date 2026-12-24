@@ -12,6 +12,8 @@ import {
 	BACKGROUND_CONTEXT as context,
 	type PiRoamPrincipal,
 	type Reference,
+	Request,
+	RequestInbox,
 	type SessionId,
 	sessionOf,
 	until,
@@ -38,7 +40,7 @@ import {
 } from "@earendil-works/pi-roam/v1/testing";
 import { TelegramBot, type TelegramBotId } from "../contract.ts";
 import type { LinkKey } from "../store.ts";
-import { Askers, answerOf, askersAt, type Entry, FromChat, type Message } from "../transcript.ts";
+import { Askers, answerOf, askersAt, type Entry, FromChat, type Message, takeIn } from "../transcript.ts";
 import { type Call, type FakeTelegram, fakeTelegram, TOKEN } from "./fake-telegram.ts";
 
 const ROOT = fileURLToPath(new URL("../", import.meta.url));
@@ -566,6 +568,43 @@ describe("a session linked to two chats", () => {
 		telegram.write({ chat: PRIVATE, from: ANN, text: "again" });
 		await soon("allowed again", textIs("For Ann again."));
 		assert.deepEqual(to("For nobody."), []);
+	});
+
+	it("answers whoever a question was asked for, once it is answered in Pi Roam", async () => {
+		const question = callAnswer("codemode", {
+			code: 'return tools.pi__things__workspace__ask({ question: "Which colour?" });',
+		});
+		const session = await sessionSaying([question, "I asked.", "For the team.", "Red, Ann."]);
+		await listening();
+		await linked(session);
+		await linked(session, FORUM, 7);
+		telegram.write({ chat: PRIVATE, from: ANN, text: "paint it" });
+		await soon("asked", textIs("I asked."));
+		await idle(session);
+		telegram.write({ chat: FORUM, from: ANN, message_thread_id: 7, is_topic_message: true, text: "ours" });
+		await soon("the team's", textIs("For the team."));
+		await idle(session);
+		await as(owner, async (ctx) => {
+			const inbox = await ctx.get(RequestInbox, {});
+			const [row] = (await inbox.page({ closed: false, limit: 10 }, ctx)).rows;
+			const request = await ctx.get(Request, { request: row!.request });
+			await withTicks(request, "respond")!.answer({ answer: { text: "Red" } }, ctx);
+		});
+		await soon("the answer to Ann", textIs("Red, Ann."));
+		await idle(session);
+		const told = telegram.sent().filter(({ body }) => body.text === "Red, Ann.");
+		assert.deepEqual(
+			told.map(({ body }) => body.chat_id),
+			[PRIVATE.id],
+		);
+	});
+
+	it("tells nobody of a settled request that can't be found any more", async () => {
+		const settled: Entry = { id: 9, kind: "pi.things.request-status", data: { request: "gone", status: "resolved" } };
+		const read = { entries: async () => ({ items: [], more: false }) } as unknown as Parameters<typeof askersAt>[0];
+		const askers = new Askers();
+		await asServer((ctx) => takeIn(askers, read, settled, ctx));
+		assert.equal(askers.include({ bot: "bot" as LinkKey["bot"], chat: 1, topic: 0 }), false);
 	});
 });
 

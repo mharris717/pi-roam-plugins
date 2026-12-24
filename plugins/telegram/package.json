@@ -1,6 +1,6 @@
 {
 	"name": "@rcarmo/pi-roam-plugin-telegram",
-	"version": "0.1.0",
+	"version": "0.1.1",
 	"description": "Bridges a Telegram bot's chats and forum topics to Pi Roam sessions, for the people you allow.",
 	"type": "module",
 	"license": "MIT",

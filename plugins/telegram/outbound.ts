@@ -37,8 +37,10 @@ import {
 	type Entry,
 	type EntryId,
 	type Message,
+	REQUEST,
 	type Reading,
 	readingOf,
+	takeIn,
 } from "./transcript.ts";
 
 /** How many entries one read takes, and how many files go with one answer. */
@@ -187,7 +189,7 @@ async function deliver(
 			);
 			for (const entry of items as readonly Entry[]) {
 				cursor = Math.max(cursor, entry.id);
-				askers.add(entry);
+				await takeIn(askers, read, entry, ctx);
 				if (entry.kind === REQUEST) {
 					if (!heard || !askers.include(key)) continue;
 					const text = await questionOf(read, entry, ctx);
@@ -234,9 +236,6 @@ async function deliver(
 		feed.release();
 	}
 }
-
-/** A request to people that the agent made (a question, an approval), as the transcript keeps it. */
-const REQUEST = "pi.things.request";
 
 /** The harness's tool that asks people in the session a question. */
 const ASK = /(^|__)ask$/;

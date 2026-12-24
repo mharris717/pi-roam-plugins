@@ -8,11 +8,13 @@ import {
 	contribute,
 	defineFacet,
 	obj,
+	Question,
 	type Reference,
 	reportError,
 	SessionRequests,
 	Workspace,
 } from "@earendil-works/pi-roam/v1";
+import { inputAuthor } from "@earendil-works/pi-roam/v1/harness";
 import { type CommitChange, chord, WorkerRuntime } from "@earendil-works/pi-roam/v1/worker";
 import {
 	answered,
@@ -86,6 +88,8 @@ async function report(
 	let attached: OpenHarness | undefined;
 	/** The open requests the server was told of; `undefined`: it may hold another worker's, so even none is news. */
 	let told: string | undefined;
+	/** When someone last wrote to the agent, as far as this worker saw. */
+	let saidAt = 0;
 	const attach = () => {
 		const open = harness.value;
 		if (open === attached) return;
@@ -95,6 +99,7 @@ async function report(
 		if (open === undefined || open.closing) return;
 		observation = open.durable.observeCommits({
 			advance: ({ changes }) => {
+				if (changes.some(isSaid)) saidAt = Date.now();
 				// A request comes with its card; how one ended is no entry, so while any is open every commit may tell.
 				if (told !== "" || changes.some(isRequestCard)) wake.resolve();
 			},
@@ -129,8 +134,12 @@ async function report(
 			if (feed.state.value.kind !== "live") continue;
 			try {
 				const { rows } = await requests.page({ closed: false, limit: MAX_OPEN_REQUESTS }, context);
-				const open = rows.map(({ request, raisedAt }) => ({ request, raisedAt }));
-				const now = open.map(({ request }) => request).join(" ");
+				const open = rows.map(({ request, raisedAt, type }) => ({
+					request,
+					raisedAt,
+					passed: type === Question.name && saidAt > raisedAt,
+				}));
+				const now = open.map(({ request, passed }) => `${request}${passed ? "+" : ""}`).join(" ");
 				if (now === told) continue;
 				await feed.report({ open }, context);
 				told = now;
@@ -151,4 +160,11 @@ async function report(
 /** Whether `change` adds a request's card, or what became of one, to a conversation. */
 function isRequestCard(change: CommitChange): boolean {
 	return change.type === "entry" && change.value.kind.startsWith("pi.things.request");
+}
+
+/** Whether `change` adds what a person wrote to a conversation, here or through a plugin that says their name. */
+function isSaid(change: CommitChange): boolean {
+	if (change.type !== "entry") return false;
+	const author = inputAuthor(change.value);
+	return author?.kind === "person" || (author?.kind === "plugin" && author.name !== undefined);
 }

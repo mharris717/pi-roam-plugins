@@ -34,6 +34,8 @@ type Known = {
 	began: number | undefined;
 	/** The requests still open. */
 	open: ReadonlySet<string>;
+	/** Those of them that nobody is waited for any more: a question someone has written to the agent since. */
+	passed: ReadonlySet<string>;
 	/** The requests raised since the last run that was told, or held back for them. */
 	raised: Set<string>;
 };
@@ -70,9 +72,18 @@ export class SessionTracker {
 	}
 
 	/** Session `session`'s open requests as they are now, each with when it was raised. */
-	requests(session: string, open: readonly { readonly request: string; readonly raisedAt: number }[]): void {
+	requests(
+		session: string,
+		open: readonly { readonly request: string; readonly raisedAt: number; readonly passed?: boolean }[],
+	): void {
 		const known = this.#of(session, 0);
 		const fresh = open.filter(({ request, raisedAt }) => raisedAt >= this.#startedAt && !known.open.has(request));
+		// Once passed it stays so: a worker started since hasn't seen what was written.
+		known.passed = new Set(
+			open
+				.filter(({ request, passed }) => passed === true || known.passed.has(request))
+				.map(({ request }) => request),
+		);
 		known.open = new Set(open.map(({ request }) => request));
 		for (const { request } of fresh) known.raised.add(request);
 		// Several raised at once are one thing to come and look at.
@@ -82,7 +93,7 @@ export class SessionTracker {
 	/** Whether session `session` still waits for someone. */
 	waiting(session: string): boolean {
 		const known = this.#known.get(session);
-		return known !== undefined && (known.open.size > 0 || known.phase === "needs-you");
+		return known !== undefined && (known.open.size > known.passed.size || known.phase === "needs-you");
 	}
 
 	/** What session `session` is called, as far as its row said. */
@@ -107,6 +118,7 @@ export class SessionTracker {
 			pending: undefined,
 			began: undefined,
 			open: new Set(),
+			passed: new Set(),
 			raised: new Set(),
 		};
 		this.#known.set(session, known);

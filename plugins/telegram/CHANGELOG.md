@@ -1,5 +1,9 @@
 # Changelog
 
+## [0.1.1] - 2026-12-24
+
+- Fixed private answers reaching other chats: when someone answers a question or approves something in Pi Roam, what the agent says next goes only to the chat the request was raised for, not to every linked chat.
+
 ## [0.1.0] - 2026-12-23
 
 - Initial release of `rcarmo.telegram` (`Telegram`): a **Telegram bot** thing that bridges private chats, groups, and forum topics to Pi Roam sessions by long polling.

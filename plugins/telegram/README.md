@@ -38,7 +38,7 @@ Seeing a bot's settings takes the Editor role where the bot lives, and changing 
 
 ## How it works
 
-The Pi Roam server asks Telegram for new messages by long polling, so it needs no public address. An allowed message enters the linked session marked as coming from the plugin, under its writer's name. When the agent's run is over, its answer goes to the chat that asked. When several chats are linked to one session, the others don't see it. The answer to something written in Pi Roam goes to every linked chat.
+The Pi Roam server asks Telegram for new messages by long polling, so it needs no public address. An allowed message enters the linked session marked as coming from the plugin, under its writer's name. When the agent's run is over, its answer goes to the chat that asked. When several chats are linked to one session, the others don't see it. The answer to something written in Pi Roam goes to every linked chat. When a request is settled in Pi Roam (a question answered, an email approved), what the agent says next goes to the chat the request was raised for.
 
 A question the agent asks is sent to the chat once its run is over. Your reply reaches the agent as a message, and the question stays open in Pi Roam's Inbox until someone answers or closes it there. A question put to certain people, or a request for access, only says that it waits in Pi Roam.
 

@@ -81,19 +81,37 @@ export class Askers {
 	readonly #chats = new Set<string>();
 	#others = false;
 	#over = false;
+	/** Someone asked, and nobody can tell who: no chat is told rather than the wrong one. */
+	#lost = false;
 
-	/** Takes in what `entry`, the one after the last taken in, says of them. */
+	/** Takes in what `entry`, the one after the last taken in, says of them; a settlement goes to `join`. */
 	add(entry: Entry): void {
 		if (brokeOff(entry)) this.end();
 		if (inputAuthor(entry) === undefined) return;
-		if (this.#over) {
-			this.#chats.clear();
-			this.#others = false;
-			this.#over = false;
-		}
+		this.#begin();
 		const from = entry.kind === FromChat.kind ? (drawnInput(entry)?.data as LinkKey | undefined) : undefined;
 		if (from === undefined) this.#others = true;
 		else this.#chats.add(linkName(from));
+	}
+
+	/** Takes in `asked`, who had asked when the request settled now was raised; `undefined`: it wasn't found. */
+	join(asked: Askers | undefined): void {
+		this.#begin();
+		if (asked === undefined) this.#lost = true;
+		else if (asked.#known) {
+			for (const chat of asked.#chats) this.#chats.add(chat);
+			this.#others ||= asked.#others;
+			this.#lost ||= asked.#lost;
+		} else this.#others = true;
+	}
+
+	/** Whoever asked before a run that broke off waits no more. */
+	#begin(): void {
+		if (!this.#over) return;
+		this.#chats.clear();
+		this.#others = false;
+		this.#lost = false;
+		this.#over = false;
 	}
 
 	/** Their run broke off. It may be tried again: they wait until something else is asked. */
@@ -107,7 +125,7 @@ export class Askers {
 	}
 
 	get #known(): boolean {
-		return this.#others || this.#chats.size > 0;
+		return this.#others || this.#lost || this.#chats.size > 0;
 	}
 
 	/** Whether the chat of link `key` asked. */
@@ -119,6 +137,40 @@ export class Askers {
 	include(key: LinkKey): boolean {
 		return !this.#known || this.#others || this.asked(key);
 	}
+}
+
+/** A request to people that the agent made (a question, an approval), as the transcript keeps it. */
+export const REQUEST = "pi.things.request";
+
+/** How a request ended, which starts the agent's next run: a question's answer, or any other's outcome. */
+const SETTLED: ReadonlySet<string> = new Set(["pi.things.reply", "pi.things.request-status"]);
+
+const requestOf = ({ data }: Entry) => (data as { readonly request?: unknown } | undefined)?.request;
+
+/** How far back a settled request is looked for, in pages of `REQUEST_PAGE` entries. */
+const REQUEST_PAGES = 20;
+const REQUEST_PAGE = 100;
+
+/**
+ * Takes `entry` in to `askers`. What the agent says once a request is settled is for whoever it raised the request for:
+ * who approved it in Pi Roam doesn't make it everyone's.
+ */
+export async function takeIn(askers: Askers, read: Reading, entry: Entry, ctx: Ctx<PiRoamPrincipal>): Promise<void> {
+	if (!SETTLED.has(entry.kind)) return askers.add(entry);
+	const request = requestOf(entry);
+	let before = entry.id - 1;
+	for (let page = 0; page < REQUEST_PAGES && before > 0; page++) {
+		const { items, more } = await read.entries(
+			{ maxEntry: before as EntryId, order: "descending", limit: REQUEST_PAGE },
+			ctx,
+		);
+		const entries = items as readonly Entry[];
+		const raised = entries.find((one) => one.kind === REQUEST && requestOf(one) === request);
+		if (raised !== undefined) return askers.join(await askersAt(read, { at: raised.id, over: 0 }, ctx));
+		if (!more || entries.length === 0) break;
+		before = entries[0]!.id - 1;
+	}
+	askers.join(undefined);
 }
 
 /** How far back the inputs of an answer are looked for: pages, and entries in each. */
@@ -152,7 +204,7 @@ export async function askersAt(
 	}
 	const askers = new Askers();
 	for (const entry of since.toReversed()) {
-		askers.add(entry);
+		await takeIn(askers, read, entry, ctx);
 		if (entry.id === over) askers.end();
 	}
 	return askers;
