@@ -3,6 +3,52 @@
   "source": "git:github.com/rcarmo/pi-roam-plugins",
   "plugins": [
     {
+      "slug": "astgrep",
+      "pluginName": "rcarmo.astgrep",
+      "packageName": "@rcarmo/pi-roam-plugin-astgrep",
+      "title": "AST-Grep",
+      "version": "0.1.0",
+      "description": "Syntax-aware code search, rule scans, and previewable multi-file rewrites for agents, powered by ast-grep.",
+      "icon": "search",
+      "iconSvg": "plugins/astgrep/icon.svg",
+      "default": "off",
+      "path": "plugins/astgrep",
+      "facets": [
+        "server",
+        "worker",
+        "web"
+      ],
+      "requires": [
+        "pi.environments",
+        "pi.harness",
+        "pi.transcript"
+      ],
+      "tags": [
+        "ast",
+        "codemod",
+        "lint",
+        "refactoring",
+        "search"
+      ],
+      "compatibleVersions": "^1.10.0",
+      "homepage": "https://rcarmo.github.io/pi-roam-plugins/plugins/astgrep/",
+      "install": {
+        "source": "git:github.com/rcarmo/pi-roam-plugins",
+        "enable": "pi-roam plugin on rcarmo.astgrep"
+      },
+      "updatedAt": "2026-12-24",
+      "owner": {
+        "login": "rcarmo",
+        "url": "https://github.com/rcarmo"
+      },
+      "contributors": [
+        {
+          "login": "mharris717",
+          "url": "https://github.com/mharris717"
+        }
+      ]
+    },
+    {
       "slug": "editor",
       "pluginName": "rcarmo.editor",
       "packageName": "@rcarmo/pi-roam-plugin-editor",
@@ -175,6 +221,49 @@
       "install": {
         "source": "git:github.com/rcarmo/pi-roam-plugins",
         "enable": "pi-roam plugin on rcarmo.mail"
+      },
+      "updatedAt": "2026-12-24",
+      "owner": {
+        "login": "rcarmo",
+        "url": "https://github.com/rcarmo"
+      },
+      "contributors": []
+    },
+    {
+      "slug": "notify",
+      "pluginName": "rcarmo.notify",
+      "packageName": "@rcarmo/pi-roam-plugin-notify",
+      "title": "Notify",
+      "version": "0.1.0",
+      "description": "Sends Pushover, ntfy, Web Push, and webhook alerts when sessions finish, fail, or need you, with priorities and quiet hours.",
+      "icon": "bolt",
+      "iconSvg": "plugins/notify/icon.svg",
+      "default": "off",
+      "path": "plugins/notify",
+      "facets": [
+        "server",
+        "worker",
+        "web"
+      ],
+      "requires": [
+        "pi.harness",
+        "pi.secrets",
+        "pi.sessions",
+        "pi.transcript"
+      ],
+      "tags": [
+        "alerts",
+        "notifications",
+        "pushover",
+        "quiet-hours",
+        "web-push",
+        "webhook"
+      ],
+      "compatibleVersions": "^1.10.0",
+      "homepage": "https://rcarmo.github.io/pi-roam-plugins/plugins/notify/",
+      "install": {
+        "source": "git:github.com/rcarmo/pi-roam-plugins",
+        "enable": "pi-roam plugin on rcarmo.notify"
       },
       "updatedAt": "2026-12-24",
       "owner": {
