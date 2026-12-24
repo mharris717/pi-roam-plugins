@@ -10,10 +10,12 @@ import {
 	type Context,
 	BACKGROUND_CONTEXT as context,
 	type Reference,
+	sleep,
 	until,
 	withTicks,
 } from "@earendil-works/pi-roam/v1";
 import { conversationKey } from "@earendil-works/pi-roam/v1/harness";
+import { Things } from "@earendil-works/pi-roam/v1/server";
 import {
 	owner,
 	refused,
@@ -107,6 +109,14 @@ const steer = (ref: Reference<typeof GoalKind.contract>) => withTicks(ref, "read
 /** The goal once `when` holds. */
 const goalWhen = (goal: GoalId, what: string, when: (goal: GoalView) => boolean) =>
 	steering(goal, (held, ctx) => until(held.goal, when, within(what, ctx)));
+
+/** Waits until the goal's row, as lists show it, says `attention`. */
+const attentionOf = (goal: GoalId, attention: "needs-you" | "none") =>
+	t.host.root(async (ctx) => {
+		const things = await ctx.get(Things, {});
+		const waiting = within(`the row to say ${attention}`, ctx);
+		while ((await things.factsOf({ rows: [goal] }, waiting))[0]?.attention !== attention) await sleep(50, waiting);
+	}, context);
 
 const says = (text: string) => fauxAssistantMessage([fauxText(text)]);
 /** A request as the model gets it. */
@@ -280,8 +290,26 @@ describe("a goal's turns", () => {
 		const view = await goalWhen(goal, "the limit", (now) => now.status === "budget_limited" && !now.working);
 		assert.deepEqual([view.reason, view.turns], ["tokens", 1]);
 		assert.ok(view.tokens >= 1_000);
+		await attentionOf(goal, "needs-you");
 		const { durable } = await h.harness(context);
 		assert.equal((await durable.snapshot(LiveDoc, ROOT_CONVERSATION_ID, context))?.run, undefined);
+	});
+
+	it("make way for what waited behind them when they are cut off", async () => {
+		const slow = held(says("Never said."));
+		h.respond([slow.step, says("On it.")]);
+		const goal = await goalOf({ objective: "Ship it" });
+		await slow.asked;
+		const { durable } = await h.harness(context);
+		const conversation = (await durable.conversation(ROOT_CONVERSATION_ID, context))!;
+		// As a plugin sends one: a Stop leaves it queued.
+		const waiting = await conversation.submit(
+			{ type: "input", content: "And the news?", whenBusy: "followUp", onAbort: "keep" },
+			context,
+		);
+		await steering(goal, (it, ctx) => it.stop(ctx));
+		assert.equal((await waiting.wait(within("the message answered", context))).status, "done");
+		assert.equal((await turnsPlaced()).length, 1);
 	});
 
 	it("may report once a person paused them, and are still cut off at the token limit", async () => {
@@ -363,8 +391,29 @@ describe("what people do to a goal", () => {
 		const goal = await goalOf({ objective: "Ship it" });
 		await slow.asked;
 		await stopConversation(await h.harness(context), conversationKey(ROOT_CONVERSATION_ID), context);
+		const view = await goalWhen(goal, "paused", (now) => now.status === "paused" && !now.working);
+		assert.deepEqual([view.reason, view.strikes], ["interrupted", 0]);
+		h.respond([calls("complete", { evidence: "Done" }), says("Done.")]);
+		await steering(goal, (held, ctx) => held.resume(ctx));
+		assert.equal((await goalWhen(goal, "complete", (now) => now.status === "complete")).turns, 2);
+	});
+
+	it("a Stop pauses it also while the agent answers something else between two turns", async () => {
+		const other = held(says("Never said."));
+		h.respond([other.step]);
+		const asked = h.ask("Something else first", context);
+		await other.asked;
+		const goal = await goalOf({ objective: "Ship it" });
+		await goalWhen(goal, "the count to start", (now) => now.tokens > 0 || now.status === "active");
+		// The driver has looked once it holds the goal.
+		await sleep(1_000, context);
+		await stopConversation(await h.harness(context), conversationKey(ROOT_CONVERSATION_ID), context);
+		await asked;
 		const view = await goalWhen(goal, "paused", (now) => now.status === "paused");
-		assert.deepEqual([view.reason, view.working, view.strikes], ["interrupted", false, 0]);
+		assert.deepEqual([view.reason, view.working, view.turns], ["interrupted", false, 0]);
+		h.respond([calls("complete", { evidence: "Done" }), says("Done.")]);
+		await steering(goal, (held, ctx) => held.resume(ctx));
+		assert.equal((await goalWhen(goal, "complete", (now) => now.status === "complete")).turns, 1);
 	});
 
 	it("removing the goal cuts its turn off", async () => {
@@ -426,6 +475,10 @@ describe("the agent's tools", () => {
 		const goal = await goalOf({ objective: "Ship it" });
 		const view = await goalWhen(goal, "blocked", (now) => now.status === "blocked" && !now.working);
 		assert.deepEqual([view.reason, view.note, view.turns], ["agent", "I need the deploy key", 1]);
+		await attentionOf(goal, "needs-you");
+		h.respond([calls("complete", { evidence: "Deployed" }), says("Done.")]);
+		await steering(goal, (it, ctx) => it.resume(ctx));
+		await attentionOf(goal, "none");
 	});
 
 	it("make a goal when asked, never a second one, nor one without a turn limit", async () => {

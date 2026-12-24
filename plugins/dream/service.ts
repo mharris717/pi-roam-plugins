@@ -508,7 +508,7 @@ export class DreamService {
 				if (at < unread.length) tally.waiting++;
 				continue;
 			}
-			if (said === undefined || said.text === "") continue;
+			if (said === undefined || said.through === NO_TIME) continue;
 			signals.push({ text: said.text, cut: said.cut });
 			through.push({ session, through: said.through });
 			left -= said.text.length;
@@ -529,6 +529,9 @@ export class DreamService {
 		});
 		const plan = await this.#consolidate(at, person, config, prompt, run, tally, () => phase("consolidate"), ctx);
 
+		// Put away before the writing, which can take long on another machine: nobody is told that this session finished.
+		if (tally.session !== null) await this.#archive(at.workspace, tally.session, ctx);
+
 		// Prune and index
 		phase("prune");
 		await this.#write(at, plan, orient.shown, now, signals, tally, changed, ctx);
@@ -539,7 +542,6 @@ export class DreamService {
 			await sessions.advance({ ...key, through: row.through }, ctx);
 			changed.read.push({ session: row.session, before, after: row.through });
 		}
-		if (tally.session !== null) await this.#archive(at.workspace, tally.session, ctx);
 	}
 
 	/** Reads the notes, the newest first, as many as fit whole; the others by title. */

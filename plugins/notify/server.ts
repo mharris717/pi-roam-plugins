@@ -7,6 +7,7 @@
 
 import {
 	allow,
+	attention,
 	type Context,
 	callerKeyOf,
 	constant,
@@ -32,7 +33,14 @@ import {
 	untilAborted,
 	type WorkspaceId,
 } from "@earendil-works/pi-roam/v1";
-import { Http, ServerRuntime, serveSelections, Things, thingServer } from "@earendil-works/pi-roam/v1/server";
+import {
+	Http,
+	ServerRuntime,
+	serveSelections,
+	Things,
+	thingServer,
+	WorkspaceKindOf,
+} from "@earendil-works/pi-roam/v1/server";
 import { type SessionSummary, SessionWorkspace } from "@earendil-works/pi-roam/v1/sessions";
 import { type Priority, type PushId, PushKind, Service } from "./contract.ts";
 import { messages } from "./messages.ts";
@@ -56,6 +64,14 @@ import { type Moment, type SessionFacts, SessionTracker } from "./tracker.ts";
 const RecentSessions = notifyPlugin.selection("recent-sessions", {
 	kinds: [SessionWorkspace],
 	depth: "everything",
+	sort: [{ by: "touchedAt", dir: "desc" }],
+});
+
+/** Every thing that says it needs someone, of any plugin: a goal that is blocked or used up a limit. */
+const WaitingThings = notifyPlugin.selection("waiting-things", {
+	kinds: "all",
+	depth: "everything",
+	where: attention("needs-you"),
 	sort: [{ by: "touchedAt", dir: "desc" }],
 });
 
@@ -109,7 +125,7 @@ export default defineFacet((host) => {
 	const nudges = new Map<string, number[]>();
 
 	serveChannels(host, (url, init) => fetch(url, init));
-	serveSelections(host, [RecentSessions]);
+	serveSelections(host, [RecentSessions, WaitingThings]);
 	serveWorker(host);
 
 	thingServer(host, PushKind, {
@@ -281,7 +297,13 @@ export default defineFacet((host) => {
 			tracker = following;
 			const ticking = every(TICK_MS, ctx, () => {
 				for (const session of reminders.open((id) => following.waiting(id))) {
-					const moment = { event: "needs-you", session, name: following.nameOf(session) } as const;
+					const thing = following.thingOf(session);
+					const moment = {
+						event: "needs-you",
+						session,
+						name: following.nameOf(session),
+						...(thing === undefined ? {} : { thing }),
+					} as const;
 					start((root) => tell(moment, viewers, root, reminders));
 				}
 				start(sendSummaries);
@@ -331,20 +353,33 @@ async function follow(
 	context: Parameters<Host<PiRoamPrincipal>["root"]>[1],
 ): Promise<void> {
 	await host.root(async (root) => {
-		const held = await root.get(SelectionList, {
-			screen: notifyPlugin.id("follower"),
-			selection: RecentSessions.name,
-			workspace: PI_WORKSPACE,
-		});
-		const read = () => tracker.observe(held.list.value.rows.map(factsOf));
-		const watch = await held.list.watch(root);
+		const listOf = (selection: typeof RecentSessions | typeof WaitingThings) =>
+			root.get(SelectionList, {
+				screen: notifyPlugin.id("follower"),
+				selection: selection.name,
+				workspace: PI_WORKSPACE,
+			});
+		const sessions = await listOf(RecentSessions);
+		const things = await listOf(WaitingThings);
+		const observe = () => tracker.observe(sessions.list.value.rows.map(factsOf));
+		const wait = () =>
+			tracker.things(
+				things.list.value.rows
+					// A session that waits is told of by its own facts.
+					.filter(({ kind }) => kind !== SessionWorkspace.name)
+					.map(({ row, name, parent, touchedAt }) => ({ session: parent, thing: row, name, touchedAt })),
+			);
+		const watches = [await sessions.list.watch(root), await things.list.watch(root)] as const;
 		try {
-			watch.start(async () => read());
-			read();
+			watches[0].start(async () => observe());
+			watches[1].start(async () => wait());
+			observe();
+			wait();
 			await untilAborted(root);
 		} finally {
-			await watch.stop();
-			held.release();
+			await Promise.all(watches.map((watch) => watch.stop()));
+			sessions.release();
+			things.release();
 		}
 	}, context);
 }
@@ -410,10 +445,12 @@ async function eachChannel(
 async function tell(moment: Moment, viewers: Viewers, root: Root, reminders?: Reminders): Promise<void> {
 	// The tracker's sessions come from `sessionOf` and a worker's own principal.
 	const session = moment.session as SessionId;
-	const { event, tookMs } = moment;
+	const { event, tookMs, thing } = moment;
+	// A thing's place may be no session: a project's things have nothing to open that waits.
+	if (thing !== undefined && !(await isSession(session, root))) return;
 	const priority: Priority = EVENT_PRIORITY[event];
 	const title = moment.name ?? words.render(messages.message("noteSession"));
-	const message = words.render(reminders === undefined ? noteText(moment) : messages.message("noteStillWaiting"));
+	const message = words.render(reminders === undefined ? noteText(moment) : reminderText(moment));
 	await eachChannel(root, async (channel, data, store) => {
 		const { settings } = data;
 		if (!isReady(data)) return;
@@ -435,7 +472,17 @@ async function tell(moment: Moment, viewers: Viewers, root: Root, reminders?: Re
 	});
 }
 
-function noteText({ event, tookMs }: Moment) {
+async function isSession(session: SessionId, root: Root): Promise<boolean> {
+	const { kind } = await root.get(WorkspaceKindOf, { workspace: session as SessionId & WorkspaceId });
+	return kind.value === SessionWorkspace.name;
+}
+
+function reminderText({ thing }: Moment) {
+	return thing === undefined ? messages.message("noteStillWaiting") : messages.message("noteThingStillWaiting", thing);
+}
+
+function noteText({ event, tookMs, thing }: Moment) {
+	if (thing !== undefined) return messages.message("noteThingNeedsYou", thing);
 	return event === "completed" && tookMs !== undefined && tookMs >= 1000
 		? messages.message("noteCompletedIn", durationText(tookMs))
 		: messages.message(NOTE_KEYS[event]);

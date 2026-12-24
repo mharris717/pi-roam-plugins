@@ -192,6 +192,8 @@ export const GoalKind = goalsPlugin.thing("goal", {
 		complete: method(GoalCompletion, GoalView),
 		/** The worker's: starts the next turn if the goal still wants one. */
 		beginTurn: method(TurnStart, GoalView),
+		/** The worker's: someone stopped the agent, so an active goal pauses. */
+		interrupt: method(obj({}), GoalView),
 		/** The worker's: the session's token count now, and the time. */
 		meter: method(obj({ tokens: int({ min: 0 }) }), GoalView),
 		/** The worker's: turn `turn` ended; `note` says why one failed. */
@@ -214,7 +216,7 @@ export const GoalKind = goalsPlugin.thing("goal", {
 		drive: {
 			label: messages.message("tickDrive"),
 			for: "agents",
-			gives: ["read", "beginTurn", "meter", "endTurn"],
+			gives: ["read", "beginTurn", "interrupt", "meter", "endTurn"],
 			atLeast: editor,
 		},
 	},

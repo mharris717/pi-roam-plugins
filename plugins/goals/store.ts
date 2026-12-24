@@ -58,6 +58,7 @@ export const GoalStore = goalsPlugin.local("store", {
 		block: method(obj({ ...Goal, why: Words }), GoalView),
 		complete: method(obj({ ...Goal, said: GoalCompletion }), GoalView),
 		beginTurn: method(obj({ ...Goal, start: TurnStart }), GoalView),
+		interrupt: method(obj(Goal), GoalView),
 		meter: method(obj({ ...Goal, tokens: int({ min: 0 }) }), GoalView),
 		endTurn: method(obj({ ...Goal, end: TurnEnd }), GoalView),
 		/** Removes a goal's row. Safe to repeat. */
@@ -151,6 +152,7 @@ export function serveStore(host: FacetHost<PiRoamPrincipal>): void {
 			complete: ({ goal, said }, ctx) => step(goal, (row, now) => rules.complete(row, said, now), ctx),
 			beginTurn: ({ goal, start }, ctx) =>
 				step(goal, (row, now) => ({ row: rules.beginTurn(row, start, now) }), ctx),
+			interrupt: ({ goal }, ctx) => step(goal, (row, now) => ({ row: rules.interrupt(row, now) }), ctx),
 			meter: ({ goal, tokens }, ctx) => step(goal, (row, now) => ({ row: rules.meter(row, tokens, now) }), ctx),
 			endTurn: ({ goal, end }, ctx) => step(goal, (row, now) => ({ row: rules.endTurn(row, end, now) }), ctx),
 			clear: ({ goal }, ctx) =>

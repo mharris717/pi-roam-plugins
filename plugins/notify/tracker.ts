@@ -20,6 +20,16 @@ export type Moment = {
 	readonly name: string | undefined;
 	/** How long a finished run took, `undefined` where its start wasn't seen. */
 	readonly tookMs?: number;
+	/** The name of the thing in the session that waits for someone; absent when an agent asks. */
+	readonly thing?: string;
+};
+
+/** A thing in a session whose row says that it needs someone: a goal that is blocked. */
+export type WaitingThing = {
+	readonly session: string;
+	readonly thing: string;
+	readonly name: string;
+	readonly touchedAt: number;
 };
 
 type Known = {
@@ -36,7 +46,9 @@ type Known = {
 	open: ReadonlySet<string>;
 	/** Those of them that nobody is waited for any more: a question someone has written to the agent since. */
 	passed: ReadonlySet<string>;
-	/** The requests raised since the last run that was told, or held back for them. */
+	/** The things that wait now, each with its name. */
+	things: ReadonlyMap<string, string>;
+	/** The requests and things raised since the last run that was told, or held back for them. */
 	raised: Set<string>;
 };
 
@@ -57,6 +69,10 @@ export class SessionTracker {
 	readonly #settleMs: number;
 	/** Whether the sessions were read once: work that shows up later began since the look before. */
 	#primed = false;
+	/** Whether the things that wait were read once: what waited then is no news. */
+	#thingsPrimed = false;
+	/** When each thing that waits, or did, was last active then. */
+	readonly #waited = new Map<string, number>();
 
 	constructor(startedAt: number, tell: (moment: Moment) => void, settleMs = SETTLE_MS) {
 		this.#startedAt = startedAt;
@@ -90,10 +106,50 @@ export class SessionTracker {
 		if (fresh.length > 0) this.#tell({ event: "needs-you", session, name: known.name });
 	}
 
+	/** Every thing that waits for someone now. */
+	things(waiting: readonly WaitingThing[]): void {
+		const now = new Map<string, Map<string, string>>();
+		// A plugin that is turned off takes its things' rows along: one that comes back as it was is no news.
+		const same = new Set<string>();
+		for (const { session, thing, name, touchedAt } of waiting) {
+			const things = now.get(session) ?? new Map<string, string>();
+			now.set(session, things.set(thing, name));
+			if (this.#waited.get(thing) === touchedAt) same.add(thing);
+			this.#waited.delete(thing);
+			this.#waited.set(thing, touchedAt);
+		}
+		for (const thing of this.#waited.keys()) {
+			if (this.#waited.size <= Math.max(MAX_KNOWN, waiting.length)) break;
+			this.#waited.delete(thing);
+		}
+		for (const [session, known] of this.#known)
+			if (known.things.size > 0 && !now.has(session)) known.things = new Map();
+		for (const [session, things] of now) {
+			const known = this.#of(session, 0);
+			const fresh = [...things].filter(([thing]) => !known.things.has(thing) && !same.has(thing));
+			known.things = things;
+			if (!this.#thingsPrimed) continue;
+			for (const [thing, name] of fresh) {
+				// How the run under way, or one that just ended, came to its end.
+				if (known.phase === "working" || known.pending !== undefined) known.raised.add(thing);
+				this.#tell({ event: "needs-you", session, name: known.name, thing: name });
+			}
+		}
+		this.#thingsPrimed = true;
+	}
+
 	/** Whether session `session` still waits for someone. */
 	waiting(session: string): boolean {
 		const known = this.#known.get(session);
-		return known !== undefined && (known.open.size > known.passed.size || known.phase === "needs-you");
+		if (known === undefined) return false;
+		return known.open.size > known.passed.size || known.things.size > 0 || known.phase === "needs-you";
+	}
+
+	/** The name of the thing session `session` waits with, unless an agent asks there too. */
+	thingOf(session: string): string | undefined {
+		const known = this.#known.get(session);
+		if (known === undefined || known.open.size > known.passed.size) return undefined;
+		return known.things.values().next().value;
 	}
 
 	/** What session `session` is called, as far as its row said. */
@@ -119,6 +175,7 @@ export class SessionTracker {
 			began: undefined,
 			open: new Set(),
 			passed: new Set(),
+			things: new Map(),
 			raised: new Set(),
 		};
 		this.#known.set(session, known);
@@ -179,7 +236,9 @@ export class SessionTracker {
 			known.answered = known.latest;
 			// It ended its turn by asking: that was told, and is what matters. A question from an earlier run is not its end,
 			// nor is one someone wrote to the agent after.
-			const asked = [...known.raised].some((request) => known.open.has(request) && !known.passed.has(request));
+			const asked = [...known.raised].some(
+				(id) => (known.open.has(id) && !known.passed.has(id)) || known.things.has(id),
+			);
 			known.raised.clear();
 			if (event === "completed" && asked) return;
 			this.#tell({
@@ -196,8 +255,9 @@ export class SessionTracker {
 		if (this.#known.size <= MAX_KNOWN) return;
 		for (const [session, known] of this.#known) {
 			if (this.#known.size <= MAX_KNOWN) return;
-			if (known.phase === "rest" && known.pending === undefined && known.open.size === 0)
-				this.#known.delete(session);
+			if (known.phase !== "rest" || known.pending !== undefined) continue;
+			// Also a question someone has written past: forgotten, it would be told again.
+			if (known.open.size === 0 && known.things.size === 0) this.#known.delete(session);
 		}
 	}
 }

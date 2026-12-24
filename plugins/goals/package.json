@@ -1,6 +1,6 @@
 {
 	"name": "@rcarmo/pi-roam-plugin-goals",
-	"version": "0.1.0",
+	"version": "0.1.1",
 	"description": "Keeps a session's agent working towards a goal, turn after turn, within token, turn and time limits and with a no-progress stop.",
 	"type": "module",
 	"license": "MIT",

@@ -81,6 +81,8 @@ goes below it, so tell only what it doesn't.`,
 					...journals.map(({ path, text }) => quoted("journal", `path=${JSON.stringify(path)}`, text)),
 				]),
 		"## The sessions",
+		`"Automatic" is what a schedule or another part of Pi had the agent do, with no person there: it says what the answer
+after it is about.`,
 		...sessions.map(({ text, cut }, at) =>
 			quoted("session", `number="${at + 1}"${cut ? ' older-messages="left out"' : ""}`, text),
 		),

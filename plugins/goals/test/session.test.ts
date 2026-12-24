@@ -6,13 +6,15 @@ import { fileURLToPath } from "node:url";
 import {
 	type Ctx,
 	BACKGROUND_CONTEXT as context,
+	epochNow,
 	type PiRoamPrincipal,
 	sessionOf,
+	sleep,
 	until,
 	type WorkspaceId,
 	withTicks,
 } from "@earendil-works/pi-roam/v1";
-import { makeThing, makeWorkspace, Things } from "@earendil-works/pi-roam/v1/server";
+import { makeThing, makeWorkspace, setRowFacts, Things } from "@earendil-works/pi-roam/v1/server";
 import { SessionWorkspace } from "@earendil-works/pi-roam/v1/sessions";
 import {
 	ids,
@@ -104,12 +106,24 @@ describe("a server that restarts", () => {
 		await goalWhen(waiting, paused, "no turn under way", ({ working }) => !working);
 		const { turns } = await goalWhen(waiting, paused, "paused", ({ status }) => status === "paused");
 
+		// As if the server had stopped after a Resume, before the row was told.
+		const fact = { row: paused, attention: "needs-you", touchedAt: epochNow() } as const;
+		await asServer(async (ctx) => setRowFacts(await ctx.get(Things, {}), GoalKind, fact, ctx));
+
 		t = await t.restart(context);
 		const view = await goalWhen(going, goal, "blocked", ({ status }) => status === "blocked");
 		assert.deepEqual([view.reason, view.turns], ["no_progress", 3]);
 		const still = await goalWhen(waiting, paused, "paused", ({ status }) => status === "paused");
 		assert.equal(still.turns, turns);
 		assert.equal((await t.workers(context))[sessionOf(waiting)], undefined, "nothing started its worker");
+		// Both rows are put right: what the one said before the stop, and what the other says since.
+		await asServer(async (ctx) => {
+			const things = await ctx.get(Things, {});
+			const waiting = within("the rows to say who waits", ctx);
+			const said = async () =>
+				(await things.factsOf({ rows: [paused, goal] }, waiting)).map((row) => row?.attention);
+			while ((await said()).join() !== "none,needs-you") await sleep(50, waiting);
+		});
 	});
 });
 

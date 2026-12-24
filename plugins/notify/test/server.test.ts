@@ -7,8 +7,9 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, beforeEach, it } from "node:test";
 import { fileURLToPath } from "node:url";
-import { BACKGROUND_CONTEXT as context, type WorkspaceId } from "@earendil-works/pi-roam/v1";
-import { makeThing, Things } from "@earendil-works/pi-roam/v1/server";
+import { BACKGROUND_CONTEXT as context, idOf, ThingsList, until, type WorkspaceId } from "@earendil-works/pi-roam/v1";
+import { makeThing, setRowFacts, Things } from "@earendil-works/pi-roam/v1/server";
+import { AgentKind } from "@earendil-works/pi-roam/v1/sessions";
 import {
 	callAnswer,
 	owner as machineOwner,
@@ -18,6 +19,7 @@ import {
 	TEST_MODEL_PROVIDER,
 	type TestServer,
 	testServer,
+	within,
 } from "@earendil-works/pi-roam/v1/testing";
 import { type PushId, PushKind } from "../contract.ts";
 import { Viewing, workerScope, workerUrl } from "../own.ts";
@@ -125,6 +127,28 @@ const ASKING = [
 	"Understood.",
 	"Understood.",
 ];
+
+it("says which thing in a session needs someone, whatever plugin it is of", async () => {
+	await channelIn(t, pi, mike, webhook());
+	const session = await sessionWith(t, pi, mike, "Shop", ["Done."]);
+	await say(t, mike, session);
+	await eventually(() => events().length === 1, "the run's end");
+	const attention = (value: "needs-you" | "none") =>
+		t.host.root(async (ctx) => {
+			const agents = await ctx.get(ThingsList, { workspace: session, kind: AgentKind.name, from: "" });
+			const [row] = (await until(agents.list, ({ rows }) => rows.length > 0, within("the agent's row", ctx))).rows;
+			const things = await ctx.get(Things, {});
+			await setRowFacts(things, AgentKind, { row: idOf(AgentKind, row!)!, attention: value }, ctx);
+			return row!.name;
+		}, context);
+	const name = await attention("needs-you");
+	await eventually(() => events().length === 2, "the thing that waits");
+	await quietFor(PAST_SETTLE_MS);
+	assert.deepEqual(events(), ["completed Shop", "needs-you Shop"]);
+	const { message, priority } = hook.hooks[1]!.body;
+	assert.deepEqual([message, priority], [`"${name}" is waiting for you.`, "high"]);
+	await attention("none");
+});
 
 it("notices an answer given once the session's worker has stopped", async () => {
 	await channelIn(t, pi, mike, webhook());

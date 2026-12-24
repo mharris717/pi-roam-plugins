@@ -6,6 +6,7 @@
 // What comes next, in order:
 //   a turn is under way and settled        -> tell the server how it ended
 //   ... and the goal was stopped, removed, or used up a limit -> cut the turn off
+//   someone stopped the agent, whatever it was at work on    -> pause the goal
 //   no turn, the goal is active, the session is quiet         -> start the next
 //   the session used tokens, or the time is up                -> tell the server, which decides on the limits
 import { setTimeout as delay } from "node:timers/promises";
@@ -18,9 +19,9 @@ import {
 	withTicks,
 } from "@earendil-works/pi-roam/v1";
 import { type ConversationKey, conversationId } from "@earendil-works/pi-roam/v1/harness";
-import type { SubmissionId } from "@earendil-works/pi-roam/v1/worker";
+import { ConversationBusy, InboxDoc, type SubmissionId } from "@earendil-works/pi-roam/v1/worker";
 import type { HeldThing, Holding, OpenHarness, SessionSettings } from "@earendil-works/pi-roam/v1/worker/harness";
-import { stopConversation } from "@earendil-works/pi-roam/v1/worker/sessions";
+import { StopsDoc, stopConversation } from "@earendil-works/pi-roam/v1/worker/sessions";
 import { cutBy, type GoalId, GoalKind, GoalTurn, type GoalView, NOTE_MAX, type TurnOutcome } from "./contract.ts";
 import { messages } from "./messages.ts";
 import { doneIn, type PlanChecklist } from "./plan-checklist.ts";
@@ -81,6 +82,9 @@ export class GoalDriver {
 	/** The token count the server was last told, for which goal. */
 	#told: { readonly goal: GoalId; readonly tokens: number } | undefined;
 
+	/** How often a conversation had been stopped when this last looked, while a goal is under way. */
+	#stops: { readonly conversation: ConversationKey; readonly count: number } | undefined;
+
 	constructor(from: DriverSources) {
 		this.#from = from;
 	}
@@ -140,10 +144,15 @@ export class GoalDriver {
 		}
 		const goal = goals.find(({ view }) => view.working) ?? goals.find(({ view }) => view.status === "active");
 		this.#from.busy(goal !== undefined);
-		if (goal === undefined) return undefined;
+		if (goal === undefined) {
+			// Whoever stops the agent now stops no goal: one resumed later counts from there.
+			this.#stops = undefined;
+			return undefined;
+		}
 		await this.#from.plan.loaded(context);
 
 		const conversation = goal.view.working ? (goal.view.conversation as ConversationKey) : settings.main;
+		if (await this.#interrupted(open, goal, conversation, context)) return undefined;
 		const read = () => readSession(open.durable, conversationId(conversation), context);
 		const reading = await read();
 		if (goal.view.working) return this.#follow(open, goal, conversation, reading, context);
@@ -152,8 +161,29 @@ export class GoalDriver {
 		if (view.status !== "active" || !reading.quiet) return leftOf(view);
 		await delay(QUIET_MS, undefined, { signal: context.abortSignal });
 		const later = await read();
-		if (!later.quiet) return leftOf(view);
+		// A Stop makes the session quiet, so it is looked for after that.
+		if (!later.quiet || (await this.#interrupted(open, goal, conversation, context))) return leftOf(view);
 		return this.#begin(open, goal, conversation, later, context);
+	}
+
+	/** Pauses `goal` when `conversation` was stopped since the last look; answers whether it did. */
+	async #interrupted(
+		open: OpenHarness,
+		goal: DrivenGoal,
+		conversation: ConversationKey,
+		context: Context,
+	): Promise<boolean> {
+		const last = this.#stops;
+		const count = await stopsOf(open, conversation, context);
+		const stopped = last?.conversation === conversation && count > last.count && goal.view.status === "active";
+		if (stopped) {
+			// Its next turn may wait behind what was stopped. One that ran is settled by the Stop itself.
+			const turn = goal.view.working ? await this.#turnOf(open, goal, conversation, context) : undefined;
+			if (turn) await open.durable.abortSubmission(turn.submission, context, conversationId(conversation));
+			await goal.ref.interrupt({}, context);
+		}
+		this.#stops = { conversation, count };
+		return stopped;
 	}
 
 	/** The session's own goals (made in it, not come down from above), oldest first. */
@@ -274,7 +304,13 @@ export class GoalDriver {
 	async #cut(open: OpenHarness, turn: Turn, context: Context): Promise<void> {
 		turn.cut = true;
 		const how = await open.durable.abortSubmission(turn.submission, context, conversationId(turn.conversation));
-		if (how === "already_placed") await stopConversation(open, turn.conversation, context);
+		if (how !== "already_placed") return;
+		await stopConversation(open, turn.conversation, context);
+		// Its own stop pauses nothing.
+		if (this.#stops?.conversation === turn.conversation) {
+			this.#stops = { ...this.#stops, count: await stopsOf(open, turn.conversation, context) };
+		}
+		await goOn(open, turn.conversation, context);
 	}
 
 	/** Tells the server the session's count when it changed or the time is up; answers the goal as it is then. */
@@ -286,6 +322,27 @@ export class GoalDriver {
 		this.#told = { goal: thing, tokens };
 		return now;
 	}
+}
+
+/**
+ * Starts on what waits in `conversation` behind a turn that was cut off, if anything does: a scheduled prompt, a message
+ * from a chat app. A stop leaves those queued until the next input, which may never come where nobody is looking.
+ */
+async function goOn(open: OpenHarness, conversation: ConversationKey, context: Context): Promise<void> {
+	const id = conversationId(conversation);
+	const inbox = await open.durable.snapshot(InboxDoc, id, context);
+	if (!inbox?.items.some(({ mode }) => mode !== "write")) return;
+	try {
+		await (await open.durable.conversation(id, context))?.submit({ type: "continue" }, context);
+	} catch (error) {
+		// Another input came first, and took them along.
+		if (!(error instanceof ConversationBusy)) throw error;
+	}
+}
+
+/** How often `conversation` was stopped so far, by whoever did. */
+async function stopsOf(open: OpenHarness, conversation: ConversationKey, context: Context): Promise<number> {
+	return (await open.durable.snapshot(StopsDoc, conversationId(conversation), context))?.count ?? 0;
 }
 
 const requestOf = (goal: GoalId, turn: number) => `goals:${goal}:${turn}`;

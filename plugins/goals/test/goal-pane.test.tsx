@@ -107,6 +107,7 @@ async function opened(
 					block: (args, ctx) => answer("block", args, ctx),
 					complete: (args, ctx) => answer("complete", args, ctx),
 					beginTurn: (args, ctx) => answer("beginTurn", args, ctx),
+					interrupt: (args, ctx) => answer("interrupt", args, ctx),
 					meter: (args, ctx) => answer("meter", args, ctx),
 					endTurn: (args, ctx) => answer("endTurn", args, ctx),
 				})),
@@ -168,7 +169,7 @@ describe("the pane", () => {
 		on.render(pane());
 		const cases: readonly [GoalView["status"], GoalView["reason"], RegExp][] = [
 			["paused", "person", /Paused by a person\./],
-			["paused", "interrupted", /Paused because its turn was stopped\./],
+			["paused", "interrupted", /Paused because someone stopped the agent\./],
 			["paused", "raised", /The limit was raised\. Resume to go on\./],
 			["blocked", "agent", /needs something from a person.*What it needs/],
 			["blocked", "no_progress", /Stopped after 3 turns in a row without progress\./],

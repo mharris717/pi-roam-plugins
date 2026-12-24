@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.1.1] - 2026-12-24
+
+- Fixed scheduled prompts and messages from chat apps that waited behind a turn: they are answered once a limit or a Stop cuts that turn off, not only at the next message.
+- Fixed the composer's stop button: it pauses an active goal also while the agent answers something else between two turns.
+- A goal that is blocked or has used up a limit is marked as waiting for you, so Notify can tell you.
+- A goal's first turn names the goal in the transcript, as later ones do.
+
 ## [0.1.0] - 2026-12-23
 
 - Initial release of `rcarmo.goals` (`Goals`): an objective that a session's agent keeps working on, turn after turn, within token, turn and time limits.

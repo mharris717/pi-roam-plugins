@@ -32,6 +32,7 @@ import { SchedulerStore, type TaskRecord, TaskSession } from "./own.server.ts";
 import { RunReports } from "./own.ts";
 import { nextRun, planOf, ScheduleError, settledAt } from "./schedule.ts";
 import { serveStore } from "./store.ts";
+import { heldBack, takeBack } from "./take-back.ts";
 
 export default defineFacet((host, self) => {
 	serveStore(host);
@@ -56,7 +57,7 @@ export default defineFacet((host, self) => {
 			const runtime = self.registry(ServerRuntime);
 			/**
 			 * Writes `change` of the task as it is, again when something else wrote it meanwhile. `drop`: its runs still
-			 * waiting to be sent are skipped.
+			 * waiting to be sent are skipped. Of one that is paused or muted then, those that wait in their session too.
 			 */
 			const write = async (
 				change: (record: TaskRecord) => TaskRecord | Promise<TaskRecord>,
@@ -66,7 +67,12 @@ export default defineFacet((host, self) => {
 				for (;;) {
 					const record = await store.read({ task: thing }, ctx);
 					if (record === null) throw gone(thing);
-					if (await store.save({ record: await change(record), drop }, ctx)) return null;
+					const next = await change(record);
+					if (!(await store.save({ record: next, drop }, ctx))) continue;
+					// Paused by hand counts as that also where it had stopped by itself.
+					const held = drop ? "paused" : heldBack(next.state);
+					if (held !== undefined) await asServer((root) => takeBack(store, thing, held, root));
+					return null;
 				}
 			};
 			const edits = granted.has("edit");
@@ -172,7 +178,9 @@ export default defineFacet((host, self) => {
 		},
 		/** Its rows go with it; safe to repeat. */
 		deleted: async (thing, ctx) => {
-			await (await ctx.get(SchedulerStore, {})).forget({ task: thing }, ctx);
+			const store = await ctx.get(SchedulerStore, {});
+			await takeBack(store, thing, "paused", ctx, { removed: true });
+			await store.forget({ task: thing }, ctx);
 		},
 	});
 });

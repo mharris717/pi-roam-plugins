@@ -4,6 +4,7 @@ import {
 	BACKGROUND_CONTEXT,
 	contribute,
 	defineFacet,
+	epochNow,
 	forbidden,
 	type Host,
 	invalid,
@@ -13,9 +14,9 @@ import {
 	sessionOf,
 	type WorkspaceId,
 } from "@earendil-works/pi-roam/v1";
-import { ServerRuntime, thingServer, WorkspaceKindOf } from "@earendil-works/pi-roam/v1/server";
+import { ServerRuntime, setRowFacts, Things, thingServer, WorkspaceKindOf } from "@earendil-works/pi-roam/v1/server";
 import { SessionControl, SessionWorkspace } from "@earendil-works/pi-roam/v1/sessions";
-import { GoalKind } from "./contract.ts";
+import { type GoalId, GoalKind, type GoalStatus } from "./contract.ts";
 import { messages } from "./messages.ts";
 import { goalsPlugin } from "./plugin.ts";
 import { GoalStore, serveStore } from "./store.ts";
@@ -42,6 +43,7 @@ export default defineFacet((host) => {
 				block: ({ why }, ctx) => store.block({ goal, why }, ctx),
 				complete: (said, ctx) => store.complete({ goal, said }, ctx),
 				beginTurn: (start, ctx) => store.beginTurn({ goal, start }, ctx),
+				interrupt: (_none, ctx) => store.interrupt({ goal }, ctx),
 				meter: ({ tokens }, ctx) => store.meter({ goal, tokens }, ctx),
 				endTurn: (end, ctx) => store.endTurn({ goal, end }, ctx),
 			};
@@ -69,7 +71,7 @@ export default defineFacet((host) => {
 	contribute(host, goalsPlugin.id("waker"), (self) => {
 		const runtime = self.registry(ServerRuntime);
 		const store = self.get(GoalStore, {});
-		const active = self.liveQuery(store.rows.standing, { status: "active" }, { first: ACTIVE_MAX });
+		const active = self.liveQuery(store.rows.standing, { status: "active" }, { first: WATCHED_MAX });
 		const woken = new Set<string>();
 		const wake = ({ rows }: { readonly rows: readonly { goal: string; workspace: WorkspaceId }[] }) => {
 			const now = new Set(rows.map((row) => row.goal));
@@ -88,10 +90,58 @@ export default defineFacet((host) => {
 		};
 		self.on(active, ({ value }) => wake(value));
 	});
+
+	// A goal that waits for a person says so in its row's `attention`, which lists show and Notify tells of. The session
+	// can't: to it, a turn that ended or was cut off is over like any other.
+	contribute(host, goalsPlugin.id("attention"), (self) => {
+		const runtime = self.registry(ServerRuntime);
+		const store = self.get(GoalStore, {});
+		/** Whether each goal waits for a person. All of them: a server that stopped may have left an old word on a row. */
+		const goals = self.derive(
+			STATUSES.map((status) => self.liveQuery(store.rows.standing, { status }, { first: WATCHED_MAX })),
+			(lists) =>
+				lists.flatMap(({ rows }) =>
+					rows.map(({ goal, view: { status } }) => ({
+						goal,
+						waits: status === "blocked" || status === "budget_limited",
+					})),
+				),
+		);
+		let last: Promise<void> = Promise.resolve();
+		/** What the goals' rows are known to say. */
+		let said: ReadonlyMap<GoalId, boolean> = new Map();
+		const say = async (now: ReadonlyMap<GoalId, boolean>) => {
+			const saying = new Map([...now].filter(([goal, waits]) => said.get(goal) === waits));
+			const news = [...now].filter(([goal]) => !saying.has(goal));
+			said = saying;
+			await runtime.value.host.root(async (root) => {
+				const things = await root.get(Things, {});
+				for (const [goal, waits] of news) {
+					const attention = waits ? "needs-you" : "none";
+					const [facts] = await things.factsOf({ rows: [goal] }, root);
+					// Gone meanwhile: there is no row to say it.
+					if (facts === undefined) continue;
+					if (facts.attention !== attention)
+						await setRowFacts(things, GoalKind, { row: goal, attention, touchedAt: epochNow() }, root);
+					saying.set(goal, waits);
+				}
+			}, BACKGROUND_CONTEXT);
+		};
+		self.on(goals, ({ value }) => {
+			last = last
+				.then(() => say(new Map(value.map(({ goal, waits }) => [goal, waits]))))
+				.catch((error: unknown) => {
+					// What was not said is tried again at the next change. A closing server says nothing.
+					if (!isChordError(error)) reportError("goals: saying that a goal waits", error, BACKGROUND_CONTEXT);
+				});
+		});
+	});
 });
 
-/** How many active goals are watched at once; the next ones come in as these finish. */
-const ACTIVE_MAX = 500;
+const STATUSES: readonly GoalStatus[] = ["active", "paused", "blocked", "budget_limited", "complete", "stopped"];
+
+/** How many goals of a status are watched at once; the next ones come in as these move on. */
+const WATCHED_MAX = 500;
 
 /** Starts the worker of session `workspace`: reaching its `SessionControl` does, and `answer` changes nothing. */
 async function startWorker(host: Pick<Host<PiRoamPrincipal>, "root">, workspace: WorkspaceId): Promise<void> {

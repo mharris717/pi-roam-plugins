@@ -22,6 +22,7 @@ import { type PromptData, type RunReason, ScheduledPrompt, type StopReason } fro
 import { offered, overrideFor, putOn, sameModel, takeOff, working } from "./override.ts";
 import type { Lease, Override, RunMove, SchedulerStore, TaskRecord } from "./own.server.ts";
 import { schedulerPlugin } from "./plugin.ts";
+import { heldBack, promptBack, takeBack } from "./take-back.ts";
 
 /** How long a lease lasts, in milliseconds: longer than any step may take (`STEP_MS`). */
 export const LEASE_MS = 120_000;
@@ -123,11 +124,12 @@ async function start(store: Store, lease: Lease, move: Move, root: Ctx<PiRoamPri
 		}
 		if (override !== null && !(await putOn(session, override, root))) return putOff({ ...lease, override }, move);
 	}
-	await send(lease, { ...record, name, prompt }, override, move, root);
+	await send(store, lease, { ...record, name, prompt }, override, move, root);
 }
 
 /** Sends run `lease`'s prompt, once: from the move to `sending` on, no failure sends it again. */
 async function send(
+	store: Store,
 	lease: Lease,
 	{ state: { session }, name, prompt }: TaskRecord & { readonly name: string; readonly prompt: string },
 	override: Override | null,
@@ -157,6 +159,11 @@ async function send(
 		return;
 	}
 	await move({ status: "running", wakeAt: later(LOOK_MS) });
+	// Paused, muted or removed while it was on its way: whoever did it found nothing to take back.
+	const now = await store.read({ task: lease.task }, root);
+	if (now === null) return void (await promptBack(session, lease.run, root));
+	const held = heldBack(now.state);
+	if (held !== undefined) await takeBack(store, lease.task, held, root);
 }
 
 /**
