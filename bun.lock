@@ -75,6 +75,16 @@
         "@earendil-works/pi-roam": "^1.10.0",
       },
     },
+    "plugins/notify": {
+      "name": "@rcarmo/pi-roam-plugin-notify",
+      "version": "0.1.0",
+      "devDependencies": {
+        "@earendil-works/pi-roam": "^1.11.0",
+      },
+      "peerDependencies": {
+        "@earendil-works/pi-roam": "^1.10.0",
+      },
+    },
     "plugins/office": {
       "name": "@rcarmo/pi-roam-plugin-office",
       "version": "0.1.0",
@@ -433,6 +443,8 @@
     "@rcarmo/pi-roam-plugin-images": ["@rcarmo/pi-roam-plugin-images@workspace:plugins/images"],
 
     "@rcarmo/pi-roam-plugin-keepass": ["@rcarmo/pi-roam-plugin-keepass@workspace:plugins/keepass"],
+
+    "@rcarmo/pi-roam-plugin-notify": ["@rcarmo/pi-roam-plugin-notify@workspace:plugins/notify"],
 
     "@rcarmo/pi-roam-plugin-office": ["@rcarmo/pi-roam-plugin-office@workspace:plugins/office"],
 
