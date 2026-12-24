@@ -7,6 +7,7 @@ import {
 	method,
 	num,
 	obj,
+	opt,
 	PersonId,
 	Server,
 	SessionId,
@@ -15,8 +16,11 @@ import {
 import type { PushId } from "./contract.ts";
 import { notifyPlugin } from "./plugin.ts";
 
-/** A question or approval a session's agents are waiting on. */
-export const OpenRequest = obj({ request: str({ min: 1, max: 200 }), raisedAt: num<EpochMs>() });
+/**
+ * A question or approval a session's agents are waiting on. `passed`: a question someone has written to the agent since:
+ * a message is as good an answer as the form's (Telegram's only way to give one), and leaves the question open.
+ */
+export const OpenRequest = obj({ request: str({ min: 1, max: 200 }), raisedAt: num<EpochMs>(), passed: opt(bool()) });
 
 /** The most open requests a worker reports: its newest page. */
 export const MAX_OPEN_REQUESTS = 100;

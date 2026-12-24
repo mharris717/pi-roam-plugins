@@ -138,7 +138,7 @@ export default defineFacet((host) => {
 					}
 					try {
 						await store.link(
-							{ bot: thing, chat, ...at, session, by: person, ...cursor, at: NEVER, over: 0, problem: null },
+							{ bot: thing, chat, ...at, session, by: person, ...cursor, at: NEVER, overs: [], problem: null },
 							ctx,
 						);
 					} catch (error) {
