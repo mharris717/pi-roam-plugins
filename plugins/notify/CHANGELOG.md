@@ -3,6 +3,7 @@
 ## [0.1.3] - 2026-12-24
 
 - What the agent did with a tool reads as a short line in the session, such as **Sent a notification**, in place of the tool's full name and an id.
+- A new webhook channel is named **Webhook to host** in place of the bare host.
 
 ## [0.1.2] - 2026-12-24
 

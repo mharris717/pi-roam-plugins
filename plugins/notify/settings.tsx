@@ -91,7 +91,7 @@ export function PushMake({ onState, prefill }: MakeProps<PushInput>) {
 			return { kind: "missing", line: t(service === "ntfy" ? "makeTopicMissing" : "makeUrlMissing"), name };
 		}
 		// A topic's name is as good as its key: the channel is not called by it.
-		const called = service === "ntfy" ? name : new URL(url.trim()).host;
+		const called = service === "ntfy" ? name : t("webhookTo", new URL(url.trim()).host);
 		return { kind: "ready", input: { service, url: url.trim() }, name: called };
 	}, [service, addressed, url, t]);
 	return (

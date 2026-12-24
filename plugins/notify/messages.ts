@@ -13,6 +13,7 @@ export const messages = notifyPlugin.messages({
 		serviceNtfy: "ntfy",
 		serviceWebpush: "Browser push",
 		serviceWebhook: "Webhook",
+		webhookTo: (host: string) => `Webhook to ${host}`,
 
 		makeNote:
 			"A channel covers every session in this workspace and below that you can open. Add several to be told in more than one place.",
