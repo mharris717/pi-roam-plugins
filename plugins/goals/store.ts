@@ -20,6 +20,7 @@ import {
 	WorkspaceId,
 } from "@earendil-works/pi-roam/v1";
 import {
+	GoalCompletion,
 	GoalEdit,
 	GoalId,
 	GoalInput,
@@ -55,7 +56,7 @@ export const GoalStore = goalsPlugin.local("store", {
 		edit: method(obj({ ...Goal, change: GoalEdit })),
 		checkpoint: method(obj({ ...Goal, progress: bool(), summary: Words }), GoalView),
 		block: method(obj({ ...Goal, why: Words }), GoalView),
-		complete: method(obj({ ...Goal, evidence: Words }), GoalView),
+		complete: method(obj({ ...Goal, said: GoalCompletion }), GoalView),
 		beginTurn: method(obj({ ...Goal, start: TurnStart }), GoalView),
 		meter: method(obj({ ...Goal, tokens: int({ min: 0 }) }), GoalView),
 		endTurn: method(obj({ ...Goal, end: TurnEnd }), GoalView),
@@ -147,7 +148,7 @@ export function serveStore(host: FacetHost<PiRoamPrincipal>): void {
 			edit: ({ goal, change }, ctx) => quiet(step(goal, (row, now) => rules.edit(row, change, now), ctx)),
 			checkpoint: ({ goal, ...said }, ctx) => step(goal, (row) => rules.checkpoint(row, said), ctx),
 			block: ({ goal, why }, ctx) => step(goal, (row, now) => rules.block(row, why, now), ctx),
-			complete: ({ goal, evidence }, ctx) => step(goal, (row, now) => rules.complete(row, evidence, now), ctx),
+			complete: ({ goal, said }, ctx) => step(goal, (row, now) => rules.complete(row, said, now), ctx),
 			beginTurn: ({ goal, start }, ctx) =>
 				step(goal, (row, now) => ({ row: rules.beginTurn(row, start, now) }), ctx),
 			meter: ({ goal, tokens }, ctx) => step(goal, (row, now) => ({ row: rules.meter(row, tokens, now) }), ctx),
@@ -163,7 +164,7 @@ export function serveStore(host: FacetHost<PiRoamPrincipal>): void {
 
 /** What a row shows (the columns the rules keep for themselves left out). */
 function viewOf(row: rules.GoalRow): GoalView {
-	const { objective, rubric, status, reason, note, limits, tokens, turns } = row;
+	const { objective, rubric, status, reason, note, leftOpen, limits, tokens, turns } = row;
 	const { activeMs, activeSince, strikes, working, conversation } = row;
 	return {
 		objective,
@@ -171,6 +172,7 @@ function viewOf(row: rules.GoalRow): GoalView {
 		status,
 		reason,
 		note,
+		leftOpen,
 		limits,
 		tokens,
 		turns,

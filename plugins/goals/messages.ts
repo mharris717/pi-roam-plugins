@@ -58,6 +58,7 @@ export const messages = goalsPlugin.messages({
 		lastNote: "Latest",
 		blockedNote: "What it needs",
 		evidenceNote: "Evidence",
+		leftOpen: "Left open in the plan, as other work",
 		pause: "Pause",
 		resume: "Resume",
 		stop: "Stop",

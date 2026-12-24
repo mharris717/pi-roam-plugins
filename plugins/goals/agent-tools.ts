@@ -1,7 +1,9 @@
 // The agent's tools on goals (`rcarmo__goals__goal__*`), for the session's own conversations, never a subagent's: `make`
 // one, `read` it, and say how it goes: `checkpoint`, `block`, `complete`. Pausing, resuming, stopping and the limits are
-// people's: no tool offers them. `complete` is refused while the session's plan has open steps.
-import { agentTool, forbidden, obj, str, Workspace } from "@earendil-works/pi-roam/v1";
+// people's: no tool offers them. `complete` is refused while the
+// session's plan has open steps the agent doesn't name as other work: a finished goal is never stuck behind them, and the
+// agent has no reason to touch them.
+import { agentTool, arr, forbidden, obj, opt, str, Workspace } from "@earendil-works/pi-roam/v1";
 import { chord } from "@earendil-works/pi-roam/v1/worker";
 import {
 	answered,
@@ -19,11 +21,13 @@ import {
 	GoalKind,
 	GoalView,
 	INPUT_FIELDS,
+	LEFT_MAX,
 	MAX_STRIKES,
 	Note,
+	STEP_MAX,
 } from "./contract.ts";
-import { openIn, type PlanChecklist } from "./plan-checklist.ts";
-import { stepList } from "./turn-text.ts";
+import { type PlanChecklist, splitOpen } from "./plan-checklist.ts";
+import { stepsOpen } from "./turn-text.ts";
 
 /** Where a goal's id comes from, as the tools' descriptions say it. */
 const GOAL_FROM = `\`goal\` from your prompt, ${agentTool(Workspace.name, "things")} or a make's answer`;
@@ -107,19 +111,19 @@ function complete(plan: PlanChecklist) {
 		scope: "main",
 		description:
 			"Ends the goal as reached, for good: `evidence` says what you checked and what it showed. Refused while the " +
-			`session's plan has open steps. Answers the goal (${GOAL_FROM}).`,
-		parameters: obj({ goal: GoalId, evidence: Note }),
+			"session's plan has open steps, unless `leave` names, word for word, each one that is no part of this goal " +
+			`(people see which). Answers the goal (${GOAL_FROM}).`,
+		parameters: obj({ goal: GoalId, evidence: Note, leave: opt(arr(str())) }),
 		structuredOutputSchema: GoalView,
-		execute: async ({ goal, evidence }, _api, context) => {
-			const open = openIn(plan.steps ?? []);
-			if (open.length > 0) {
-				throw forbidden(
-					`goals: the session's plan still has open steps. Finish them, or take out what is no longer needed:\n${stepList(open)}`,
-				);
-			}
+		execute: async ({ goal, evidence, leave = [] }, _api, context) => {
+			await plan.loaded(context);
+			const { left, open } = splitOpen(plan.steps ?? [], leave);
+			if (open.length > 0) throw forbidden(stepsOpen(open));
+			// Cut to what the goal keeps: more than anyone reads on its card.
+			const leftOpen = left.slice(0, LEFT_MAX).map(({ step }) => step.slice(0, STEP_MAX));
 			return answered(
 				await chord(
-					async (ctx) => (await getThingWith(GoalKind, goal, "report", ctx)).complete({ evidence }, ctx),
+					async (ctx) => (await getThingWith(GoalKind, goal, "report", ctx)).complete({ evidence, leftOpen }, ctx),
 					context,
 				),
 			);

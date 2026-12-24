@@ -70,7 +70,7 @@ describe("limits", () => {
 	});
 
 	it("a turn that goes on after its goal ended keeps counting, and is cut by them", () => {
-		const row = done(rules.complete(begun(goal({ tokens: 1_000 }), 1), "All tests pass", at(2)));
+		const row = done(rules.complete(begun(goal({ tokens: 1_000 }), 1), { evidence: "All tests pass" }, at(2)));
 		const over = rules.meter(row, 1_500, at(3));
 		assert.deepEqual([over.status, over.tokens, cutBy(over, at(3))], ["complete", 1_500, "tokens"]);
 	});
@@ -164,7 +164,10 @@ describe("steps", () => {
 	});
 
 	it("a finished goal takes no step any more", () => {
-		for (const row of [done(rules.stop(goal(), at(1))), done(rules.complete(goal(), "All green", at(1)))]) {
+		for (const row of [
+			done(rules.stop(goal(), at(1))),
+			done(rules.complete(goal(), { evidence: "All green" }, at(1))),
+		]) {
 			assert.deepEqual(rules.pause(row, at(2)), { refused: "finished" });
 			assert.deepEqual(rules.resume(row, at(2)), { refused: "finished" });
 			assert.deepEqual(rules.stop(row, at(2)), { refused: "finished" });
@@ -174,10 +177,24 @@ describe("steps", () => {
 		}
 	});
 
-	it("the agent reports only while the goal is active", () => {
+	it("the agent completes a goal that waits for a person, and none that is over", () => {
+		const blocked = done(rules.block(begun(goal(), 1), "A key", at(2)));
+		const over = done(rules.complete(blocked, { evidence: "The key works", leftOpen: ["Book the venue"] }, at(9)));
+		assert.deepEqual(
+			[over.status, over.reason, over.note, over.leftOpen, over.activeMs],
+			["complete", "evidence", "The key works", ["Book the venue"], blocked.activeMs],
+		);
+		assert.equal(
+			done(rules.complete(done(rules.pause(goal(), at(1))), { evidence: "Ok" }, at(2))).status,
+			"complete",
+		);
+		for (const row of [over, done(rules.stop(goal(), at(1)))])
+			assert.deepEqual(rules.complete(row, { evidence: "Again" }, at(10)), { refused: "finished" });
+	});
+
+	it("the agent checkpoints and blocks only while the goal is active", () => {
 		const row = done(rules.pause(goal(), at(1)));
 		assert.deepEqual(rules.block(row, "A key", at(2)), { refused: "notActive" });
-		assert.deepEqual(rules.complete(row, "All green", at(2)), { refused: "notActive" });
 		assert.deepEqual(rules.pause(row, at(2)), { refused: "notActive" });
 		assert.deepEqual(rules.resume(goal(), at(2)), { refused: "alreadyActive" });
 	});
@@ -248,7 +265,7 @@ describe("the agent's word on a turn", () => {
 		const paused = done(rules.pause(begun(goal()), at(2)));
 		const said = told(paused, "Half of it");
 		assert.deepEqual([said.status, said.reason, said.note], ["paused", "person", "Half of it"]);
-		assert.equal(done(rules.complete(paused, "All tests pass", at(3))).status, "complete");
+		assert.equal(done(rules.complete(paused, { evidence: "All tests pass" }, at(3))).status, "complete");
 		assert.deepEqual(rules.checkpoint(ended(said), { progress: true, summary: "More" }), { refused: "notActive" });
 	});
 

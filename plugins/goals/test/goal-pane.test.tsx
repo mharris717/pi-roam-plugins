@@ -38,6 +38,7 @@ const ACTIVE: GoalView = {
 	status: "active",
 	reason: "none",
 	note: "Fixed the parser.",
+	leftOpen: [],
 	limits: { tokens: 10_000, turns: 5, minutes: null },
 	tokens: 2_500,
 	turns: 2,
@@ -123,6 +124,19 @@ const button = (name: string) =>
 	[...document.querySelectorAll("button")].find((found) => found.textContent?.trim() === name);
 
 describe("the pane", () => {
+	it("a complete goal names the plan's steps the agent left as other work", async () => {
+		const over = { ...ACTIVE, status: "complete", reason: "evidence", working: false } as const;
+		const goal = standInValue<GoalView>(over);
+		const on = await opened(goal);
+		on.render(pane());
+		await waitFor(() => assert.match(words(), /Evidence/));
+		assert.equal(document.querySelector("[data-goal-left]") === null, true);
+		goal.set({ ...over, leftOpen: ["Book the venue", "Order <b>badges</b>"] });
+		await waitFor(() => assert.match(words(), /Left open in the plan, as other work/));
+		const left = [...document.querySelectorAll("[data-goal-left] li")].map((item) => item.textContent);
+		assert.deepEqual(left, ["Book the venue", "Order <b>badges</b>"]);
+	});
+
 	it("shows an active goal's use of each limit, live", async () => {
 		const goal = standInValue(ACTIVE);
 		const on = await opened(goal);

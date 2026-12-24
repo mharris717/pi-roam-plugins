@@ -149,12 +149,9 @@ describe("who gets what", () => {
 		await holding(worker, workspace, goal, async (ref, ctx) => {
 			assert.equal(withTicks(ref, "steer"), undefined);
 			assert.equal(ref.resume, undefined);
-			await refused(withTicks(ref, "report")!.complete({ evidence: "Done" }, ctx), "invalid", "refusedNotActive");
+			await refused(withTicks(ref, "report")!.block({ why: "A key" }, ctx), "invalid", "refusedNotActive");
 			// An agent reads the error's own words.
-			await assert.rejects(
-				withTicks(ref, "report")!.complete({ evidence: "Done" }, ctx),
-				/This goal isn't active\./,
-			);
+			await assert.rejects(withTicks(ref, "report")!.block({ why: "A key" }, ctx), /This goal isn't active\./);
 			assert.notEqual(withTicks(ref, "drive"), undefined);
 		});
 	});

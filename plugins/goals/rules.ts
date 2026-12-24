@@ -5,6 +5,7 @@ import {
 	activeFor,
 	cutBy,
 	DEFAULT_TURNS,
+	type GoalCompletion,
 	type GoalEdit,
 	type GoalInput,
 	type GoalReason,
@@ -42,6 +43,7 @@ export function start(input: GoalInput, now: EpochMs): GoalRow {
 		status: "active",
 		reason: "none",
 		note: "",
+		leftOpen: [],
 		limits: {
 			tokens: input.tokens ?? null,
 			turns: input.turns === undefined ? DEFAULT_TURNS : input.turns,
@@ -141,9 +143,11 @@ export function block(row: GoalRow, why: string, now: EpochMs): Step {
 	return { row: leaveActive({ ...row, note: why.trim() }, "blocked", "agent", now) };
 }
 
-export function complete(row: GoalRow, evidence: string, now: EpochMs): Step {
-	if (!reportable(row)) return { refused: "notActive" };
-	return { row: leaveActive({ ...row, note: evidence.trim(), strikes: 0 }, "complete", "evidence", now) };
+/** Also of a goal that waits for a person: they may have had it finished in the chat, with no Resume. */
+export function complete(row: GoalRow, { evidence, leftOpen = [] }: GoalCompletion, now: EpochMs): Step {
+	if (!unfinished(row.status)) return { refused: "finished" };
+	const reached: GoalRow = { ...row, note: evidence.trim(), leftOpen: [...leftOpen], strikes: 0 };
+	return { row: leaveActive(reached, "complete", "evidence", now) };
 }
 
 export function pause(row: GoalRow, now: EpochMs): Step {

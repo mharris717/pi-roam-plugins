@@ -61,3 +61,23 @@ export class PlanChecklist {
 export const doneIn = (steps: readonly PlanStep[]) => steps.filter((step) => step.status === "completed").length;
 
 export const openIn = (steps: readonly PlanStep[]) => steps.filter((step) => step.status !== "completed");
+
+/** `step`'s words as they are compared: as a turn lists them, and spaced as they may be. */
+const wordsOf = (step: string) =>
+	step
+		.replace(/ \(in progress\)$/, "")
+		.replace(/\s+/g, " ")
+		.trim();
+
+/** The open ones of `steps`: those `named` as other work, and the rest. A name that is no open step says nothing. */
+export function splitOpen(
+	steps: readonly PlanStep[],
+	named: readonly string[],
+): { readonly left: readonly PlanStep[]; readonly open: readonly PlanStep[] } {
+	const other = new Set(named.map(wordsOf));
+	const open = openIn(steps);
+	return {
+		left: open.filter(({ step }) => other.has(wordsOf(step))),
+		open: open.filter(({ step }) => !other.has(wordsOf(step))),
+	};
+}

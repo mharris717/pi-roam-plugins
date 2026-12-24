@@ -6,4 +6,4 @@
 - Added a no-progress stop after three turns in a row without a new result.
 - Added the Goal pane beside a session, with live use of each limit and Pause, Resume, Stop and Edit, a chip under the composer, and **Open goal** in `Cmd+K` / `Ctrl+K`.
 - Added the agents' `rcarmo__goals__goal__*` tools to make, read, checkpoint, block and complete a goal.
-- Added reading of the session's `rcarmo.plan` checklist: open steps in each turn, finished ones as progress, and no completion while steps are open.
+- Added reading of the session's `rcarmo.plan` checklist: open steps in each turn, finished ones as progress, and no completion while steps are open, except those the agent names as other work, which the pane lists.

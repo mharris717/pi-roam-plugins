@@ -2,6 +2,7 @@
 // has used of them and why it last stopped. People steer it; the session's agents report on it; the session's worker
 // drives it. Data only: every facet imports it.
 import {
+	arr,
 	bool,
 	EpochMs,
 	editor,
@@ -27,6 +28,9 @@ export const DEFAULT_TURNS = 20;
 
 export const OBJECTIVE_MAX = 4_000;
 export const NOTE_MAX = 2_000;
+/** The longest plan step a completion names as left open, and how many. */
+export const STEP_MAX = 2_000;
+export const LEFT_MAX = 100;
 
 /** What each limit may be. */
 export const LIMIT_RANGES = {
@@ -92,6 +96,8 @@ export const VIEW_FIELDS = {
 	reason: GoalReason,
 	/** The agent's last words on it: its newest checkpoint, what blocks it, or its evidence. */
 	note: str(),
+	/** Once complete: the plan's open steps the agent left, as no part of the goal. */
+	leftOpen: arr(str()),
 	limits: Limits,
 	/** Tokens used: what the models read for the first time and wrote, in every conversation of the session. */
 	tokens: int({ min: 0 }),
@@ -123,6 +129,13 @@ export const Note = str({ min: 1, max: NOTE_MAX });
 /** The agent's word on a turn: whether it made progress, and what. */
 export const CHECKPOINT_FIELDS = { progress: bool(), summary: Note };
 export const GoalCheckpoint = obj(CHECKPOINT_FIELDS);
+
+/** The agent's word that the goal is reached; `leftOpen`: the plan's open steps that are other work. */
+export const GoalCompletion = obj({
+	evidence: Note,
+	leftOpen: opt(arr(str({ max: STEP_MAX }), { max: LEFT_MAX })),
+});
+export type GoalCompletion = Static<typeof GoalCompletion>;
 
 /** What the worker says as a turn starts: where it runs, the session's token count and its plan's finished steps. */
 export const TurnStart = obj({
@@ -176,7 +189,7 @@ export const GoalKind = goalsPlugin.thing("goal", {
 		/** The agent can't go on without a person. */
 		block: method(obj({ why: Note }), GoalView),
 		/** The goal is reached, as `evidence` shows. */
-		complete: method(obj({ evidence: Note }), GoalView),
+		complete: method(GoalCompletion, GoalView),
 		/** The worker's: starts the next turn if the goal still wants one. */
 		beginTurn: method(TurnStart, GoalView),
 		/** The worker's: the session's token count now, and the time. */

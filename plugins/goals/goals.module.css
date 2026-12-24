@@ -52,7 +52,13 @@
 	gap: var(--semantic-dimension-space-gap-xx-small);
 }
 
-.words p {
+.words ul {
+	margin: 0;
+	padding-inline-start: 1.25em;
+}
+
+.words p,
+.words li {
 	margin: 0;
 	font: var(--semantic-typography-ui-primary);
 	color: var(--semantic-color-text-primary);

@@ -119,7 +119,7 @@ const told = ({ messages }: Asked): string[] =>
 
 /** An answer whose script calls the goal tool `verb` with `args` (the goal as the request last names it). */
 const calls = (verb: string, args: object) => (asked: Asked) => {
-	const goal = /id `([^`]+)`/.exec(told(asked).at(-1) ?? "")?.[1];
+	const goal = /(?:id|goal) `([^`]+)`/.exec(told(asked).at(-1) ?? "")?.[1];
 	const code = `return await tools.rcarmo__goals__goal__${verb}(${JSON.stringify({ goal, ...args })});`;
 	return fauxAssistantMessage([fauxToolCall("codemode", { code })], { stopReason: "toolUse" });
 };
@@ -381,6 +381,24 @@ describe("what people do to a goal", () => {
 });
 
 describe("the agent's tools", () => {
+	it("complete ends a blocked goal once a person answers in the chat", async () => {
+		h.respond([calls("block", { why: "I need the deploy key" }), says("Waiting.")]);
+		const goal = await goalOf({ objective: "Ship it" });
+		await goalWhen(goal, "blocked", (now) => now.status === "blocked" && !now.working);
+		let read = "";
+		h.respond([
+			(asked: Asked) => {
+				read = JSON.stringify(told(asked));
+				return calls("complete", { evidence: "Deployed with the key" })(asked);
+			},
+			says("Done."),
+		]);
+		await h.ask("The key is in the vault now, finish it", context);
+		const view = await goalWhen(goal, "complete", (now) => now.status === "complete");
+		assert.deepEqual([view.note, view.turns], ["Deployed with the key", 1]);
+		assert.match(read, /If people have you finish it in the chat, do/);
+	});
+
 	it("block waits for a person", async () => {
 		h.respond([calls("block", { why: "I need the deploy key" }), says("Waiting.")]);
 		const goal = await goalOf({ objective: "Ship it" });
@@ -455,6 +473,36 @@ describe("with a plan", () => {
 		const turns = await turnsPlaced();
 		assert.match(turns[0]!.text, /Plan: 0 of 2 steps done/);
 		assert.match(turns[1]!.text, /Plan: 1 of 2 steps done. Open:.*Write the docs/);
+	});
+
+	it("completes past the steps the agent names as other work", async () => {
+		const plan = [
+			{ step: "Add the license", status: "in_progress" },
+			{ step: "Book the venue", status: "pending" },
+			{ step: "Order  the badges", status: "in_progress" },
+		] as const;
+		const after = [{ ...plan[0], status: "completed" as const }, plan[1], plan[2]];
+		await writePlan(plan);
+		const refusals: string[] = [];
+		const noted = (step: (asked: Asked) => AssistantMessage) => async (asked: Asked) => {
+			refusals.push(h.results().at(-1)!.text);
+			await writePlan(after);
+			return step(asked);
+		};
+		const others = ["Book the venue", "Order the badges (in progress)"];
+		h.respond([
+			calls("complete", { evidence: "Committed", leave: others }),
+			noted(calls("complete", { evidence: "Committed", leave: ["Book a venue"] })),
+			noted(calls("complete", { evidence: "Committed", leave: others })),
+			says("Done."),
+		]);
+		const goal = await goalOf({ objective: "Add a license" });
+		const view = await goalWhen(goal, "complete", (now) => now.status === "complete");
+		assert.match(refusals[0]!, /open steps:\s*- Add the license \(in progress\)/);
+		assert.doesNotMatch(refusals[0]!, /venue|badges/);
+		assert.match(refusals[1]!, /Book the venue[\s\S]*Order {2}the badges/);
+		assert.match(refusals[1]!, /leave them in the plan just as they are/);
+		assert.deepEqual(view.leftOpen, ["Book the venue", "Order  the badges"]);
 	});
 
 	it("takes the starter plan for no plan", async () => {

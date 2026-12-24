@@ -66,6 +66,15 @@ export function GoalCard({ held }: { readonly held: HeldGoal }) {
 					<p data-goal-note="">{goal.note}</p>
 				</Words>
 			)}
+			{goal.leftOpen.length > 0 && (
+				<Words title={t("leftOpen")}>
+					<ul data-goal-left="">
+						{[...new Set(goal.leftOpen)].map((step) => (
+							<li key={step}>{step}</li>
+						))}
+					</ul>
+				</Words>
+			)}
 			<Controls held={held} />
 		</article>
 	);
