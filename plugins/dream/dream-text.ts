@@ -215,6 +215,15 @@ export function dayOf(at: Date): string {
 	return `${at.getFullYear()}-${part(at.getMonth() + 1)}-${part(at.getDate())}`;
 }
 
+/** The server's time zone at `at`, as `UTC+05:45`. */
+export function zoneOf(at: Date): string {
+	const minutes = -at.getTimezoneOffset();
+	if (minutes === 0) return "UTC";
+	const part = (value: number) => String(value).padStart(2, "0");
+	const ahead = Math.abs(minutes);
+	return `UTC${minutes < 0 ? "-" : "+"}${part(Math.floor(ahead / 60))}:${part(ahead % 60)}`;
+}
+
 /** The time of `at` on the server's clock, `HH:MM`. */
 export function timeOf(at: Date): string {
 	return `${String(at.getHours()).padStart(2, "0")}:${String(at.getMinutes()).padStart(2, "0")}`;

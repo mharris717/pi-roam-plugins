@@ -222,7 +222,10 @@ describe("a Dream", () => {
 		assert.equal(await w.read("topics/db.md"), "# Database\n\nPostgres.\n");
 		assert.ok(!existsSync(join(w.folder, "topics/old.md")));
 		const [journal] = await readdir(join(w.folder, "journal"));
-		assert.match(await w.read(`journal/${journal}`), /Chose Postgres\.\n\nSessions read:\n\n- Pick a database\n/);
+		assert.match(
+			await w.read(`journal/${journal}`),
+			/## Dream at \d\d:\d\d UTC\S*\n\n- Chose Postgres\.\n\nSessions read:\n\n- Pick a database\n/,
+		);
 		assert.match(await w.read("MEMORY.md"), /\[Database\]\(<topics\/db\.md>\): Postgres\./);
 		const [stamp] = await readdir(join(w.folder, ".dream/backups"));
 		assert.equal(await w.read(`.dream/backups/${stamp}/topics/db.md`), "# Database\n\nUndecided.\n");
@@ -272,7 +275,11 @@ describe("a Dream", () => {
 		await w.session("Pick a database", "Which database do we take?", ["We take Postgres."]);
 		await w.session("My diary", "The secret word is xylophone.", ["Noted."], { shared: false });
 		const model = await w.model([callAnswer("bash", { command: "echo ran > ran.txt" }), "I could not."]);
+		await w.write("MEMORY.md", "Mine.\n");
 		const notes = await w.notes({ model });
+		await w.holding(w.owner, notes, async (ref, ctx) => {
+			await until(ref.map!, (map) => map === "Mine.", within("the list", ctx));
+		});
 		const result = await w.dream(notes);
 		// An answer without the blocks changes nothing, and its session stays open to look at.
 		assert.equal(result.cause, "badAnswer", JSON.stringify(result));
@@ -285,7 +292,8 @@ describe("a Dream", () => {
 		);
 		assert.doesNotMatch(entries, /xylophone/, "a Private session is left out, also for its maker");
 		assert.match(entries, /has no tools/);
-		assert.deepEqual(await readdir(w.folder), []);
+		assert.doesNotMatch(entries, /<dream-notes/, "it can't look anything up");
+		assert.deepEqual(await readdir(w.folder), ["MEMORY.md"]);
 	});
 
 	it("never overwrites what a person changed meanwhile, or a note it was not shown", async () => {
@@ -529,6 +537,21 @@ describe("nightly", () => {
 		await w.say(session, "And Redis for the cache.");
 		const third = await service.round(3);
 		assert.deepEqual([third.outcome, third.sessions], ["done", 1], JSON.stringify(third));
+	});
+
+	it("reads the sessions of an undone Dream again, and no others", async () => {
+		await w.session("Work", "We chose Postgres.", ["Noted."]);
+		const busy = await w.session("Cache", "We chose Redis.", ["Noted.", "Noted too."]);
+		const notes = await w.notes({ model: await w.model([JOURNAL, JOURNAL, JOURNAL]) });
+		const undo = () => w.holding(w.owner, notes, async (ref, ctx) => ref.undo!({}, ctx));
+		const service = await nightlyRounds(notes);
+		assert.equal((await service.round(1)).sessions, 2);
+		await undo();
+		assert.equal((await service.round(2)).sessions, 2, "both again");
+		await w.say(busy, "And Redis for the queue.");
+		assert.equal((await service.round(3)).sessions, 1);
+		await undo();
+		assert.equal((await service.round(4)).sessions, 1, "only what the last Dream read");
 	});
 
 	it("stops for a person who may no longer dream there", async () => {

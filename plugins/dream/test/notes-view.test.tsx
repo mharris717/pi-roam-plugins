@@ -145,6 +145,13 @@ it("shows the index's coverage, and dreams and rebuilds on a press", async () =>
 	assert.deepEqual(page.errors, []);
 });
 
+it("suggests nightly Dreams only while they are off", async () => {
+	page.screen.getByText(/turn on nightly Dreams/);
+	status.set({ ...IDLE, nextDreamAt: AT });
+	await page.screen.findByText(/^The first one runs at the time below/);
+	assert.ok(page.screen.queryByText(/turn on nightly Dreams/) === null);
+});
+
 it("shows the phase of a Dream under way, and stops it", async () => {
 	status.set({
 		...IDLE,

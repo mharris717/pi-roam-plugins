@@ -109,7 +109,7 @@ function Dreams({ held, status }: { readonly held: Props["held"]; readonly statu
 			{running === null && last === null && (
 				<div data-dream-last="none">
 					<Text className={styles.state}>{t("idle")}</Text>
-					{run !== undefined && <RowNote>{t("idleNote")}</RowNote>}
+					{run !== undefined && <RowNote>{t(status.nextDreamAt === 0 ? "idleNote" : "idleNightly")}</RowNote>}
 				</div>
 			)}
 			{running === null && last !== null && <Last last={last} kept={kept} opens={run !== undefined} />}

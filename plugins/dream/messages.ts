@@ -50,6 +50,7 @@ export const messages = dreamPlugin.messages({
 		phasePrune: "Writing the notes",
 		idle: "No Dream yet",
 		idleNote: "Dream now, or turn on nightly Dreams in the settings.",
+		idleNightly: "The first one runs at the time below, or press Dream now.",
 		done: (at: number) => `Dreamed ${formatTime(at, WHEN)}`,
 		undone: (at: number) => `Undone: the Dream of ${formatTime(at, WHEN)}`,
 		skipped: (at: number) => `Skipped ${formatTime(at, WHEN)}`,

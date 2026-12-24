@@ -55,6 +55,7 @@ import {
 	type SessionSignal,
 	type ShownNote,
 	timeOf,
+	zoneOf,
 } from "./dream-text.ts";
 import type { Hit, NotesIndex } from "./index-store.ts";
 import { messages } from "./messages.ts";
@@ -379,13 +380,17 @@ export class DreamService {
 		}
 	}
 
-	/** Takes back the files the last Dream that changed any wrote; answers those left, changed since. */
+	/**
+	 * Takes back the files the last Dream that changed any wrote; answers those left, changed since. The sessions it read
+	 * count as unread again.
+	 */
 	async undo(at: At, ctx: ServerCtx): Promise<string[]> {
 		this.checkIdle(at.notes);
 		const book = await ctx.get(DreamBook, { notes: at.notes });
 		const { changes } = book.record.value;
 		if (changes === null) return [];
 		const kept = await this.#inTurn(at.notes, async () => takeBack(await this.#folder(at, ctx), changes, ctx));
+		await (await ctx.get(DreamSessions, {})).putBack({ notes: at.notes, read: changes.read }, ctx);
 		await book.undone(ctx);
 		await this.sync(at, false, ctx);
 		return kept;
@@ -399,7 +404,7 @@ export class DreamService {
 		ctx: ServerCtx,
 	): Promise<void> {
 		const tally: Tally = { sessions: 0, waiting: 0, written: [], pruned: [], refused: [], session: null };
-		const changed: Changed = { stamp: stampOf(run.startedAt), files: [] };
+		const changed: Changed = { stamp: stampOf(run.startedAt), files: [], read: [] };
 		let end: DreamEnd | undefined;
 		try {
 			await this.#phases(at, person, run, tally, changed, ctx);
@@ -507,7 +512,7 @@ export class DreamService {
 		phase("consolidate");
 		const now = new Date(run.startedAt);
 		const prompt = promptOf({
-			day: dayOf(now),
+			day: `${dayOf(now)}, ${timeOf(now)} ${zoneOf(now)}`,
 			notes: [...orient.shown].map(([path, { text }]) => ({ path, text })),
 			listed: orient.listed,
 			sessions: signals,
@@ -518,7 +523,13 @@ export class DreamService {
 		// Prune and index
 		phase("prune");
 		await this.#write(at, plan, orient.shown, now, signals, tally, changed, ctx);
-		for (const row of through) await sessions.advance({ notes: at.notes, ...row }, ctx);
+		for (const row of through) {
+			const key = { notes: at.notes, session: row.session };
+			const before = await sessions.through(key, ctx);
+			if (row.through <= before) continue;
+			await sessions.advance({ ...key, through: row.through }, ctx);
+			changed.read.push({ session: row.session, before, after: row.through });
+		}
 		if (tally.session !== null) await this.#archive(at.workspace, tally.session, ctx);
 	}
 
@@ -631,9 +642,10 @@ export class DreamService {
 		now: Date,
 		signals: readonly SessionSignal[],
 		tally: Tally,
-		{ stamp, files }: Changed,
+		changed: Changed,
 		ctx: ServerCtx,
 	): Promise<void> {
+		const { stamp, files } = changed;
 		const folder = await this.#folder(at, ctx);
 		let blocked: Error | undefined;
 		/** Runs one change; one that is refused or no longer fits leaves its note alone and is told. */
@@ -684,8 +696,13 @@ export class DreamService {
 
 		const journal = `${JOURNAL_FOLDER}/${dayOf(now)}.md`;
 		const names = signals.map(({ name }) => name);
-		const noJournal = await rewrite(folder, journal, tally, { stamp, files }, ctx, (before) =>
-			journalText(before, { day: dayOf(now), time: timeOf(now), journal: plan.journal, sessions: names }),
+		const noJournal = await rewrite(folder, journal, tally, changed, ctx, (before) =>
+			journalText(before, {
+				day: dayOf(now),
+				time: `${timeOf(now)} ${zoneOf(now)}`,
+				journal: plan.journal,
+				sessions: names,
+			}),
 		);
 		const listed: ShownNote[] = [];
 		for (const { path } of (await folder.list(ctx)).files) {
@@ -693,9 +710,7 @@ export class DreamService {
 			listed.push({ path, text: (await folder.read(path, ctx))?.text ?? "" });
 		}
 		const titles = listed.map(({ path, text }) => ({ path, title: titleOf(text), gist: gistOf(text) }));
-		const noIndex = await rewrite(folder, INDEX_FILE, tally, { stamp, files }, ctx, (before) =>
-			indexText(before, titles),
-		);
+		const noIndex = await rewrite(folder, INDEX_FILE, tally, changed, ctx, (before) => indexText(before, titles));
 		// A folder that takes nothing at all: the sessions wait for a Dream that can write.
 		const why = blocked ?? noJournal ?? noIndex;
 		if (why !== undefined && files.length === 0) throw new DreamEnd("failed", folderDetail(why));
@@ -800,6 +815,7 @@ type Candidate = SessionBelow & { readonly since: number };
 interface Changed {
 	readonly stamp: string;
 	readonly files: Changes["files"][number][];
+	readonly read: Changes["read"][number][];
 }
 
 /** The name of the backups of a Dream started at `at`. */

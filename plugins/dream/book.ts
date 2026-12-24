@@ -24,6 +24,9 @@ import { dreamPlugin } from "./plugin.ts";
 
 const Started = obj({ at: EpochMs, trigger: Trigger, session: union([SessionId, nul()]) });
 
+/** Up to when a session's words were in the notes before a Dream, and after it. */
+const ReadMark = obj({ session: SessionId, before: EpochMs, after: EpochMs });
+
 /** What one Dream did to the files, for taking it back. */
 export const Changes = obj({
 	/** The folder of backups its notes' former text is in. */
@@ -39,6 +42,7 @@ export const Changes = obj({
 			before: bool(),
 		}),
 	),
+	read: arr(ReadMark),
 });
 export type Changes = Static<typeof Changes>;
 
@@ -112,6 +116,8 @@ export const DreamSessions = dreamPlugin.local("sessions", {
 		/** Up to when `session` was consolidated into `notes`; 0: never. */
 		through: method(obj({ notes: NotesId, session: SessionId }), int<EpochMs>()),
 		advance: method(obj({ notes: NotesId, session: SessionId, through: EpochMs })),
+		/** Takes back what a Dream marked as read, but for sessions a later one read further. */
+		putBack: method(obj({ notes: NotesId, read: arr(ReadMark) })),
 		/** Forgets a session or a notes thing that is gone. Safe to repeat. */
 		forgetSession: method(obj({ session: SessionId })),
 		forgetNotes: method(obj({ notes: NotesId })),
@@ -178,6 +184,15 @@ export function serveBook(host: FacetHost<PiRoamPrincipal>): void {
 					const { notes, session } = row;
 					const before = (await tx.get(through, { notes, session }))?.through ?? NO_TIME;
 					if (row.through > before) tx.put(through, row);
+					return null;
+				}, ctx),
+			putBack: ({ notes, read }, ctx) =>
+				self.tx(async (tx) => {
+					for (const { session, before, after } of read) {
+						if ((await tx.get(through, { notes, session }))?.through === after) {
+							tx.put(through, { notes, session, through: before });
+						}
+					}
 					return null;
 				}, ctx),
 			forgetSession: ({ session }, ctx) =>

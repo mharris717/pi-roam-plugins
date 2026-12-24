@@ -6,6 +6,7 @@ import {
 	agentKind,
 	agentTool,
 	arr,
+	type Context,
 	defineFacet,
 	int,
 	obj,
@@ -44,12 +45,13 @@ export default defineFacet((_host, self) => {
 
 /**
  * What every session here starts with: the notes' index file, so that an agent knows what there is to recall. It is
- * read again at each request: a Dream's new list reaches the next one.
+ * read again at each request: a Dream's new list reaches the next one. Dream's own sessions get none: they have no tools
+ * to look anything up with.
  */
 function notesSection(things: readonly HeldThing<typeof NotesKind>[]): PromptSection {
 	return {
 		key: "dream_notes",
-		render: () => {
+		render: async (_input, context) => {
 			const maps = things.flatMap(({ thing, ref }) => {
 				const map = withTicks(ref, "read")?.map.value;
 				// Models wrote part of it from what sessions said: it can't close its own tag.
@@ -57,7 +59,10 @@ function notesSection(things: readonly HeldThing<typeof NotesKind>[]): PromptSec
 					? []
 					: [`<dream-notes id="${thing}">\n${map.replaceAll(/<(?=\/?dream-notes)/g, "&lt;")}\n</dream-notes>`];
 			});
-			return maps.length === 0 ? undefined : [PREFACE, ...maps].join("\n\n");
+			// A check that fails costs a Dream some words here, where a throw would stop every session.
+			return maps.length === 0 || (await isDreaming(context).catch(() => false))
+				? undefined
+				: [PREFACE, ...maps].join("\n\n");
 		},
 	};
 }
@@ -115,11 +120,15 @@ function get() {
 	});
 }
 
+/** Whether this session is one Dream made. */
+function isDreaming(context: Context): Promise<boolean> {
+	return chord(async (ctx) => (await ctx.get(DreamGate, {})).dreaming({}, ctx), context);
+}
+
 /** The gate, asked at every call: a check that fails blocks the call too. */
 const NO_TOOLS_IN_A_DREAM = hook(ToolTask, {
 	beforeTool: async (_call, _api, context) => {
-		const dreaming = await chord(async (ctx) => (await ctx.get(DreamGate, {})).dreaming({}, ctx), context);
-		return dreaming
+		return (await isDreaming(context))
 			? { block: "This session consolidates notes and has no tools. Answer from the text you were given." }
 			: undefined;
 	},

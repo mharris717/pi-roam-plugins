@@ -5,7 +5,7 @@ import { mkdtemp, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { describe, it } from "node:test";
-import { indexText, journalText, parsePlan, promptOf, refusalOf } from "../dream-text.ts";
+import { indexText, journalText, parsePlan, promptOf, refusalOf, zoneOf } from "../dream-text.ts";
 import { matchOf, NotesIndex } from "../index-store.ts";
 import { dueSlot, nextSlot } from "../nightly.ts";
 import {
@@ -173,6 +173,13 @@ describe("Dream's own files", () => {
 		const first = journalText(undefined, entry);
 		assert.equal(first, "# 2026-01-02\n\n## Dream at 03:00\n\n- x\n\nSessions read:\n\n- Fix login\n");
 		assert.ok(journalText(first, { ...entry, time: "04:00" }).startsWith(first.trimEnd()));
+	});
+});
+
+describe("the server's zone", () => {
+	it("is told by its distance from UTC", () => {
+		const at = (minutes: number) => zoneOf(Object.assign(new Date(0), { getTimezoneOffset: () => minutes }));
+		assert.deepEqual([at(0), at(-345), at(210), at(300)], ["UTC", "UTC+05:45", "UTC-03:30", "UTC-05:00"]);
 	});
 });
 

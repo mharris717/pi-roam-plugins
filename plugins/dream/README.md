@@ -4,11 +4,11 @@ Dream keeps a folder of Markdown notes in step with your work. By hand or once a
 
 ## Features
 
-- **Dream now:** Open the notes and press **Dream now** to consolidate the sessions of the last days (seven unless you change it). The page shows each phase as it runs, what was written or pruned, and which changes were left out. **Stop** ends a Dream and leaves the notes alone.
+- **Dream now:** Open the notes and press **Dream now** to consolidate the sessions of the last days (seven unless you change it). The page shows each phase as it runs, what was written or pruned, and which changes were left out. **Stop** ends a Dream before it changes a note. One that is writing already keeps what it wrote until you undo it.
 - **Dream every night:** Turn this on in the notes' settings and pick a time on the server's clock. A night without new words in any session is skipped without asking a model. A server that was off at that time catches up within four hours.
 - **Cited recall:** Agents get two tools, `rcarmo__dream__notes__query` and `rcarmo__dream__notes__get`. Each passage comes with its path, first and last line, and the revision of the file. If the file changed since, `get` refuses with `source_stale` instead of answering old or shifted text.
 - **Sessions start informed:** Every session there starts with the notes' list, one line for each note, so its agent knows what it can look up before it asks you.
-- **Undo:** Press **Undo** to take back what the last Dream changed. A note edited since stays as it is, and the page names it.
+- **Undo:** Press **Undo** to take back what the last Dream changed. A note edited since stays as it is, and the page names it. The next Dream reads the same sessions again.
 - **Your notes stay yours:** The Markdown is the only source. The search index is derived from it and can be rebuilt at any time. A note you save while a Dream runs is never overwritten, and the text a Dream replaces or prunes is kept in `.dream/backups` inside the folder (the last 14 Dreams).
 
 ## Set up
@@ -17,14 +17,14 @@ Dream keeps a folder of Markdown notes in step with your work. By hand or once a
 2. Pick a model for Dreams, or leave it to the one new sessions there start with. A Dream sends the notes and the sessions' text to that model.
 3. Press **Dream now**, or turn on **Dream every night**.
 
-People with **Read** see the status and search the notes. **Dream** is needed to run and stop Dreams, and **Edit** to change the settings and rebuild the index. **Dream** also lets people undo one. Agents only ever read and search.
+People with **Read** see the status and search the notes. **Dream** is needed to run, stop and undo Dreams and to rebuild the index, and **Edit** to change the settings. Agents only ever read and search.
 
 Whoever can read the notes reads what Dreams distilled into them, also from sessions they can't open themselves.
 
 ## What a Dream writes
 
 - `MEMORY.md`: a list of every note with its first words. Sessions start with its first 8,000 characters. Dream rewrites only the part between its two markers, so anything you add around it stays.
-- `journal/2026-01-31.md`: what happened, one section for each Dream of that day.
+- `journal/2026-01-31.md`: what happened, one section for each Dream of that day, on the server's clock.
 - Topic notes, such as `topics/deploys.md`: decisions, facts and preferences, merged into the notes that are there.
 
 ## How it works
@@ -61,6 +61,7 @@ Agents search them`"]
 
 - A nightly Dream runs as the person who turned it on and reads only sessions that person can read. Private and archived sessions are left out, and so are subagents' conversations.
 - One Dream reads at most 240,000 characters of sessions and 40,000 of any one session, whose newest words it keeps. Sessions that don't fit are counted on the page, and the next Dream reads them first.
+- The model sends every note it changes back whole, in one answer. With a small output limit that answer can be cut off: the Dream then fails and changes nothing, so pick a model that can write long answers.
 - Undo ends when the notes move to another folder: the backups stay in the old one.
 - Notes are `.md` files up to 1 MB, at most 5,000 in a folder. Hidden files and links are ignored.
 
