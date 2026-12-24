@@ -1,0 +1,10 @@
+{
+	"$schema": "https://pi.dev/schemas/pi-roam-plugin.schema.json",
+	"name": "rcarmo.astgrep",
+	"version": "0.1.0",
+	"title": "AST-Grep",
+	"description": "Syntax-aware code search, rule scans, and previewable multi-file rewrites for agents, powered by ast-grep.",
+	"icon": "search",
+	"requires": ["pi.environments", "pi.harness", "pi.transcript"],
+	"default": "off"
+}
