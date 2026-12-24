@@ -173,7 +173,8 @@ export class NotesFolder {
 		if (expected === null) {
 			// Anything there counts, also a link or a folder.
 			const there = await this.#env.fileInfo(target, context);
-			if (there.ok || !isMissing(there.error)) throw new NoteChanged(`${path} is there already`);
+			if (there.ok) throw new NoteChanged(`${path} is there already`);
+			if (!isMissing(there.error)) throw there.error;
 			return;
 		}
 		if ((await this.read(path, context))?.revision !== expected) throw new NoteChanged(`${path} changed meanwhile`);

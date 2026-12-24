@@ -314,7 +314,7 @@ describe("a Dream", () => {
 		await w.write("topics/deploys.md", "# Deploys\n");
 		await w.session("Work", "Remember this.", ["Yes."]);
 		const model = await w.model([
-			`${JOURNAL}<note path="linked/evil.md">\nx\n</note>\n<note path="topics/deploys.md/x.md">\nx\n</note>\n<note path="good.md">\n# Good\n</note>`,
+			`${JOURNAL}<note path="linked/evil.md">\nx\n</note>\n<note path="topics/deploys.md/x.md">\nx\n</note>\n<note path="${"記".repeat(120)}.md">\nx\n</note>\n<note path="good.md">\n# Good\n</note>`,
 		]);
 		const notes = await w.notes({ model });
 		const result = await w.dream(notes);
@@ -322,6 +322,7 @@ describe("a Dream", () => {
 		assert.deepEqual(result.refused, [
 			"linked/evil.md: linked is not a folder",
 			"topics/deploys.md/x.md: topics/deploys.md is not a folder",
+			`${"記".repeat(120)}.md: not a path for a note`,
 			"MEMORY.md is there already",
 		]);
 		assert.equal(await w.read("good.md"), "# Good\n");

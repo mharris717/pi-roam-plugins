@@ -653,7 +653,8 @@ export class DreamService {
 					return;
 				}
 				if (!(error instanceof NoteChanged)) throw error;
-				const there = shown.has(path) || (await folder.read(path, ctx)) !== undefined;
+				// Only for the words: a note that can't be read is there all the same.
+				const there = shown.has(path) || (await folder.read(path, ctx).catch(() => null)) !== undefined;
 				if (!there) tally.refused.push(`${path}: there is no such note`);
 				else tally.refused.push(shown.has(path) ? error.message : `${path}: it was not shown whole`);
 			}
@@ -894,9 +895,12 @@ function folderDetail(error: unknown): string {
 	const why = detailOf(error);
 	if (/\bENOENT\b/.test(why)) return "it doesn't exist";
 	if (/\b(EACCES|EPERM)\b/.test(why)) return "Pi Roam may not open it";
+	if (/\bENAMETOOLONG\b/.test(why)) return "the name is too long";
 	return why;
 }
 
+/** The error's words without the path a file error ends with: who reads the notes needn't know the machine's folders. */
 function detailOf(error: unknown): string {
-	return cutTo(error instanceof Error ? error.message : String(error), 500);
+	const words = error instanceof Error ? error.message : String(error);
+	return cutTo(words.replace(/^(E[A-Z0-9]+: [^,]+), .*$/s, "$1"), 500);
 }

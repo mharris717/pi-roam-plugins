@@ -119,6 +119,9 @@ export function isMarkdown(name: string): boolean {
 	return /\.(?:md|markdown)$/i.test(name);
 }
 
+/** The longest file name most machines take. */
+const MAX_NAME_BYTES = 255;
+
 /**
  * Whether `path` is one a note in the folder can have: relative with `/`, no step up, no hidden part, no control
  * character, and Markdown.
@@ -126,7 +129,7 @@ export function isMarkdown(name: string): boolean {
 export function isNotePath(path: string): boolean {
 	if (path.length > 1_000 || !isMarkdown(path)) return false;
 	return path.split("/").every((part) => {
-		if (part === "" || part.startsWith(".") || part.length > 255) return false;
+		if (part === "" || part.startsWith(".") || Buffer.byteLength(part) > MAX_NAME_BYTES) return false;
 		// Also what Windows reads as a separator or a drive.
 		return !/[\\:\p{Cc}]/u.test(part);
 	});
