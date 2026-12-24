@@ -492,6 +492,51 @@
       "contributors": []
     },
     {
+      "slug": "proxmox",
+      "pluginName": "rcarmo.proxmox",
+      "packageName": "@rcarmo/pi-roam-plugin-proxmox",
+      "title": "Proxmox",
+      "version": "0.1.0",
+      "description": "Proxmox VE cluster dashboard with metrics, power controls, snapshots and backups, and agent workflows that ask before each change.",
+      "icon": "computer",
+      "iconSvg": "plugins/proxmox/icon.svg",
+      "default": "off",
+      "path": "plugins/proxmox",
+      "facets": [
+        "server",
+        "worker",
+        "web"
+      ],
+      "requires": [
+        "pi.harness",
+        "pi.secrets",
+        "pi.sessions",
+        "pi.transcript"
+      ],
+      "tags": [
+        "infrastructure",
+        "proxmox",
+        "virtualization"
+      ],
+      "compatibleVersions": "^1.10.0",
+      "homepage": "https://rcarmo.github.io/pi-roam-plugins/plugins/proxmox/",
+      "install": {
+        "source": "git:github.com/rcarmo/pi-roam-plugins",
+        "enable": "pi-roam plugin on rcarmo.proxmox"
+      },
+      "updatedAt": "2026-12-23",
+      "owner": {
+        "login": "rcarmo",
+        "url": "https://github.com/rcarmo"
+      },
+      "contributors": [
+        {
+          "login": "mharris717",
+          "url": "https://github.com/mharris717"
+        }
+      ]
+    },
+    {
       "slug": "sample",
       "pluginName": "rcarmo.sample",
       "packageName": "@rcarmo/pi-roam-plugin-sample",
@@ -603,6 +648,49 @@
       "install": {
         "source": "git:github.com/rcarmo/pi-roam-plugins",
         "enable": "pi-roam plugin on rcarmo.subscriptions"
+      },
+      "updatedAt": "2026-12-23",
+      "owner": {
+        "login": "rcarmo",
+        "url": "https://github.com/rcarmo"
+      },
+      "contributors": []
+    },
+    {
+      "slug": "telegram",
+      "pluginName": "rcarmo.telegram",
+      "packageName": "@rcarmo/pi-roam-plugin-telegram",
+      "title": "Telegram",
+      "version": "0.1.0",
+      "description": "Bridges a Telegram bot's chats and forum topics to Pi Roam sessions, for the people you allow.",
+      "icon": "forum",
+      "iconSvg": "plugins/telegram/icon.svg",
+      "default": "off",
+      "path": "plugins/telegram",
+      "facets": [
+        "server",
+        "web"
+      ],
+      "requires": [
+        "pi.environments",
+        "pi.files",
+        "pi.harness",
+        "pi.secrets",
+        "pi.sessions"
+      ],
+      "tags": [
+        "bot",
+        "bridge",
+        "chat",
+        "messaging",
+        "mobile",
+        "telegram"
+      ],
+      "compatibleVersions": "^1.10.0",
+      "homepage": "https://rcarmo.github.io/pi-roam-plugins/plugins/telegram/",
+      "install": {
+        "source": "git:github.com/rcarmo/pi-roam-plugins",
+        "enable": "pi-roam plugin on rcarmo.telegram"
       },
       "updatedAt": "2026-12-23",
       "owner": {
