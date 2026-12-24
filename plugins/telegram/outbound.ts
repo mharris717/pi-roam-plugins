@@ -240,21 +240,26 @@ async function deliver(
 /** The harness's tool that asks people in the session a question. */
 const ASK = /(^|__)ask$/;
 
-/** How far before a request its call is looked for, in entries. */
+/** How far before and after a request its call is looked for, in entries. */
 const CALL_WITHIN = 50;
 
 /**
  * What the chat is told of a request: a question's own words, which a message here answers as well; of any other, or of
  * one put to certain people, only that it waits in Pi Roam.
  */
-async function questionOf(
+export async function questionOf(
 	read: Pick<Reading, "entries">,
 	{ id, data }: Entry,
 	ctx: Ctx<PiRoamPrincipal>,
 ): Promise<string> {
 	const call = (data as { readonly toolCall?: unknown } | undefined)?.toolCall;
-	const { items } = await read.entries({ maxEntry: id as EntryId, order: "descending", limit: CALL_WITHIN }, ctx);
-	const messages = (items as readonly Entry[]).flatMap(({ model }) => model ?? []);
+	// A script's result may come after the request's card, which is placed on its own.
+	const near = [
+		{ maxEntry: id as EntryId, order: "descending", limit: CALL_WITHIN },
+		{ minEntry: (id + 1) as EntryId, order: "ascending", limit: CALL_WITHIN },
+	] as const;
+	const pages = await Promise.all(near.map((query) => read.entries(query, ctx)));
+	const messages = pages.flatMap(({ items }) => (items as readonly Entry[]).flatMap(({ model }) => model ?? []));
 	const asked = typeof call === "string" ? callOf(messages, call) : undefined;
 	const input = asked?.input as { question?: unknown; choices?: unknown; to?: unknown } | null | undefined;
 	if (asked === undefined || !ASK.test(asked.name) || typeof input?.question !== "string" || input.to !== undefined)

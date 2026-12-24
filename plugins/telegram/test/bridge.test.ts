@@ -39,6 +39,7 @@ import {
 	within,
 } from "@earendil-works/pi-roam/v1/testing";
 import { TelegramBot, type TelegramBotId } from "../contract.ts";
+import { questionOf } from "../outbound.ts";
 import type { LinkKey } from "../store.ts";
 import { Askers, answerOf, askersAt, type Entry, FromChat, type Message, takeIn } from "../transcript.ts";
 import { type Call, type FakeTelegram, fakeTelegram, TOKEN } from "./fake-telegram.ts";
@@ -911,6 +912,40 @@ describe("while the agent works", () => {
 		telegram.write({ chat: PRIVATE, from: ANN, text: "paint it" });
 		await soon("the answer", textIs("I asked."));
 		await soon("the question", textIs("The agent asks: Which colour?\n\n• Red\n• Blue\n\nWrite your answer here."));
+	});
+});
+
+describe("a question a script asked", () => {
+	it("is told in its own words, whether its card came before the script's result or after", async () => {
+		const card = (id: number) => ({ id, kind: "pi.things.request", data: { request: "r", toolCall: "s/c1" } });
+		const result = (id: number): Entry => ({
+			id,
+			kind: "pi.tool-result",
+			model: [
+				{
+					role: "toolResult",
+					toolCallId: "s",
+					details: {
+						calls: [{ id: 1, name: "pi__things__workspace__ask", args: '{"question":"Which colour?"}' }],
+					},
+					content: [],
+				},
+			],
+		});
+		for (const entries of [
+			[result(1), card(2)],
+			[card(1), result(2)],
+		]) {
+			const read = {
+				entries: async ({ minEntry = 0, maxEntry = 9 }: { minEntry?: number; maxEntry?: number }) => ({
+					items: entries.filter(({ id }) => id >= minEntry && id <= maxEntry),
+					more: false,
+				}),
+			} as unknown as Parameters<typeof questionOf>[0];
+			const asked = entries.find(({ kind }) => kind === "pi.things.request")!;
+			const text = await asServer((ctx) => questionOf(read, asked, ctx));
+			assert.match(text, /^The agent asks: Which colour\?/);
+		}
 	});
 });
 
