@@ -1,0 +1,10 @@
+{
+	"$schema": "https://pi.dev/schemas/pi-roam-plugin.schema.json",
+	"name": "rcarmo.goals",
+	"version": "0.1.0",
+	"title": "Goals",
+	"description": "Keeps a session's agent working towards a goal, turn after turn, within token, turn and time limits and with a no-progress stop.",
+	"icon": "task_alt",
+	"requires": ["pi.harness", "pi.sessions"],
+	"default": "off"
+}
