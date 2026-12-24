@@ -41,6 +41,16 @@
         "@earendil-works/pi-roam": "^1.10.0",
       },
     },
+    "plugins/drawio": {
+      "name": "@rcarmo/pi-roam-plugin-drawio",
+      "version": "0.1.0",
+      "devDependencies": {
+        "@earendil-works/pi-roam": "^1.11.0",
+      },
+      "peerDependencies": {
+        "@earendil-works/pi-roam": "^1.10.0",
+      },
+    },
     "plugins/editor": {
       "name": "@rcarmo/pi-roam-plugin-editor",
       "version": "0.1.0",
@@ -99,6 +109,20 @@
         "@earendil-works/pi-roam": "^1.10.0",
       },
     },
+    "plugins/mail": {
+      "name": "@rcarmo/pi-roam-plugin-mail",
+      "version": "0.1.0",
+      "dependencies": {
+        "nodemailer": "11.1.0",
+        "postal-mime": "4.3.0",
+      },
+      "devDependencies": {
+        "@earendil-works/pi-roam": "^1.11.0",
+      },
+      "peerDependencies": {
+        "@earendil-works/pi-roam": "^1.10.0",
+      },
+    },
     "plugins/notify": {
       "name": "@rcarmo/pi-roam-plugin-notify",
       "version": "0.1.0",
@@ -146,6 +170,16 @@
         "@earendil-works/pi-roam": "^1.10.0",
       },
     },
+    "plugins/proxmox": {
+      "name": "@rcarmo/pi-roam-plugin-proxmox",
+      "version": "0.1.0",
+      "devDependencies": {
+        "@earendil-works/pi-roam": "^1.11.0",
+      },
+      "peerDependencies": {
+        "@earendil-works/pi-roam": "^1.10.0",
+      },
+    },
     "plugins/sample": {
       "name": "@rcarmo/pi-roam-plugin-sample",
       "version": "0.1.5",
@@ -169,6 +203,16 @@
     "plugins/subscriptions": {
       "name": "@rcarmo/pi-roam-plugin-subscriptions",
       "version": "0.1.2",
+      "devDependencies": {
+        "@earendil-works/pi-roam": "^1.11.0",
+      },
+      "peerDependencies": {
+        "@earendil-works/pi-roam": "^1.10.0",
+      },
+    },
+    "plugins/telegram": {
+      "name": "@rcarmo/pi-roam-plugin-telegram",
+      "version": "0.1.0",
       "devDependencies": {
         "@earendil-works/pi-roam": "^1.11.0",
       },
@@ -488,11 +532,15 @@
 
     "@rcarmo/pi-roam-plugin-browser": ["@rcarmo/pi-roam-plugin-browser@workspace:plugins/browser"],
 
+    "@rcarmo/pi-roam-plugin-drawio": ["@rcarmo/pi-roam-plugin-drawio@workspace:plugins/drawio"],
+
     "@rcarmo/pi-roam-plugin-editor": ["@rcarmo/pi-roam-plugin-editor@workspace:plugins/editor"],
 
     "@rcarmo/pi-roam-plugin-images": ["@rcarmo/pi-roam-plugin-images@workspace:plugins/images"],
 
     "@rcarmo/pi-roam-plugin-keepass": ["@rcarmo/pi-roam-plugin-keepass@workspace:plugins/keepass"],
+
+    "@rcarmo/pi-roam-plugin-mail": ["@rcarmo/pi-roam-plugin-mail@workspace:plugins/mail"],
 
     "@rcarmo/pi-roam-plugin-notify": ["@rcarmo/pi-roam-plugin-notify@workspace:plugins/notify"],
 
@@ -502,11 +550,15 @@
 
     "@rcarmo/pi-roam-plugin-powertoys": ["@rcarmo/pi-roam-plugin-powertoys@workspace:plugins/powertoys"],
 
+    "@rcarmo/pi-roam-plugin-proxmox": ["@rcarmo/pi-roam-plugin-proxmox@workspace:plugins/proxmox"],
+
     "@rcarmo/pi-roam-plugin-sample": ["@rcarmo/pi-roam-plugin-sample@workspace:plugins/sample"],
 
     "@rcarmo/pi-roam-plugin-scheduler": ["@rcarmo/pi-roam-plugin-scheduler@workspace:plugins/scheduler"],
 
     "@rcarmo/pi-roam-plugin-subscriptions": ["@rcarmo/pi-roam-plugin-subscriptions@workspace:plugins/subscriptions"],
+
+    "@rcarmo/pi-roam-plugin-telegram": ["@rcarmo/pi-roam-plugin-telegram@workspace:plugins/telegram"],
 
     "@rcarmo/pi-roam-plugin-telemetry": ["@rcarmo/pi-roam-plugin-telemetry@workspace:plugins/telemetry"],
 
@@ -770,6 +822,8 @@
 
     "node-fetch": ["node-fetch@3.3.2", "", { "dependencies": { "data-uri-to-buffer": "^4.0.0", "fetch-blob": "^3.1.4", "formdata-polyfill": "^4.0.10" } }, "sha512-dRB78srN/l6gqWulah9SrxeYnxeddIG30+GOqK/9OlLVyLg3HPnr6SqOWTWOXKRwC2eGYCkZ59NNuSgvSrpgOA=="],
 
+    "nodemailer": ["nodemailer@11.1.0", "", {}, "sha512-Bg69Z1Pb+k6fYoeoyJsNLmRWflW+sINpDq8+Ad5QDyEOT32qk/NpH6elDIqkrcEe7PHLrlRN+RJZp6z0nDFN0w=="],
+
     "numfmt": ["numfmt@4.2.0", "", {}, "sha512-Ovxv7ekD9aLO1fRiQQBFsadOA/FLGftevRhEDSQK+TScM0khzwjGmbA0En1aiIu9QmQQLu9EgmRbK5UjwhiTyQ=="],
 
     "oniguruma-parser": ["oniguruma-parser@0.12.2", "", {}, "sha512-6HVa5oIrgMC6aA6WF6XyyqbhRPJrKR02L20+2+zpDtO5QAzGHAUGw5TKQvwi5vctNnRHkJYmjAhRVQF2EKdTQw=="],
@@ -793,6 +847,8 @@
     "pele": ["pele@1.13.0", "", {}, "sha512-Ie8UKY9x00MsuR3jO6AzUwzK2Z6MIV3Tf4EDdITiuk8Uaz8K7g0R082WqsqNaSU8DdgkrRvZThzhit83mi/uiw=="],
 
     "picocolors": ["picocolors@1.1.1", "", {}, "sha512-xceH2snhtb5M9liqDsmEw56le376mTZkEX/jEb/RxNFyegNul7eNslCXP9FDj/Lcu0X8KEyMceP2ntpaHrDEVA=="],
+
+    "postal-mime": ["postal-mime@4.3.0", "", {}, "sha512-RWFFAuKoC0VT8o13xIEwZSUO96xF3/H0Ig1rZ9hJX/RVU4BTWihTYrSR7zGbZHzIfEJPutFb6ideC7n+w3oA+A=="],
 
     "pretty-format": ["pretty-format@27.5.1", "", { "dependencies": { "ansi-regex": "^5.0.1", "ansi-styles": "^5.0.0", "react-is": "^17.0.1" } }, "sha512-Qb1gy5OrP5+zDf2Bvnzdl3jsTf1qXVMazbvCoKhtKqVs4/YK4ozX4gKQJJVyNe+cajNPn0KoC0MC3FUmaHWEmQ=="],
 
