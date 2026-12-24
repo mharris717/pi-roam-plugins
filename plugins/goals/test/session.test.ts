@@ -9,6 +9,7 @@ import {
 	epochNow,
 	type PiRoamPrincipal,
 	sessionOf,
+	sleep,
 	until,
 	type WorkspaceId,
 	withTicks,
@@ -115,11 +116,14 @@ describe("a server that restarts", () => {
 		const still = await goalWhen(waiting, paused, "paused", ({ status }) => status === "paused");
 		assert.equal(still.turns, turns);
 		assert.equal((await t.workers(context))[sessionOf(waiting)], undefined, "nothing started its worker");
-		const facts = await asServer(async (ctx) => (await ctx.get(Things, {})).factsOf({ rows: [paused, goal] }, ctx));
-		assert.deepEqual(
-			facts.map(({ attention }) => attention),
-			["none", "needs-you"],
-		);
+		// Both rows are put right: what the one said before the stop, and what the other says since.
+		await asServer(async (ctx) => {
+			const things = await ctx.get(Things, {});
+			const waiting = within("the rows to say who waits", ctx);
+			const said = async () =>
+				(await things.factsOf({ rows: [paused, goal] }, waiting)).map((row) => row?.attention);
+			while ((await said()).join() !== "none,needs-you") await sleep(50, waiting);
+		});
 	});
 });
 
