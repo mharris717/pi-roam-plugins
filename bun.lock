@@ -28,8 +28,31 @@
         "@earendil-works/pi-roam": "^1.10.0",
       },
     },
+    "plugins/browser": {
+      "name": "@rcarmo/pi-roam-plugin-browser",
+      "version": "0.1.0",
+      "dependencies": {
+        "@novnc/novnc": "1.5.0",
+      },
+      "devDependencies": {
+        "@earendil-works/pi-roam": "^1.11.0",
+      },
+      "peerDependencies": {
+        "@earendil-works/pi-roam": "^1.10.0",
+      },
+    },
     "plugins/drawio": {
       "name": "@rcarmo/pi-roam-plugin-drawio",
+      "version": "0.1.1",
+      "devDependencies": {
+        "@earendil-works/pi-roam": "^1.11.0",
+      },
+      "peerDependencies": {
+        "@earendil-works/pi-roam": "^1.10.0",
+      },
+    },
+    "plugins/dream": {
+      "name": "@rcarmo/pi-roam-plugin-dream",
       "version": "0.1.0",
       "devDependencies": {
         "@earendil-works/pi-roam": "^1.11.0",
@@ -40,7 +63,7 @@
     },
     "plugins/editor": {
       "name": "@rcarmo/pi-roam-plugin-editor",
-      "version": "0.1.0",
+      "version": "0.1.1",
       "dependencies": {
         "@codemirror/commands": "6.11.2",
         "@codemirror/lang-css": "6.3.1",
@@ -70,9 +93,19 @@
         "@earendil-works/pi-roam": "^1.10.0",
       },
     },
+    "plugins/goals": {
+      "name": "@rcarmo/pi-roam-plugin-goals",
+      "version": "0.1.0",
+      "devDependencies": {
+        "@earendil-works/pi-roam": "^1.11.0",
+      },
+      "peerDependencies": {
+        "@earendil-works/pi-roam": "^1.10.0",
+      },
+    },
     "plugins/images": {
       "name": "@rcarmo/pi-roam-plugin-images",
-      "version": "0.1.0",
+      "version": "0.1.1",
       "dependencies": {
         "@imagemagick/magick-wasm": "0.0.47",
         "@resvg/resvg-wasm": "2.6.2",
@@ -122,7 +155,7 @@
     },
     "plugins/office": {
       "name": "@rcarmo/pi-roam-plugin-office",
-      "version": "0.1.0",
+      "version": "0.1.1",
       "dependencies": {
         "fflate": "0.8.4",
         "markdown-it": "15.2.1",
@@ -130,6 +163,16 @@
         "pdfjs-serverless": "0.6.0",
         "saxes": "6.0.0",
       },
+      "devDependencies": {
+        "@earendil-works/pi-roam": "^1.11.0",
+      },
+      "peerDependencies": {
+        "@earendil-works/pi-roam": "^1.10.0",
+      },
+    },
+    "plugins/plan": {
+      "name": "@rcarmo/pi-roam-plugin-plan",
+      "version": "0.1.0",
       "devDependencies": {
         "@earendil-works/pi-roam": "^1.11.0",
       },
@@ -159,6 +202,16 @@
     },
     "plugins/proxmox": {
       "name": "@rcarmo/pi-roam-plugin-proxmox",
+      "version": "0.1.0",
+      "devDependencies": {
+        "@earendil-works/pi-roam": "^1.11.0",
+      },
+      "peerDependencies": {
+        "@earendil-works/pi-roam": "^1.10.0",
+      },
+    },
+    "plugins/restic": {
+      "name": "@rcarmo/pi-roam-plugin-restic",
       "version": "0.1.0",
       "devDependencies": {
         "@earendil-works/pi-roam": "^1.11.0",
@@ -495,6 +548,8 @@
 
     "@marijn/find-cluster-break": ["@marijn/find-cluster-break@1.0.4", "", {}, "sha512-Wy0V7+SGUjnF9/TkiM1hKVDPj7jKXduPNboMVtHTA8dySMURWqfg/JZ9E2Sq8JgSJmkl7k7Qe9FLeMSrSraWmQ=="],
 
+    "@novnc/novnc": ["@novnc/novnc@1.5.0", "", {}, "sha512-4yGHOtUCnEJUCsgEt/L78eeJu00kthurLBWXFiaXfonNx0pzbs6R/3gJb1byZe6iAE8V9MF0syQb0xIL8MSOtQ=="],
+
     "@protobufjs/aspromise": ["@protobufjs/aspromise@1.1.2", "", {}, "sha512-j+gKExEuLmKwvz3OgROXtrJ2UG2x8Ch2YZUxahh+s1F2HZ+wAceUNLkvy6zKCPVRkU++ZWQrdxsUeQXmcg4uoQ=="],
 
     "@protobufjs/base64": ["@protobufjs/base64@1.1.2", "", {}, "sha512-AZkcAA5vnN/v4PDqKyMR5lx7hZttPDgClv83E//FMNhR2TMcLUhfRUBHCmSl0oi9zMgDDqRUJkSxO3wm85+XLg=="],
@@ -515,9 +570,15 @@
 
     "@rcarmo/pi-roam-plugin-astgrep": ["@rcarmo/pi-roam-plugin-astgrep@workspace:plugins/astgrep"],
 
+    "@rcarmo/pi-roam-plugin-browser": ["@rcarmo/pi-roam-plugin-browser@workspace:plugins/browser"],
+
     "@rcarmo/pi-roam-plugin-drawio": ["@rcarmo/pi-roam-plugin-drawio@workspace:plugins/drawio"],
 
+    "@rcarmo/pi-roam-plugin-dream": ["@rcarmo/pi-roam-plugin-dream@workspace:plugins/dream"],
+
     "@rcarmo/pi-roam-plugin-editor": ["@rcarmo/pi-roam-plugin-editor@workspace:plugins/editor"],
+
+    "@rcarmo/pi-roam-plugin-goals": ["@rcarmo/pi-roam-plugin-goals@workspace:plugins/goals"],
 
     "@rcarmo/pi-roam-plugin-images": ["@rcarmo/pi-roam-plugin-images@workspace:plugins/images"],
 
@@ -529,11 +590,15 @@
 
     "@rcarmo/pi-roam-plugin-office": ["@rcarmo/pi-roam-plugin-office@workspace:plugins/office"],
 
+    "@rcarmo/pi-roam-plugin-plan": ["@rcarmo/pi-roam-plugin-plan@workspace:plugins/plan"],
+
     "@rcarmo/pi-roam-plugin-portainer": ["@rcarmo/pi-roam-plugin-portainer@workspace:plugins/portainer"],
 
     "@rcarmo/pi-roam-plugin-powertoys": ["@rcarmo/pi-roam-plugin-powertoys@workspace:plugins/powertoys"],
 
     "@rcarmo/pi-roam-plugin-proxmox": ["@rcarmo/pi-roam-plugin-proxmox@workspace:plugins/proxmox"],
+
+    "@rcarmo/pi-roam-plugin-restic": ["@rcarmo/pi-roam-plugin-restic@workspace:plugins/restic"],
 
     "@rcarmo/pi-roam-plugin-sample": ["@rcarmo/pi-roam-plugin-sample@workspace:plugins/sample"],
 

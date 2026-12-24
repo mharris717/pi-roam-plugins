@@ -1,6 +1,6 @@
 {
 	"name": "@rcarmo/pi-roam-plugin-images",
-	"version": "0.1.0",
+	"version": "0.1.1",
 	"description": "Image gallery, comparison loupe, and brush-mask inpainting, with deterministic WASM image processing tools for agents.",
 	"type": "module",
 	"license": "MIT",

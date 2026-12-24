@@ -1,0 +1,33 @@
+{
+	"name": "@rcarmo/pi-roam-plugin-restic",
+	"version": "0.1.0",
+	"description": "Encrypted Restic backups on a schedule, with snapshot browsing, targeted restores, retention cleanup, and verified restore drills.",
+	"type": "module",
+	"license": "MIT",
+	"homepage": "https://rcarmo.github.io/pi-roam-plugins/plugins/restic/",
+	"exports": {
+		"./contract": "./contract.ts"
+	},
+	"engines": {
+		"node": ">=26.15.1"
+	},
+	"peerDependencies": {
+		"@earendil-works/pi-roam": "^1.10.0"
+	},
+	"devDependencies": {
+		"@earendil-works/pi-roam": "^1.11.0"
+	},
+	"roam": {
+		"owner": "rcarmo",
+		"contributors": [
+			"mharris717"
+		],
+		"tags": [
+			"backup",
+			"restic",
+			"restore",
+			"snapshots",
+			"storage"
+		]
+	}
+}

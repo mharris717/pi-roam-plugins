@@ -49,11 +49,60 @@
       ]
     },
     {
+      "slug": "browser",
+      "pluginName": "rcarmo.browser",
+      "packageName": "@rcarmo/pi-roam-plugin-browser",
+      "title": "Browser",
+      "version": "0.1.0",
+      "description": "Managed Chromium browsers that people watch and drive beside a session while its agents navigate, inspect, click, and take screenshots, plus VNC remote display panes.",
+      "icon": "public",
+      "iconSvg": "plugins/browser/icon.svg",
+      "default": "off",
+      "path": "plugins/browser",
+      "facets": [
+        "server",
+        "worker",
+        "web"
+      ],
+      "requires": [
+        "pi.environments",
+        "pi.harness",
+        "pi.secrets",
+        "pi.sign-in",
+        "pi.things"
+      ],
+      "tags": [
+        "automation",
+        "browser",
+        "cdp",
+        "chromium",
+        "remote-display",
+        "vnc"
+      ],
+      "compatibleVersions": "^1.10.0",
+      "homepage": "https://rcarmo.github.io/pi-roam-plugins/plugins/browser/",
+      "install": {
+        "source": "git:github.com/rcarmo/pi-roam-plugins",
+        "enable": "pi-roam plugin on rcarmo.browser"
+      },
+      "updatedAt": "2026-12-24",
+      "owner": {
+        "login": "rcarmo",
+        "url": "https://github.com/rcarmo"
+      },
+      "contributors": [
+        {
+          "login": "mharris717",
+          "url": "https://github.com/mharris717"
+        }
+      ]
+    },
+    {
       "slug": "drawio",
       "pluginName": "rcarmo.drawio",
       "packageName": "@rcarmo/pi-roam-plugin-drawio",
       "title": "Draw.io",
-      "version": "0.1.0",
+      "version": "0.1.1",
       "description": "Opens .drawio, .dio and .drawio.svg files in a live diagram editor in the File pane, and gives agents tools to check and outline diagram XML.",
       "icon": "draw",
       "iconSvg": "plugins/drawio/icon.svg",
@@ -95,11 +144,54 @@
       ]
     },
     {
+      "slug": "dream",
+      "pluginName": "rcarmo.dream",
+      "packageName": "@rcarmo/pi-roam-plugin-dream",
+      "title": "Dream",
+      "version": "0.1.0",
+      "description": "Consolidates recent sessions into a folder of Markdown notes overnight, and lets agents recall those notes with cited lines.",
+      "icon": "neurology",
+      "iconSvg": "plugins/dream/icon.svg",
+      "default": "off",
+      "path": "plugins/dream",
+      "facets": [
+        "server",
+        "worker",
+        "web"
+      ],
+      "requires": [
+        "pi.environments",
+        "pi.harness",
+        "pi.providers",
+        "pi.sessions"
+      ],
+      "tags": [
+        "consolidation",
+        "journal",
+        "markdown",
+        "memory",
+        "notes",
+        "recall"
+      ],
+      "compatibleVersions": "^1.10.0",
+      "homepage": "https://rcarmo.github.io/pi-roam-plugins/plugins/dream/",
+      "install": {
+        "source": "git:github.com/rcarmo/pi-roam-plugins",
+        "enable": "pi-roam plugin on rcarmo.dream"
+      },
+      "updatedAt": "2026-12-24",
+      "owner": {
+        "login": "rcarmo",
+        "url": "https://github.com/rcarmo"
+      },
+      "contributors": []
+    },
+    {
       "slug": "editor",
       "pluginName": "rcarmo.editor",
       "packageName": "@rcarmo/pi-roam-plugin-editor",
       "title": "Editor",
-      "version": "0.1.0",
+      "version": "0.1.1",
       "description": "CodeMirror 6 code and Markdown editor for the File pane, with conflict-safe saves on local and remote machines.",
       "icon": "code",
       "iconSvg": "plugins/editor/icon.svg",
@@ -137,11 +229,56 @@
       "contributors": []
     },
     {
+      "slug": "goals",
+      "pluginName": "rcarmo.goals",
+      "packageName": "@rcarmo/pi-roam-plugin-goals",
+      "title": "Goals",
+      "version": "0.1.0",
+      "description": "Keeps a session's agent working towards a goal, turn after turn, within token, turn and time limits and with a no-progress stop.",
+      "icon": "task_alt",
+      "iconSvg": "plugins/goals/icon.svg",
+      "default": "off",
+      "path": "plugins/goals",
+      "facets": [
+        "server",
+        "worker",
+        "web"
+      ],
+      "requires": [
+        "pi.harness",
+        "pi.sessions"
+      ],
+      "tags": [
+        "agents",
+        "autonomy",
+        "budgets",
+        "goals",
+        "loops"
+      ],
+      "compatibleVersions": "^1.10.0",
+      "homepage": "https://rcarmo.github.io/pi-roam-plugins/plugins/goals/",
+      "install": {
+        "source": "git:github.com/rcarmo/pi-roam-plugins",
+        "enable": "pi-roam plugin on rcarmo.goals"
+      },
+      "updatedAt": "2026-12-24",
+      "owner": {
+        "login": "rcarmo",
+        "url": "https://github.com/rcarmo"
+      },
+      "contributors": [
+        {
+          "login": "mharris717",
+          "url": "https://github.com/mharris717"
+        }
+      ]
+    },
+    {
       "slug": "images",
       "pluginName": "rcarmo.images",
       "packageName": "@rcarmo/pi-roam-plugin-images",
       "title": "Images",
-      "version": "0.1.0",
+      "version": "0.1.1",
       "description": "Image gallery, comparison loupe, and brush-mask inpainting, with deterministic WASM image processing tools for agents.",
       "icon": "image",
       "iconSvg": "plugins/images/icon.svg",
@@ -323,7 +460,7 @@
       "pluginName": "rcarmo.office",
       "packageName": "@rcarmo/pi-roam-plugin-office",
       "title": "Office",
-      "version": "0.1.0",
+      "version": "0.1.1",
       "description": "DOCX, XLSX, ODS, PPTX, and CSV viewers in the File pane, plus agent tools that read Office documents and PDFs and write Excel and Word files.",
       "icon": "description",
       "iconSvg": "plugins/office/icon.svg",
@@ -361,6 +498,52 @@
         "url": "https://github.com/rcarmo"
       },
       "contributors": []
+    },
+    {
+      "slug": "plan",
+      "pluginName": "rcarmo.plan",
+      "packageName": "@rcarmo/pi-roam-plugin-plan",
+      "title": "Plan",
+      "version": "0.1.0",
+      "description": "A live session checklist with a side-pane editor that people and the agent keep together.",
+      "icon": "view_agenda",
+      "iconSvg": "plugins/plan/icon.svg",
+      "default": "off",
+      "path": "plugins/plan",
+      "facets": [
+        "server",
+        "worker",
+        "web"
+      ],
+      "requires": [
+        "pi.commands",
+        "pi.harness",
+        "pi.sessions",
+        "pi.transcript"
+      ],
+      "tags": [
+        "checklist",
+        "plan",
+        "session",
+        "tasks"
+      ],
+      "compatibleVersions": "^1.10.0",
+      "homepage": "https://rcarmo.github.io/pi-roam-plugins/plugins/plan/",
+      "install": {
+        "source": "git:github.com/rcarmo/pi-roam-plugins",
+        "enable": "pi-roam plugin on rcarmo.plan"
+      },
+      "updatedAt": "2026-12-24",
+      "owner": {
+        "login": "rcarmo",
+        "url": "https://github.com/rcarmo"
+      },
+      "contributors": [
+        {
+          "login": "mharris717",
+          "url": "https://github.com/mharris717"
+        }
+      ]
     },
     {
       "slug": "portainer",
@@ -479,6 +662,52 @@
         "enable": "pi-roam plugin on rcarmo.proxmox"
       },
       "updatedAt": "2026-12-23",
+      "owner": {
+        "login": "rcarmo",
+        "url": "https://github.com/rcarmo"
+      },
+      "contributors": [
+        {
+          "login": "mharris717",
+          "url": "https://github.com/mharris717"
+        }
+      ]
+    },
+    {
+      "slug": "restic",
+      "pluginName": "rcarmo.restic",
+      "packageName": "@rcarmo/pi-roam-plugin-restic",
+      "title": "Restic",
+      "version": "0.1.0",
+      "description": "Encrypted Restic backups on a schedule, with snapshot browsing, targeted restores, retention cleanup, and verified restore drills.",
+      "icon": "archive",
+      "iconSvg": "plugins/restic/icon.svg",
+      "default": "off",
+      "path": "plugins/restic",
+      "facets": [
+        "server",
+        "worker",
+        "web"
+      ],
+      "requires": [
+        "pi.environments",
+        "pi.harness",
+        "pi.secrets"
+      ],
+      "tags": [
+        "backup",
+        "restic",
+        "restore",
+        "snapshots",
+        "storage"
+      ],
+      "compatibleVersions": "^1.10.0",
+      "homepage": "https://rcarmo.github.io/pi-roam-plugins/plugins/restic/",
+      "install": {
+        "source": "git:github.com/rcarmo/pi-roam-plugins",
+        "enable": "pi-roam plugin on rcarmo.restic"
+      },
+      "updatedAt": "2026-12-24",
       "owner": {
         "login": "rcarmo",
         "url": "https://github.com/rcarmo"

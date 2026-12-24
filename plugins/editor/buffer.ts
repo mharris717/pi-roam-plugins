@@ -7,7 +7,7 @@
 //   is a conflict too. Overwriting names the version the person was told of: one newer still is a conflict again.
 //
 // Unsaved text outlives the view (another tab, another file, the pane closed) in `DRAFTS`, with its undo history, for
-// as long as the page is open; closing the page asks first.
+// as long as the page is open, also while the plugin is off or updated; closing the page asks first.
 
 import { defaultKeymap, history, historyField, historyKeymap, indentWithTab } from "@codemirror/commands";
 import { bracketMatching, foldGutter, foldKeymap, indentOnInput, indentUnit } from "@codemirror/language";
@@ -67,25 +67,43 @@ const keyOf = ({ workspace, machine, path }: FileSpot) => `${workspace}\n${machi
 /** Unsaved text whose view is gone: its file, the editor's state, serialised, and its base. */
 type Draft = { readonly file: FileSpot; readonly state: unknown; readonly base: Base };
 
-/** The unsaved text of files not shown, by file, while the page is open. */
-const DRAFTS = new Map<string, Draft>();
-const draftListeners = new Set<() => void>();
-let draftFiles: readonly FileSpot[] = [];
+/** The unsaved text of files not shown, by file, and who hears when a file joins or leaves. */
+type Kept = {
+	readonly drafts: Map<string, Draft>;
+	readonly listeners: Set<() => void>;
+	files: readonly FileSpot[];
+};
+
+/** Where the page keeps it. The number goes up when `Kept` or `Draft` changes shape. */
+const KEPT = Symbol.for("rcarmo.editor.unsaved.1");
+
+/**
+ * Kept on the page's window, not in this module: the plugin turned off and on, or updated, runs as a new module in the
+ * same page, and finds there what the one before left.
+ */
+function keptOnPage(): Kept {
+	const page = globalThis as { [KEPT]?: Kept };
+	page[KEPT] ??= { drafts: new Map(), listeners: new Set(), files: [] };
+	return page[KEPT];
+}
+
+const KEEP = keptOnPage();
+const DRAFTS = KEEP.drafts;
 
 /** The files not shown that have unsaved text, the same array until that changes. */
 export function unsavedFiles(): readonly FileSpot[] {
-	return draftFiles;
+	return KEEP.files;
 }
 
 /** Calls `changed` when a file joins or leaves `unsavedFiles`. */
 export function onUnsavedFiles(changed: () => void): () => void {
-	draftListeners.add(changed);
-	return () => draftListeners.delete(changed);
+	KEEP.listeners.add(changed);
+	return () => KEEP.listeners.delete(changed);
 }
 
 function draftsChanged(): void {
-	draftFiles = [...DRAFTS.values()].map(({ file }) => file);
-	for (const changed of draftListeners) changed();
+	KEEP.files = [...DRAFTS.values()].map(({ file }) => file);
+	for (const changed of KEEP.listeners) changed();
 }
 
 /** Whether `file` has unsaved text kept from an earlier view. */
