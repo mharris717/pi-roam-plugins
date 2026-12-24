@@ -319,7 +319,9 @@ describe("the IMAP check", () => {
 			imap.password = "changed again";
 			await refusedThrice();
 			imap.password = "changed";
-			await box.checkMail!({}, ctx);
+			// It signs in, though it has to skip a message.
+			imap.mails = [{ uid: 1, raw: Buffer.from("no headers at all") }];
+			assert.deepEqual(await box.checkMail!({}, ctx), { added: 0, skipped: 1 });
 			await paused(false);
 			imap.refusal = "NO [ALERT] Too many simultaneous connections. (Failure)";
 			await fail();

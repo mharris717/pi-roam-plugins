@@ -271,13 +271,16 @@ export function serveWork(host: FacetHost<PiRoamPrincipal>): void {
 				skipped += passed.skipped;
 				// Kept as text: whoever opens the mailbox next learns of it too.
 				const error = skipped === 0 ? "" : `${skipped} skipped: over 25 MiB, not readable or not downloaded`;
-				await mails.checked({ mailbox, error, refused: false }, ctx);
+				await mails.checked({ mailbox, error, signIn: "worked" }, ctx);
 				return { added, skipped };
 			} catch (error) {
 				if (error instanceof Superseded || life.signal.aborted) return { added, skipped };
 				// Nothing is set up yet: no failure of a check to remember.
 				if ((error as { readonly code?: string }).code === "invalid") throw error;
-				await mails.checked({ mailbox, error: reasonOf(error), refused: error instanceof SignInRefused }, ctx);
+				await mails.checked(
+					{ mailbox, error: reasonOf(error), signIn: error instanceof SignInRefused ? "refused" : "unknown" },
+					ctx,
+				);
 				throw unreachable(error);
 			}
 		};

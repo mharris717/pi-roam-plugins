@@ -95,7 +95,6 @@ export type NewMail = Static<typeof NewMail>;
 const Page = obj({ rows: arr(MailRow), more: bool() });
 const Cursor = obj({ validity: str(), uid: int() });
 
-/** Every mailbox's data and every write of it. */
 /** The sign-ins refused in a row that stop a mailbox's checks by themselves: too few to lock an account. */
 const REFUSALS_MAX = 3;
 
@@ -104,6 +103,7 @@ export function isPaused(refusals: number): boolean {
 	return refusals >= REFUSALS_MAX;
 }
 
+/** Every mailbox's data and every write of it. */
 export const MailStore = mailPlugin.local("store", {
 	version: 1,
 	params: {},
@@ -153,8 +153,8 @@ export const MailStore = mailPlugin.local("store", {
 		remove: method(obj({ mailbox: MailboxId, id: str() })),
 		/** Moves the cursor of `account` (its `accountKey`) on; `false`: the mailbox reads another account now. */
 		advance: method(obj({ mailbox: MailboxId, account: str(), cursor: Cursor }), bool()),
-		/** Ends a check: why it failed (`""`: it worked), and whether the account refused the sign-in (`refused`). */
-		checked: method(obj({ mailbox: MailboxId, error: str(), refused: bool() })),
+		/** Ends a check: why it failed (`""`: it worked), or what it skipped, and what became of its sign-in. */
+		checked: method(obj({ mailbox: MailboxId, error: str(), signIn: oneOf("worked", "refused", "unknown") })),
 
 		drafts: method(
 			obj({ mailbox: MailboxId, after: opt(str()), limit: int() }),
@@ -635,13 +635,12 @@ export function serveStore(host: FacetHost<PiRoamPrincipal>): void {
 					tx.update(boxes, { mailbox }, { validity: cursor.validity, uid: cursor.uid });
 					return true;
 				}, ctx),
-			checked: ({ mailbox, error, refused }, ctx) =>
+			checked: ({ mailbox, error, signIn }, ctx) =>
 				self.tx(async (tx) => {
 					await touch(tx, mailbox, (box) => ({
 						checkedAt: epochNow(),
 						checkError: error,
-						// Any other failure says nothing about the sign-in.
-						refusals: error === "" ? 0 : box.refusals + (refused ? 1 : 0),
+						refusals: signIn === "worked" ? 0 : box.refusals + (signIn === "refused" ? 1 : 0),
 					}));
 					return null;
 				}, ctx),
