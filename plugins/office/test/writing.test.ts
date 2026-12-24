@@ -64,6 +64,24 @@ describe("a written workbook", () => {
 		assert.match((await readText(bytes, {})).markdown, /1,200\.50 \| 2026-01-31 09:30 \| TRUE/);
 	});
 
+	it("stores the names a LET or a LAMBDA gives as Excel does", async () => {
+		const formulas = [
+			"LET(x,A1*2,rate,0.5,x*rate+MAX(x,1))",
+			'LET(f,LAMBDA(n,n&" x"),f(2))',
+			"SUM(LET(x,1,x),'x'!B1)",
+		];
+		const { bytes } = writeWorkbook([{ name: "S", rows: formulas.map((formula) => [{ formula }]) }], {}, NOW);
+		const sheet = openPackage(bytes).text("xl/worksheets/sheet1.xml") ?? "";
+		const stored = [...sheet.matchAll(/<f>(.*?)<\/f>/g)].map(([, formula]) => formula?.replaceAll("&quot;", '"'));
+		assert.deepEqual(stored, [
+			"_xlfn.LET(_xlpm.x,A1*2,_xlpm.rate,0.5,_xlpm.x*_xlpm.rate+MAX(_xlpm.x,1))",
+			'_xlfn.LET(_xlpm.f,_xlfn.LAMBDA(_xlpm.n,_xlpm.n&amp;" x"),_xlpm.f(2))',
+			"SUM(_xlfn.LET(_xlpm.x,1,_xlpm.x),'x'!B1)",
+		]);
+		const read = (await readCells(bytes, {})).formulas.map(({ formula }) => formula);
+		assert.deepEqual(read, formulas);
+	});
+
 	it("is refused, with the reason, where Excel wouldn't open it", () => {
 		const cases: readonly (readonly [SheetToWrite[], RegExp])[] = [
 			[[], /needs a sheet/],

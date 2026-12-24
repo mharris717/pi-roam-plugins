@@ -30,6 +30,8 @@ export type PackageFile = {
 	readonly main: string;
 	readonly format: Format;
 	readonly has: (part: string) => boolean;
+	/** How many bytes `part` unpacks to, 0 when there is none. */
+	readonly size: (part: string) => number;
 	readonly bytes: (part: string) => Uint8Array | undefined;
 	readonly text: (part: string) => string | undefined;
 	/** Part `part` parsed, `undefined` when there is none; parsed once. */
@@ -72,6 +74,7 @@ export function openPackage(bytes: Uint8Array): PackageFile {
 			throw new DocumentFailure("too-large", `the document is too large: ${part} unpacks to ${found.size} bytes`);
 		return unpacked(bytes, (_entry, _size, at) => at === found.at)[found.entry];
 	};
+	const size = (part: string) => names.get(partKey(part))?.size ?? 0;
 	const text = (part: string) => {
 		const content = read(part);
 		return content === undefined ? undefined : decoded(content);
@@ -117,6 +120,7 @@ export function openPackage(bytes: Uint8Array): PackageFile {
 			main: "content.xml",
 			format: "ods",
 			has: (part) => names.has(partKey(part)),
+			size,
 			bytes: read,
 			text,
 			xml,
@@ -134,6 +138,7 @@ export function openPackage(bytes: Uint8Array): PackageFile {
 		main,
 		format,
 		has: (part) => names.has(partKey(part)),
+		size,
 		bytes: read,
 		text,
 		xml,

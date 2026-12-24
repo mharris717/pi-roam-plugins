@@ -29,6 +29,11 @@ import {
 const markdown = async (bytes: Uint8Array, options = {}) => (await readText(bytes, options)).markdown;
 
 describe("Word documents", () => {
+	it("draws a bullet for a symbol no text has", async () => {
+		const symbol = (char: string) => `<w:p><w:r><w:sym w:font="Wingdings" w:char="${char}"/></w:r></w:p>`;
+		assert.equal(await markdown(word(symbol("110000") + symbol("F0B7") + symbol("41"))), "•\n\n•\n\nA");
+	});
+
 	it("reads headings by their style, runs' marks, links and line breaks", async () => {
 		const styles =
 			'<w:style w:type="paragraph" w:styleId="Kop1"><w:name w:val="heading 1"/><w:rPr><w:b/></w:rPr></w:style>' +
@@ -181,6 +186,28 @@ describe("workbooks", () => {
 		await assert.rejects(readCells(bytes, { sheet: "None" }), /no sheet “None”; it has “Hidden”, “Long”/);
 		await assert.rejects(readCells(bytes, { range: "A:B" }), /no range/);
 		assert.deepEqual((await inspect(bytes)).format, "xlsx");
+	});
+
+	it("looks through no more sheets at once than a session can wait for, and names the others", async () => {
+		const wide = (name: string) => ({
+			name,
+			xml: `<sheetData>${row('<c r="A1"><v>1</v></c>')}</sheetData>${" ".repeat(60 * 1024 * 1024)}`,
+		});
+		const bytes = workbook([wide("One"), wide("Two"), wide("Three")]);
+		const outline = await inspect(bytes);
+		assert.ok(outline.format === "xlsx");
+		assert.deepEqual(outline.sheets, [
+			{ name: "One", hidden: false, range: "A1", formulas: 0 },
+			{ name: "Two", hidden: false },
+			{ name: "Three", hidden: false },
+		]);
+		assert.match((await readText(bytes, {})).note ?? "", /left out: Two, Three\. Read each by `sheet`/);
+		assert.match((await readText(bytes, { sheet: "Three" })).markdown, /## Three/);
+	});
+
+	it("ends between two sheets when its call is over", async () => {
+		const bytes = workbook(["One", "Two"].map((name) => ({ name, xml: "<sheetData/>" })));
+		await assert.rejects(inspect(bytes, "", AbortSignal.abort(new Error("over"))), /over/);
 	});
 
 	it("names columns and ranges, and shifts formulas outside texts and names", () => {
@@ -393,6 +420,16 @@ describe("charts", () => {
 		return shape.content.table.chart;
 	};
 	const two = series(0, "A", ["x", "y"], [1, 3]) + series(1, "B", ["x", "y"], [2, -1]);
+
+	it("reads one with very many values, and leaves a damaged one out of its deck", async () => {
+		const values = Array.from({ length: 2_500 }, (_, at) => at);
+		const names = values.map(String);
+		const plot = `<c:lineChart>${Array.from({ length: 60 }, (_, at) => series(at, `S${at}`, names, values)).join("")}</c:lineChart>`;
+		const slides = [{ shapes: CHART_FRAME + shape("body", text("Still here")) }];
+		const large = await markdown(deck(slides, { "ppt/charts/chart.xml": chartPart(plot) }));
+		assert.match(large, /S59/);
+		assert.match(await markdown(deck(slides, { "ppt/charts/chart.xml": "<c:chartSpace" })), /Still here/);
+	});
 
 	it("are read as what they draw, in the theme's colours", () => {
 		const chart = drawn(

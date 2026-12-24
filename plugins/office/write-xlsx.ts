@@ -226,19 +226,48 @@ function serialOf(date: string, reference: string): { readonly serial: number; r
 	return { serial: serial + time, format: hours === undefined ? "yyyy-mm-dd" : `yyyy-mm-dd ${clock}` };
 }
 
-/** `formula` with the prefix Excel stores newer functions under: without it, it shows `#NAME?`. */
+/**
+ * `formula` with the prefixes Excel stores newer functions, and the names a LET or a LAMBDA gives, under: without them it
+ * shows `#NAME?`.
+ */
 function withPrefixes(formula: string): string {
-	return formula.replace(/"(?:[^"]|"")*"|(?<![\w.])([A-Z][A-Z0-9.]*)(?=\()/gi, (match, name: string | undefined) => {
+	const given = givenNames(formula);
+	const named =
+		given.size === 0
+			? formula
+			: formula.replace(/"(?:[^"]|"")*"|'(?:[^']|'')*'|(?<![\w.!])[A-Z_][\w.]*(?![\w.]*!)/gi, (match) =>
+					given.has(match.toUpperCase()) ? `_xlpm.${match}` : match,
+				);
+	return named.replace(/"(?:[^"]|"")*"|(?<![\w.])([A-Z][A-Z0-9.]*)(?=\()/gi, (match, name: string | undefined) => {
 		const upper = name?.toUpperCase() ?? "";
 		if (SHEET_FUNCTIONS.has(upper)) return `_xlfn._xlws.${upper}`;
 		return NEWER_FUNCTIONS.has(upper) ? `_xlfn.${upper}` : match;
 	});
 }
 
+/** The names LET (each first of a pair) and LAMBDA (all but its last) give in `formula`, in capitals. */
+function givenNames(formula: string): Set<string> {
+	const names = new Set<string>();
+	/** The calls now open: which each is, and at which of its arguments. */
+	const calls: { readonly name: string; at: number }[] = [];
+	const tokens = formula.match(/"(?:[^"]|"")*"|'(?:[^']|'')*'|[A-Z_][\w.]*|[^\s]/gi) ?? [];
+	tokens.forEach((token, index) => {
+		const before = tokens[index - 1] ?? "";
+		const call = calls.at(-1);
+		if (token === "(" || token === "{") calls.push({ name: token === "(" ? before.toUpperCase() : "", at: 0 });
+		else if (token === ")" || token === "}") calls.pop();
+		else if (call === undefined) return;
+		else if (token === ",") call.at++;
+		else if ((before === "(" || before === ",") && tokens[index + 1] === "," && /^[A-Z_]/i.test(token))
+			if (call.name === "LAMBDA" || (call.name === "LET" && call.at % 2 === 0)) names.add(token.toUpperCase());
+	});
+	return names;
+}
+
 const SHEET_FUNCTIONS: ReadonlySet<string> = new Set(["FILTER", "SORT"]);
 const NEWER_FUNCTIONS: ReadonlySet<string> = new Set(
 	(
-		"CONCAT IFNA IFS LET MAXIFS MINIFS RANDARRAY SEQUENCE SORTBY SWITCH TEXTJOIN UNIQUE XLOOKUP XMATCH XOR " +
+		"CONCAT IFNA IFS LET LAMBDA MAP REDUCE SCAN BYROW BYCOL MAKEARRAY ISOMITTED MAXIFS MINIFS RANDARRAY SEQUENCE SORTBY SWITCH TEXTJOIN UNIQUE XLOOKUP XMATCH XOR " +
 		"DAYS ISOWEEKNUM NUMBERVALUE STDEV.S STDEV.P VAR.S VAR.P PERCENTILE.INC PERCENTILE.EXC QUARTILE.INC RANK.EQ " +
 		"TEXTBEFORE TEXTAFTER TEXTSPLIT VSTACK HSTACK TOCOL TOROW TAKE DROP CHOOSECOLS CHOOSEROWS"
 	).split(" "),

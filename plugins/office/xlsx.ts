@@ -31,6 +31,7 @@ export function openWorkbook(file: PackageFile): Workbook {
 				name: attribute(element, "name") ?? "",
 				hidden: state === "hidden" || state === "veryHidden",
 				part: relation.target,
+				size: file.size(relation.target),
 			},
 		];
 	});
@@ -115,7 +116,7 @@ function readSheet(content: string, wanted: Wanted, context: Context): SheetWind
 			sheet.add(row, {
 				column,
 				...shownValue(value ?? "", type, style, context),
-				...(formula ? { formula: formula.replace(/_xlfn\.(?:_xlws\.)?/g, "") } : {}),
+				...(formula ? { formula: formula.replace(/_xlfn\.(?:_xlws\.)?|_xlpm\./g, "") } : {}),
 			});
 	};
 

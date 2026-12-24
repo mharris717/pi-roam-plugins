@@ -2,7 +2,7 @@
 
 Opens Word, Excel, OpenDocument, PowerPoint and CSV files in Pi Roam's File pane, and gives agents tools that read them and PDFs and write new Excel and Word files. All of it happens on your own Pi: no file leaves it for a conversion service.
 
-![A CSV file in the File pane, filtered by region and units and sorted by units](../../assets/screenshots/office-csv.png)
+![A CSV file in the File pane, filtered by region and units and sorted by units](https://rcarmo.github.io/pi-roam-plugins/assets/screenshots/office-csv.png)
 
 ## View documents
 
@@ -59,11 +59,10 @@ flowchart LR
 
 A document is never trusted. Its text and pictures go into Pi Roam's own elements, so nothing in it runs, no picture is fetched from the web, and only web and mail links can be pressed. Oversized or misleading ZIP and XML contents are refused before they fill the memory.
 
-The files are read by the plugin's own code rather than by `docx-preview` or `pptxviewjs`. `docx-preview` styles its pages with `<style>` elements, which Pi Roam's content policy blocks. `pptxviewjs` replaces the browser's `FileReader` for all of Pi Roam and draws slides as pictures without selectable text. Neither limits what a file may unpack to.
-
 ## Limits
 
 - Files up to 64 MB. Larger ones can still be downloaded.
+- An agent that asks for a workbook with more than about 100 MB of sheets gets the first ones, and the names of the others to read one by one.
 - Password-protected files and the old binary formats (`.doc`, `.xls`, `.ppt`) can't be opened. Save them again as `.docx`, `.xlsx` or `.pptx`.
 - Scanned PDF pages hold no text. The tool names those pages; it does no OCR.
 - Formulas are not calculated: a value shown is the one saved in the file. In a workbook an agent wrote, a formula without a value shows as the formula until Excel or LibreOffice opens and saves the file.

@@ -17,6 +17,17 @@ export function ticksFrom(low: number, high: number, fixedLow?: number, fixedHig
 	return ticks;
 }
 
+/** The smallest and the largest of `values` and 0: in a loop, as a file's values may be too many for one call. */
+export function reachOf(values: Iterable<number | undefined>): [low: number, high: number] {
+	let [low, high] = [0, 0];
+	for (const value of values) {
+		if (value === undefined) continue;
+		low = Math.min(low, value);
+		high = Math.max(high, value);
+	}
+	return [low, high];
+}
+
 /** A series' marks with where each starts: on what is stacked below it, or on nothing. */
 export function stackedValues({ series, stacked }: Chart): { from: number; to: number }[][] {
 	const [up, down]: [number[], number[]] = [[], []];

@@ -324,10 +324,10 @@ export function linkOf(relations: ReadonlyMap<string, Relation>, id: string | un
 	return relation?.external ? safeLink(relation.target) : undefined;
 }
 
-/** A symbol character: its own, or a bullet for one only its symbol font can draw (the private use area). */
+/** A symbol character: its own, or a bullet for one only its symbol font can draw (the private use area) or none has. */
 function symbolOf(symbol: Element): string {
 	const code = Number.parseInt(attribute(symbol, "char") ?? "", 16);
-	return Number.isNaN(code) || (code >= 0xe000 && code <= 0xf8ff) ? "•" : String.fromCodePoint(code);
+	return !(code <= 0x10ffff) || (code >= 0xe000 && code <= 0xf8ff) ? "•" : String.fromCodePoint(code);
 }
 
 /** `runs` with neighbours of one look as one. */

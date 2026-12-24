@@ -2,7 +2,7 @@
 // lengths are points, scaled with the place it stands in; pointing at a mark says its value.
 
 import { type ReactNode, useMemo } from "react";
-import { stackedValues, ticksFrom } from "./chart-scale.ts";
+import { reachOf, stackedValues, ticksFrom } from "./chart-scale.ts";
 import { type Chart, keyed, type Series } from "./model.ts";
 import styles from "./office.module.css";
 import { formatted } from "./xlsx.ts";
@@ -99,14 +99,14 @@ function Axes({ chart, plot }: { readonly chart: Chart; readonly plot: Plot }) {
 	const ends = marks.flatMap((row, at) =>
 		row.flatMap(({ from, to }, index) => (series[at]?.values[index] === undefined ? [] : [from, to])),
 	);
-	const values = scatter ? series.flatMap(({ values: own }) => own.filter((value) => value !== undefined)) : ends;
-	const [low, high] = [Math.min(0, ...values), Math.max(0, ...values)];
+	const [low, high] = reachOf(scatter ? series.flatMap(({ values: own }) => own) : ends);
 	const ticks = ticksFrom(low, high, chart.min, chart.max);
 	const [bottom, top] = [ticks[0] ?? 0, ticks.at(-1) ?? 1];
 	const texts = ticks.map(said);
 	const longest = Math.max(...texts.map((text) => text.length)) * CHARACTER;
 
-	const names = Math.min(plot.right / 3, Math.max(0, ...categories.map((name) => name.length)) * CHARACTER);
+	const [, named] = reachOf(categories.map((name) => name.length));
+	const names = Math.min(plot.right / 3, named * CHARACTER);
 	const area = {
 		left: plot.left + (lying ? names : longest) + 6,
 		right: plot.right - (lying ? longest / 2 : 4),
@@ -124,26 +124,14 @@ function Axes({ chart, plot }: { readonly chart: Chart; readonly plot: Plot }) {
 	/** The middle of category `at`: a lying chart counts from below. */
 	const middle = (at: number) => (lying ? area.bottom - (at + 0.5) * room : area.left + (at + 0.5) * room);
 
-	const acrossTicks = scatter
-		? ticksFrom(
-				Math.min(0, ...series.flatMap(({ across }) => (across ?? []).filter((value) => value !== undefined))),
-				Math.max(0, ...series.flatMap(({ across }) => (across ?? []).filter((value) => value !== undefined))),
-			)
-		: [];
+	const acrossTicks = scatter ? ticksFrom(...reachOf(series.flatMap(({ across }) => across ?? []))) : [];
 	const [first, last] = [acrossTicks[0] ?? 0, acrossTicks.at(-1) ?? 1];
 	const acrossAt = (value: number) => area.left + ((value - first) / (last - first || 1)) * (area.right - area.left);
 
 	const bars = series.filter(({ form }) => form === "bar");
 	const columns = chart.stacked === undefined ? Math.max(1, bars.length) : 1;
 	const thick = Math.min(48, (room * 0.7) / columns);
-	const every = Math.max(
-		1,
-		Math.ceil(
-			lying
-				? LINE / room
-				: (Math.max(...categories.map((name) => Math.min(12, name.length))) * CHARACTER + 6) / room,
-		),
-	);
+	const every = Math.max(1, Math.ceil(lying ? LINE / room : (Math.min(12, named) * CHARACTER + 6) / room));
 
 	const marksOf = (one: Series, at: number): ReactNode => {
 		const own = marks[at] ?? [];

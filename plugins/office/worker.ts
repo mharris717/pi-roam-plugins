@@ -46,7 +46,7 @@ const inspectTool = defineTool({
 	replay: "safe",
 	subject: ({ path }) => ({ path }),
 	execute: async ({ path }, api, context) =>
-		answered(await inspect(await bytesAt(api.env, path, context), path).catch(refuse)),
+		answered(await inspect(await bytesAt(api.env, path, context), path, context.abortSignal).catch(refuse)),
 });
 
 const readTool = defineTool({
@@ -65,7 +65,7 @@ const readTool = defineTool({
 	replay: "safe",
 	subject: ({ path }) => ({ path }),
 	execute: async ({ path, ...options }, api, context) =>
-		answered(await readText(await bytesAt(api.env, path, context), options, path).catch(refuse)),
+		answered(await readText(await bytesAt(api.env, path, context), options, path, context.abortSignal).catch(refuse)),
 });
 
 const cellsTool = defineTool({

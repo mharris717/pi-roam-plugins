@@ -2,6 +2,7 @@
 // viewers draw, in the document's own colours. Forms that aren't drawn (radar, bubble, surface, stock, a second value
 // axis) stay a table.
 
+import { DocumentFailure } from "./failure.ts";
 import type { Cell, Chart, Series, Table } from "./model.ts";
 import type { PackageFile } from "./package-file.ts";
 import { formatted } from "./xlsx.ts";
@@ -27,8 +28,20 @@ const FORMS: ReadonlyMap<string, Series["form"]> = new Map([
 	["doughnutChart", "pie"],
 ]);
 
-/** The chart in `part` as a table, its title the caption; `undefined` without any cached values. */
+/**
+ * The chart in `part` as a table, its title the caption; `undefined` without any cached values, or for a damaged one: the
+ * rest of its document still reads.
+ */
 export function chartTable(file: PackageFile, part: string, color: ColorOf): Table | undefined {
+	try {
+		return tableIn(file, part, color);
+	} catch (error) {
+		if (error instanceof DocumentFailure) throw error;
+		return undefined;
+	}
+}
+
+function tableIn(file: PackageFile, part: string, color: ColorOf): Table | undefined {
 	const chart = childOf(file.xml(part), "chart");
 	const plot = childOf(chart, "plotArea");
 	const series = descendantsOf(plot, "ser").map((element) => ({
@@ -36,13 +49,9 @@ export function chartTable(file: PackageFile, part: string, color: ColorOf): Tab
 		categories: pointsOf(childOf(element, "cat") ?? childOf(element, "xVal")),
 		values: pointsOf(childOf(element, "val") ?? childOf(element, "yVal")),
 	}));
-	const count = Math.min(
-		POINTS_MAX,
-		Math.max(
-			0,
-			...series.flatMap(({ categories, values }) => [...categories.keys(), ...values.keys()]).map((at) => at + 1),
-		),
-	);
+	let count = 0;
+	for (const { categories, values } of series)
+		for (const points of [categories, values]) for (const at of points.keys()) count = Math.max(count, at + 1);
 	if (count === 0) return undefined;
 	const title = descendantsOf(childOf(chart, "title"), "t").map(textOf).join("").trim();
 	const known = series.find((one) => one.categories.size > 0)?.categories;

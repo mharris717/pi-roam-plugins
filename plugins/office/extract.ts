@@ -36,6 +36,8 @@ export const PART_CHARACTERS = 30_000;
 export const CELLS_MAX = 5_000;
 /** The most rows of a sheet `read` writes. */
 const READ_ROWS = 2_000;
+/** How much of a workbook's sheets one call looks through: scanning more keeps the session waiting too long. */
+const SCANNED_MAX = 100 * 1024 * 1024;
 /** The most entries of a kind `inspect` lists. */
 const LISTED_MAX = 300;
 
@@ -67,8 +69,14 @@ export const Inspected = union([
 			obj({
 				name: str(),
 				hidden: bool(),
-				range: described(union([str(), nul()]), "The cells it uses, null when it is empty."),
-				formulas: int({ min: 0 }),
+				range: opt(
+					described(
+						union([str(), nul()]),
+						"The cells it uses, null when it is empty; left out, with `formulas`, for a sheet too large to look through " +
+							"beside the others: read that one by itself.",
+					),
+				),
+				formulas: opt(int({ min: 0 })),
 			}),
 		),
 	}),
@@ -165,8 +173,27 @@ async function withDocument<T>(bytes: Uint8Array, name: string, use: (opened: Op
 /** A call that asks for what the document hasn't. */
 class AskedWrong extends Error {}
 
+/**
+ * The first of `sheets`, as many as one call looks through together and always one, each given to `read`; between two, the
+ * worker's other work goes on, and a call no longer wanted (`signal`) ends. `left`: those not read.
+ */
+async function eachSheet<T>(sheets: readonly Sheet[], signal: AbortSignal | undefined, read: (sheet: Sheet) => T) {
+	const found: T[] = [];
+	let scanned = 0;
+	for (const sheet of sheets) {
+		scanned += sheet.size;
+		if (found.length > 0) {
+			if (scanned > SCANNED_MAX) break;
+			await new Promise((resolve) => setTimeout(resolve));
+			signal?.throwIfAborted();
+		}
+		found.push(read(sheet));
+	}
+	return { found, left: sheets.slice(found.length) };
+}
+
 /** The outline of document `bytes`. */
-export function inspect(bytes: Uint8Array, name = ""): Promise<Inspected> {
+export function inspect(bytes: Uint8Array, name = "", signal?: AbortSignal): Promise<Inspected> {
 	return withDocument(bytes, name, async (opened): Promise<Inspected> => {
 		if (opened.format === "pdf") {
 			const { pdf } = opened;
@@ -180,19 +207,16 @@ export function inspect(bytes: Uint8Array, name = ""): Promise<Inspected> {
 		}
 		if ("workbook" in opened) {
 			const { format, workbook, about } = opened;
-			return {
-				format,
-				...about,
-				sheets: workbook.sheets.map((sheet) => {
-					const { used, formulas } = workbook.read(sheet, { rows: 0 });
-					return {
-						name: sheet.name,
-						hidden: sheet.hidden,
-						range: used === undefined ? null : rangeName(used),
-						formulas,
-					};
-				}),
-			};
+			const { found, left } = await eachSheet(workbook.sheets, signal, (sheet) => {
+				const { used, formulas } = workbook.read(sheet, { rows: 0 });
+				return {
+					name: sheet.name,
+					hidden: sheet.hidden,
+					range: used === undefined ? null : rangeName(used),
+					formulas,
+				};
+			});
+			return { format, ...about, sheets: [...found, ...left.map(({ name, hidden }) => ({ name, hidden }))] };
 		}
 		const { office } = opened;
 		const about = office.properties();
@@ -229,7 +253,12 @@ export function inspect(bytes: Uint8Array, name = ""): Promise<Inspected> {
 }
 
 /** The text of document `bytes` as Markdown, the part asked for. */
-export function readText(bytes: Uint8Array, { from, to, sheet, part = 1 }: ReadOptions, name = ""): Promise<ReadText> {
+export function readText(
+	bytes: Uint8Array,
+	{ from, to, sheet, part = 1 }: ReadOptions,
+	name = "",
+	signal?: AbortSignal,
+): Promise<ReadText> {
 	return withDocument(bytes, name, async (opened) => {
 		const { format } = opened;
 		if (sheet !== undefined && !("workbook" in opened)) throw new AskedWrong("`sheet` is a workbook's");
@@ -239,7 +268,7 @@ export function readText(bytes: Uint8Array, { from, to, sheet, part = 1 }: ReadO
 			"pdf" in opened
 				? await pdfText(opened.pdf, from, to)
 				: "workbook" in opened
-					? workbookText(opened.workbook, sheet)
+					? await workbookText(opened.workbook, sheet, signal)
 					: format === "docx"
 						? wordText(opened.office)
 						: deckText(opened.office, from, to);
@@ -308,10 +337,14 @@ function shapeMarkdown({ content }: Shape): string {
 	return "";
 }
 
-function workbookText(workbook: Workbook, name: string | undefined): Written {
+async function workbookText(
+	workbook: Workbook,
+	name: string | undefined,
+	signal: AbortSignal | undefined,
+): Promise<Written> {
 	const sheets = name === undefined ? workbook.sheets : [sheetNamed(workbook, name)];
 	const cut: string[] = [];
-	const texts = sheets.map((sheet) => {
+	const { found, left } = await eachSheet(sheets, signal, (sheet) => {
 		const window = workbook.read(sheet, { rows: READ_ROWS });
 		const { used } = window;
 		const head = `## ${sheet.name}${sheet.hidden ? " (hidden)" : ""}`;
@@ -319,12 +352,17 @@ function workbookText(workbook: Workbook, name: string | undefined): Written {
 		if (window.filled > READ_ROWS) cut.push(sheet.name);
 		return `${head}\n\n${rangeName(used)}\n\n${sheetMarkdown(window, used)}`;
 	});
-	return {
-		markdown: texts.join("\n\n"),
+	const notes = [
 		...(cut.length === 0
-			? {}
-			: { note: `Only the first ${READ_ROWS} rows of ${cut.join(", ")}: read the others with \`cells\`.` }),
-	};
+			? []
+			: [`Only the first ${READ_ROWS} rows of ${cut.join(", ")}: read the others with \`cells\`.`]),
+		...(left.length === 0
+			? []
+			: [
+					`Too large to read together, so left out: ${left.map((one) => one.name).join(", ")}. Read each by \`sheet\`.`,
+				]),
+	];
+	return { markdown: found.join("\n\n"), ...(notes.length === 0 ? {} : { note: notes.join(" ") }) };
 }
 
 /** The rows of a sheet that hold cells, with their numbers, under the columns' letters that do. */

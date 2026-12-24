@@ -37,7 +37,7 @@ function localNamed(attributes: Readonly<Record<string, string>>): Attributes {
  * widths of the column styles, in characters.
  */
 function sheetsIn(content: string) {
-	const sheets: Sheet[] = [];
+	const sheets: Omit<Sheet, "size">[] = [];
 	const places: { start: number; end: number }[] = [];
 	const widths = new Map<string, number>();
 	const hidden = new Set<string>();
@@ -68,7 +68,11 @@ function sheetsIn(content: string) {
 		},
 		text: () => {},
 	});
-	return { sheets, places, widths };
+	const sized = sheets.map((sheet, at): Sheet => {
+		const { start, end } = places[at] ?? { start: 0, end: 0 };
+		return { ...sheet, size: end - start };
+	});
+	return { sheets: sized, places, widths };
 }
 
 /** The window `wanted` of the sheet whose rows are `content`. */

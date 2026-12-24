@@ -107,7 +107,7 @@ export function plainNumber(text: string): number | undefined {
 /** Table `bytes` as a workbook of one sheet, named `name`. */
 export function openTable(bytes: Uint8Array, name: string): Workbook {
 	const { rows } = readTable(bytes);
-	const sheet = { name, hidden: false, part: "table" };
+	const sheet = { name, hidden: false, part: "table", size: bytes.length };
 	return {
 		sheets: [sheet],
 		read: (_sheet, wanted = {}): SheetWindow => {

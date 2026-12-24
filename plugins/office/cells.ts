@@ -42,8 +42,13 @@ export type SheetWindow = {
 /** What to read of a sheet: a rectangle of it, and at most `rows` rows that hold cells. */
 export type Wanted = Partial<Range> & { readonly rows?: number };
 
-/** A sheet, `part` telling it from the workbook's others. */
-export type Sheet = { readonly name: string; readonly hidden: boolean; readonly part: string };
+/** A sheet, `part` telling it from the workbook's others, and `size` how much is scanned to read it (about its bytes). */
+export type Sheet = {
+	readonly name: string;
+	readonly hidden: boolean;
+	readonly part: string;
+	readonly size: number;
+};
 
 export type Workbook = {
 	readonly sheets: readonly Sheet[];
