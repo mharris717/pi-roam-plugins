@@ -171,13 +171,18 @@ export class UsageStore {
 		return true;
 	}
 
-	/** Sums per session, provider and model from day `from` on; `undefined`: everything, the undated usage included. */
-	grouped(from: string | undefined): GroupedRow[] {
+	/** Sums per session (or of `session` alone), provider and model from day `from` on; `undefined`: everything, the undated usage included. */
+	grouped(from: string | undefined, session?: string): GroupedRow[] {
 		const rows = this.db
 			.prepare(
-				`SELECT session, provider, model, ${SUMS} FROM usage WHERE day >= ? GROUP BY session, provider, model`,
+				`SELECT session, provider, model, ${SUMS} FROM usage WHERE day >= ? AND (? IS NULL OR session = ?)
+				GROUP BY session, provider, model`,
 			)
-			.all(from ?? UNDATED) as (NumberRow & { session: string; provider: string; model: string })[];
+			.all(from ?? UNDATED, session ?? null, session ?? null) as (NumberRow & {
+			session: string;
+			provider: string;
+			model: string;
+		})[];
 		return rows.map((row) => ({
 			session: row.session,
 			provider: row.provider,
@@ -204,13 +209,14 @@ export class UsageStore {
 		return Number(changes) > 0;
 	}
 
-	/** The misses from day `from` on (`undefined`: every one), newest first. */
-	rebills(from: string | undefined): (Rebill & { readonly session: string })[] {
+	/** The misses (of `session` alone, if given) from day `from` on (`undefined`: every one), newest first. */
+	rebills(from: string | undefined, session?: string): (Rebill & { readonly session: string })[] {
 		return this.db
 			.prepare(
-				"SELECT session, id, at, provider, model, tokens, cost, cause, gap FROM rebills WHERE day >= ? ORDER BY at DESC",
+				`SELECT session, id, at, provider, model, tokens, cost, cause, gap FROM rebills
+				WHERE day >= ? AND (? IS NULL OR session = ?) ORDER BY at DESC`,
 			)
-			.all(from ?? UNDATED) as (Rebill & { session: string })[];
+			.all(from ?? UNDATED, session ?? null, session ?? null) as (Rebill & { session: string })[];
 	}
 
 	/** The first day with usage; `undefined` without any. */

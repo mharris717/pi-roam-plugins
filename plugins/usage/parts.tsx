@@ -243,45 +243,51 @@ export function Providers({ providers, compact }: AmountProps & { readonly provi
 					<SearchField autoFocus={false} onChange={setQuery} placeholder={t("filterModels")} value={query} />
 				</div>
 			) : null}
-			{shown.length === 0 ? <p className={styles.note}>{t("filterNone")}</p> : null}
-			<Table.Container fade>
-				<Table.Root className={styles.table}>
-					<Table.Head>
-						<Table.Row>
-							<Table.HeaderCell scope="col">{t("provider")}</Table.HeaderCell>
-							<AmountHeaders compact={compact} />
-						</Table.Row>
-					</Table.Head>
-					<Table.Body>
-						{shown.map(({ provider, kind, name, totals, models }) => {
-							const title = provider === "" ? t("tools") : name || t("unknownProvider");
-							return (
-								<Fragment key={provider}>
-									<Table.Row data-usage-provider={title}>
-										<Table.HeaderCell scope="row">
-											<Stack align="center" direction="row" gap="xSmall" wrap="nowrap">
-												{kind === "" ? null : <ProviderMark kind={kind as KindName} name={title} />}
-												<span>{title}</span>
-											</Stack>
-										</Table.HeaderCell>
-										<AmountCells compact={compact} totals={totals} />
-									</Table.Row>
-									{models.map((model) => (
-										<Table.Row className={styles.model} data-usage-model={model.model} key={model.model}>
-											<Table.Cell>
-												<span className={styles.indent} style={{ "--depth": 1 } as Record<string, number>}>
-													{model.model}
-												</span>
-											</Table.Cell>
-											<AmountCells compact={compact} totals={model.totals} />
+			{shown.length === 0 ? (
+				<p className={styles.note}>{t("filterNone")}</p>
+			) : (
+				<Table.Container fade>
+					<Table.Root className={styles.table}>
+						<Table.Head>
+							<Table.Row>
+								<Table.HeaderCell scope="col">{t("provider")}</Table.HeaderCell>
+								<AmountHeaders compact={compact} />
+							</Table.Row>
+						</Table.Head>
+						<Table.Body>
+							{shown.map(({ provider, kind, name, totals, models }) => {
+								const title = provider === "" ? t("tools") : name || t("unknownProvider");
+								return (
+									<Fragment key={provider}>
+										<Table.Row data-usage-provider={title}>
+											<Table.HeaderCell scope="row">
+												<Stack align="center" direction="row" gap="xSmall" wrap="nowrap">
+													{kind === "" ? null : <ProviderMark kind={kind as KindName} name={title} />}
+													<span>{title}</span>
+												</Stack>
+											</Table.HeaderCell>
+											<AmountCells compact={compact} totals={totals} />
 										</Table.Row>
-									))}
-								</Fragment>
-							);
-						})}
-					</Table.Body>
-				</Table.Root>
-			</Table.Container>
+										{models.map((model) => (
+											<Table.Row className={styles.model} data-usage-model={model.model} key={model.model}>
+												<Table.Cell>
+													<span
+														className={styles.indent}
+														style={{ "--depth": 1 } as Record<string, number>}
+													>
+														{model.model}
+													</span>
+												</Table.Cell>
+												<AmountCells compact={compact} totals={model.totals} />
+											</Table.Row>
+										))}
+									</Fragment>
+								);
+							})}
+						</Table.Body>
+					</Table.Root>
+				</Table.Container>
+			)}
 		</Card>
 	);
 }

@@ -1,5 +1,7 @@
 // Number and date formatting for the Usage app, in the reader's locale.
 
+import { formatTime } from "@earendil-works/pi-roam/v1";
+
 const money = new Intl.NumberFormat(undefined, { style: "currency", currency: "USD" });
 const smallMoney = new Intl.NumberFormat(undefined, {
 	style: "currency",
@@ -12,12 +14,8 @@ const whole = new Intl.NumberFormat(undefined, { maximumFractionDigits: 0 });
 const percent = new Intl.NumberFormat(undefined, { style: "percent", maximumFractionDigits: 1 });
 const dayFormat = new Intl.DateTimeFormat(undefined, { month: "short", day: "numeric", timeZone: "UTC" });
 const fullDayFormat = new Intl.DateTimeFormat(undefined, { dateStyle: "medium", timeZone: "UTC" });
-const momentFormat = new Intl.DateTimeFormat(undefined, {
-	month: "short",
-	day: "numeric",
-	hour: "numeric",
-	minute: "2-digit",
-});
+const DAY = { month: "short", day: "numeric" } as const;
+const CLOCK = { hour: "2-digit", minute: "2-digit", hourCycle: "h23" } as const;
 const monthFormat = new Intl.DateTimeFormat(undefined, { month: "short", year: "numeric", timeZone: "UTC" });
 
 /** USD: cents, or up to a hundredth of a cent below a dollar. */
@@ -42,7 +40,7 @@ export function formatStart(start: string, long = false): string {
 
 /** A point in time, in the reader's own time zone. */
 export function formatMoment(ms: number): string {
-	return momentFormat.format(ms);
+	return `${formatTime(ms, DAY)}, ${formatTime(ms, CLOCK)}`;
 }
 
 /** A length of time in its largest whole unit. */

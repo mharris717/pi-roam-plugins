@@ -3,10 +3,8 @@
 import type { EntryRecord, Usage } from "@earendil-works/pi-roam/v1/worker";
 import type { Rebill, RebillCause } from "./contract.ts";
 
-/** A smaller miss is not reported: providers cache in blocks, and a request's last ones may not be written. */
-export const MIN_REBILLED_TOKENS = 4_000;
-/** The share of the cached prompt that must be missing. */
-export const MIN_REBILLED_SHARE = 0.2;
+/** A miss this small is noise: providers cache in blocks, and a request's last ones may not be written. */
+export const NOISE_TOKENS = 1_024;
 /** How long providers keep a prompt cached, unless the request asked for an hour. */
 const SHORT_RETENTION_MS = 5 * 60_000;
 const LONG_RETENTION_MS = 60 * 60_000;
@@ -63,7 +61,7 @@ function rebillOf(before: Request, now: Request, promptChanged: boolean): Omit<R
 	const cached = before.usage.cacheRead + before.usage.cacheWrite;
 	const { input, cacheRead, cacheWrite, cost } = now.usage;
 	const tokens = Math.min(cached, promptOf(now.usage)) - cacheRead;
-	if (tokens < MIN_REBILLED_TOKENS || tokens < cached * MIN_REBILLED_SHARE) return undefined;
+	if (tokens <= NOISE_TOKENS) return undefined;
 	const paid = cost.input + cost.cacheWrite;
 	// A free model without a cache has nothing to pay again.
 	if (paid === 0 && cacheRead + cacheWrite === 0) return undefined;

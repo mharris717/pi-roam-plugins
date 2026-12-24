@@ -1,7 +1,7 @@
 // The agents' ledger tool (`rcarmo__usage__ledger__read`), behind code mode in the ledger kind's namespace. It only reads
 // what is recorded already: it never asks a model or a provider for anything.
 
-import { agentTool, described, obj, opt } from "@earendil-works/pi-roam/v1";
+import { agentTool, type Context, described, obj, opt } from "@earendil-works/pi-roam/v1";
 import { chord } from "@earendil-works/pi-roam/v1/worker";
 import { answered, defineTool } from "@earendil-works/pi-roam/v1/worker/harness";
 import { LedgerKind, RangeSchema } from "./contract.ts";
@@ -16,7 +16,8 @@ export const LEDGER_INSTRUCTIONS =
 	"cacheRead + cacheWrite, and cacheHitRate is cacheRead's share of them. `rebilled` counts requests that paid again " +
 	"for prompt tokens the request before had cached.";
 
-export function ledgerTool() {
+/** `flush` sends what this session has not reported yet, so the answer has the request that asks. */
+export function ledgerTool(flush: (context: Context) => Promise<void>) {
 	return defineTool({
 		name: agentTool(LedgerKind.name, "read"),
 		description:
@@ -28,7 +29,11 @@ export function ledgerTool() {
 		}),
 		structuredOutputSchema: LedgerAnswer,
 		replay: "safe",
-		execute: async ({ range = "all", scope = "session" }, _api, context) =>
-			answered(await chord(async (ctx) => (await ctx.get(AgentLedger, {})).read({ range, scope }, ctx), context)),
+		execute: async ({ range = "all", scope = "session" }, _api, context) => {
+			await flush(context);
+			return answered(
+				await chord(async (ctx) => (await ctx.get(AgentLedger, {})).read({ range, scope }, ctx), context),
+			);
+		},
 	});
 }

@@ -23,7 +23,7 @@ Days follow the server's time zone. Usage from before you turned the plugin on i
 
 ## Cache re-billed
 
-Providers charge much less for a prompt they still have cached. A request counts as re-billed when at least 4,000 tokens, and a fifth of what the request before it left in the cache, were charged again. The cost is what those tokens cost this time. The first request of a conversation and the first after a compaction or an edit never count.
+Providers charge much less for a prompt they still have cached. A request counts as re-billed when more than 1,024 tokens that the request before it left in the cache were charged again. Smaller differences are noise. The cost is what those tokens cost this time. The first request of a conversation and the first after a compaction or an edit never count.
 
 | Cause | Meaning |
 | --- | --- |

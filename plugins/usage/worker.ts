@@ -141,7 +141,10 @@ class SessionReader {
 				const rebill = state.cache.follow(entry);
 				// A fork's history starts with its parent's entries, which are the parent's to count.
 				if (entry.conversationId !== conversation) continue;
-				if (rebill !== undefined) this.rebills.push({ id: `${conversation}:${entry.id}`, ...rebill });
+				if (rebill !== undefined) {
+					const provider = await this.#providerOf(conversation, rebill.provider, rebill.model, context);
+					this.rebills.push({ ...rebill, id: `${conversation}:${entry.id}`, provider });
+				}
 				this.#date(conversation, entry);
 			}
 			cursor = page.next;
@@ -159,8 +162,46 @@ class SessionReader {
 	}
 }
 
+/** How long the ledger tool waits for the session's own report before it answers without it. */
+const FLUSH_MS = 3_000;
+
+/** Asks the reporter to send now what it has not sent yet, and waits until the server has it. */
+class Flusher {
+	#waiting: (() => void)[] = [];
+	#asked = Promise.withResolvers<void>();
+
+	async flush(context: Context): Promise<void> {
+		const sent = Promise.withResolvers<void>();
+		this.#waiting.push(sent.resolve);
+		this.#asked.resolve();
+		const late = new AbortController();
+		const timer = delay(FLUSH_MS, undefined, { signal: late.signal }).catch(() => {});
+		try {
+			await awaitWithContext(Promise.race([sent.promise, timer]), context);
+		} finally {
+			late.abort();
+		}
+	}
+
+	/** Resolves once someone waits. */
+	get asked(): Promise<void> {
+		return this.#asked.promise;
+	}
+
+	/** Those waiting now, whom a report that starts from here on serves; call it once that report is sent. */
+	take(): () => void {
+		const served = this.#waiting;
+		this.#waiting = [];
+		this.#asked = Promise.withResolvers<void>();
+		return () => {
+			for (const resolve of served) resolve();
+		};
+	}
+}
+
 export default defineFacet((host, self) => {
-	switchedTools(self, LedgerKind, [ledgerTool()]);
+	const flusher = new Flusher();
+	switchedTools(self, LedgerKind, [ledgerTool((context) => flusher.flush(context))]);
 	switchesTools(self, LedgerKind, {
 		description: LEDGER_DESCRIPTION,
 		instructions: LEDGER_INSTRUCTIONS,
@@ -175,7 +216,7 @@ export default defineFacet((host, self) => {
 		self.onLive(async (ctx) => {
 			const feed = runtime.value.host.hold(SessionUsageFeed, {}, ctx);
 			try {
-				await follow(feed, harness, (count) => busy.set(count), ctx);
+				await follow(feed, harness, flusher, (count) => busy.set(count), ctx);
 			} finally {
 				feed.release();
 			}
@@ -186,6 +227,7 @@ export default defineFacet((host, self) => {
 async function follow(
 	feed: Reference<typeof SessionUsageFeed>,
 	harness: RegistryValue<OpenHarness | undefined>,
+	flusher: Flusher,
 	setBusy: (count: number) => void,
 	context: Context,
 ): Promise<void> {
@@ -254,8 +296,9 @@ async function follow(
 		watch.start(async () => attach(harness.value));
 		attach(harness.value);
 		for (;;) {
-			await awaitWithContext(wake.promise, context);
-			await delay(DEBOUNCE_MS, undefined, { signal: context.abortSignal });
+			await awaitWithContext(Promise.race([wake.promise, flusher.asked]), context);
+			await awaitWithContext(Promise.race([delay(DEBOUNCE_MS), flusher.asked]), context);
+			const served = flusher.take();
 			wake = Promise.withResolvers<void>();
 			pending = false;
 			const reading = reader;
@@ -265,17 +308,21 @@ async function follow(
 					if (reader !== reading) {
 						// Another harness opened and woke this loop, or this one closed and nothing will.
 						setBusy(pending ? 1 : 0);
+						served();
 						continue;
 					}
 					opening = undefined;
 				}
 				if (reading !== undefined) await send(await reading.read(context), reading.rebills, false);
+				served();
 			} catch (error) {
 				if (context.abortSignal?.aborted) return;
 				if (reader !== reading) {
 					setBusy(pending ? 1 : 0);
+					served();
 					continue;
 				}
+				served(); // the tool answers with what the server has
 				reportError("usage: recording session usage", error, context);
 				opening?.catch(() => {
 					if (reading !== undefined && reader === reading) readOpening(reading);

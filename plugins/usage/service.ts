@@ -120,9 +120,9 @@ export class UsageService {
 	async sessionReport(session: string, range: Range): Promise<SessionReport> {
 		const today = dayOf(this.#now());
 		const from = rangeStart(range, today);
-		const rows = this.#store.grouped(from).filter((row) => row.session === session);
+		const rows = this.#store.grouped(from, session);
 		await this.#refreshNames(rows);
-		const rebills = this.#store.rebills(from).filter((rebill) => rebill.session === session);
+		const rebills = this.#store.rebills(from, session);
 		return {
 			range,
 			totals: sumOf(rows),

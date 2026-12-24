@@ -421,12 +421,9 @@ it("leaves hits, small misses, first requests, replaced prompts and free models 
 	const whole = answerEntry({ minute: 2, write: 60_000 });
 	assert.equal(missOf(whole), undefined, "a conversation's first request has nothing cached");
 	assert.equal(missOf(CACHED, hit), undefined);
-	assert.equal(
-		missOf(CACHED, answerEntry({ minute: 1, read: 47_000, write: 8_000 })),
-		undefined,
-		"under 4,000 tokens",
-	);
-	assert.equal(missOf(CACHED, answerEntry({ minute: 1, read: 42_000, write: 9_000 })), undefined, "under a fifth");
+	const nearly = answerEntry({ minute: 1, read: 48_976, write: 8_000 });
+	assert.equal(missOf(CACHED, nearly), undefined, "1,024 tokens or fewer are noise");
+	assert.equal(missOf(CACHED, answerEntry({ minute: 1, read: 48_975, write: 8_000 }))?.tokens, 1_025);
 	assert.equal(missOf(CACHED, entryOf({ head: 7 }), whole), undefined, "a compaction starts a new prompt");
 	assert.equal(missOf(CACHED, entryOf({ edits: [{}] }), whole), undefined, "so does an edit");
 	const free = answerEntry({ minute: 2, input: 60_000, paid: 0 });
@@ -634,7 +631,11 @@ it("answers an agent's script from the ledger, for its own session and the ones 
 		return JSON.parse(text.slice(text.indexOf("{"))) as LedgerAnswer;
 	};
 	assert.match(harness.sections().get("codemode") ?? "", /rcarmo__usage__ledger/);
+	const before = (await reports.report({ range: "all" }, context)).sessions.find(
+		(row) => row.session === harness.session,
+	);
 	const own = await read("{}");
+	assert.ok(own.totals.total > before!.totals.total, "the request that asks is in the answer");
 	assert.deepEqual([own.range, own.sessions.map(({ session }) => session)], ["all", [harness.session]]);
 	assert.ok(own.totals.output > 0);
 	const visible = await read('{ range: "today", scope: "visible" }');
