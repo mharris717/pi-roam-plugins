@@ -52,6 +52,7 @@ function call(args: Record<string, unknown>) {
 describe("agent tool cards", () => {
 	test("the plugins with cards are found", () => {
 		expect(slugs).toEqual([
+			"autoresearch",
 			"browser",
 			"drawio",
 			"dream",
