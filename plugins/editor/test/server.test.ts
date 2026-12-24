@@ -4,7 +4,12 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { after, before, it } from "node:test";
 import { fileURLToPath } from "node:url";
-import { BACKGROUND_CONTEXT as context, type PiRoamPrincipal, until } from "@earendil-works/pi-roam/v1";
+import {
+	BACKGROUND_CONTEXT as context,
+	type PiRoamPrincipal,
+	until,
+	withAbortSignal,
+} from "@earendil-works/pi-roam/v1";
 import { Project } from "@earendil-works/pi-roam/v1/coding";
 import { type MachineId, ThisDevice } from "@earendil-works/pi-roam/v1/environments";
 import { FILES_TEXT_MAX } from "@earendil-works/pi-roam/v1/files";
@@ -22,8 +27,9 @@ import {
 } from "../contract.ts";
 import { versionOf } from "../disk.ts";
 import { changeBetween, formatFile, indentOf, parseFile } from "../format.ts";
-import { EditedFile, type OnDisk } from "../own.ts";
+import { EditedFile, type OnDisk, PARTS_MAX } from "../own.ts";
 import { placeOfDownload } from "../place.ts";
+import { partsOf } from "../send.ts";
 
 const ROOT = fileURLToPath(new URL("../", import.meta.url));
 
@@ -77,7 +83,8 @@ async function editing<T>(
 	use: (file: {
 		readonly access: "use" | "read";
 		readonly disk: (want: (disk: OnDisk) => boolean) => Promise<OnDisk>;
-		readonly save: (text: string, base?: string) => Promise<unknown>;
+		readonly save: (text: string, base?: string, upload?: string, signal?: AbortSignal) => Promise<unknown>;
+		readonly part: (upload: string, index: number, text: string) => Promise<unknown>;
 	}) => Promise<T>,
 ): Promise<T> {
 	const client = await server.client(who, context);
@@ -87,7 +94,12 @@ async function editing<T>(
 		return use({
 			access,
 			disk: (want) => until(file.disk, want, within("the file", ctx)),
-			save: (text, base) => file.save(base === undefined ? { text } : { text, base }, ctx),
+			save: (text, base, upload, signal) =>
+				file.save(
+					{ text, ...(base === undefined ? {} : { base }), ...(upload === undefined ? {} : { upload }) },
+					signal === undefined ? ctx : withAbortSignal(signal, ctx),
+				),
+			part: (upload, index, text) => file.part({ upload, index, text }, ctx),
 		});
 	}, context);
 }
@@ -185,6 +197,69 @@ it("keeps a viewer inside the place's folders, through links too", async () => {
 	} finally {
 		await rm(outside, { recursive: true, force: true });
 	}
+});
+
+it("says a file is missing once its folder is gone, to a viewer too, and saves it once the folder is back", async () => {
+	await mkdir(join(folder, "going"), { recursive: true });
+	const path = await written("going/away.txt", "one\n");
+	await editing(viewer, path, async (theirs) => {
+		await theirs.disk(holding("one\n"));
+		await editing(root, path, async (file) => {
+			await file.disk(holding("one\n"));
+			await rm(join(folder, "going"), { recursive: true });
+			await file.disk((disk) => disk.kind === "missing");
+			await theirs.disk((disk) => disk.kind === "missing");
+			await assert.rejects(file.save("two\n"), /folder isn't there/);
+			await mkdir(join(folder, "going"));
+			assert.equal(((await file.save("two\n")) as { kind: string }).kind, "saved");
+			await theirs.disk(holding("two\n"));
+		});
+	});
+});
+
+it("follows a file through a link to it", async () => {
+	const path = await written("target.txt", "one\n");
+	const link = join(folder, "link.txt");
+	await symlink(path, link);
+	await editing(root, link, async (file) => {
+		await file.disk(holding("one\n"));
+		await writeFile(path, "two\n");
+		await file.disk(holding("two\n"));
+	});
+});
+
+it("keeps following after saves cancelled halfway", async () => {
+	for (const delay of [1, 2, 3, 3, 4, 4, 5, 6]) {
+		const path = await written("cancelled.txt", "start\n");
+		await editing(root, path, async (file) => {
+			await file.disk(holding("start\n"));
+			const cancelling = new AbortController();
+			setTimeout(() => cancelling.abort(), delay);
+			await file.save("mine\n", versionOfText("start\n"), undefined, cancelling.signal).catch(() => {});
+			await writeFile(path, `after ${delay}\n`);
+			await file.disk(holding(`after ${delay}\n`));
+		});
+	}
+});
+
+it("saves a file just under the limit in parts, in order", async () => {
+	const text = `"\t\\\n`.repeat(FILES_TEXT_MAX / 4);
+	const path = await written("near.txt", "small\n");
+	const parts = partsOf(text);
+	const last = parts.pop() ?? "";
+	assert.equal(parts.length, PARTS_MAX);
+	const upload = crypto.randomUUID();
+	await editing(root, path, async (file) => {
+		for (const [index, part] of parts.entries()) await file.part(upload, index, part);
+		const saved = (await file.save(last, versionOfText("small\n"), upload)) as { kind: string };
+		assert.equal(saved.kind, "saved");
+		await assert.rejects(file.save(last, versionOfText(text), upload), /part of the text is missing/);
+		await assert.rejects(file.part(crypto.randomUUID(), 1, "x"), /part of the text is missing/);
+	});
+	assert.ok((await readFile(path, "utf8")) === text);
+	await editing(viewer, path, async (file) => {
+		await assert.rejects(file.part(upload, 0, "x"), /needs Use/);
+	});
 });
 
 it("refuses a person with no access to the place", async () => {

@@ -8,6 +8,7 @@ import { useRegistry } from "@earendil-works/pi-roam/v1/web";
 import { FileViewers, type ViewerStatus } from "@earendil-works/pi-roam/v1/web/files";
 import { PageRoot } from "@earendil-works/pi-roam/v1/web/kit";
 import { fireEvent, waitFor } from "@testing-library/dom";
+import { unsavedFiles } from "../buffer.ts";
 import { composerOf, offerComposer, reference } from "../composers.ts";
 import {
 	FontSizePreference,
@@ -18,7 +19,9 @@ import {
 } from "../contract.ts";
 import { EDIT_VIEWER } from "../edit-viewer.tsx";
 import { messages } from "../messages.ts";
-import { EditedFile, type EditorAccess, type OnDisk, type Saved } from "../own.ts";
+import { EditedFile, type EditorAccess, type OnDisk, PART_MAX, type Saved } from "../own.ts";
+import { partsOf } from "../send.ts";
+import { UnsavedFiles } from "../unsaved-files.tsx";
 import editorWeb from "../web.tsx";
 
 const pi = ids.workspace("pi");
@@ -55,6 +58,9 @@ async function start({
 	readonly deny?: boolean;
 }) {
 	const saves: { readonly text: string; readonly base?: string | undefined }[] = [];
+	/** The size of each call's text, and the parts of the save under way. */
+	const sent: number[] = [];
+	let parts: string[] = [];
 	const statuses: ViewerStatus[] = [];
 	let disk = first;
 	const followers = new Set<(next: OnDisk) => void>();
@@ -77,7 +83,15 @@ async function start({
 								return {
 									access: constant(access),
 									disk: self.derive([cell], ([now]) => now),
-									save: async ({ text, base }): Promise<Saved> => {
+									part: async ({ text }) => {
+										sent.push(text.length);
+										parts.push(text);
+										return {};
+									},
+									save: async ({ text: last, base }): Promise<Saved> => {
+										sent.push(last.length);
+										const text = parts.join("") + last;
+										parts = [];
 										saves.push({ text, base });
 										if (refuse !== undefined) throw refuse();
 										if (disk.kind === "text" ? disk.version !== base : base !== undefined)
@@ -125,7 +139,7 @@ async function start({
 		statuses.push(status);
 	};
 	const show = (line?: number) => page?.render(<Viewer file={file} line={line} onStatus={report} />);
-	return { page, saves, statuses, setDisk, show };
+	return { page, path, saves, sent, statuses, setDisk, show };
 }
 
 /** The page's errors but those of registries this page has no plugin for: Files adds to the chat's too. */
@@ -253,12 +267,105 @@ it("compares with the version on disk and takes its changes one by one", async (
 	await waitFor(() => assert.equal(takes().length, 2, "the agent's change, and the person's"));
 	const [first] = takes();
 	assert.ok(first);
-	fireEvent.mouseDown(first);
+	fireEvent.click(first);
 	assert.equal(view.state.doc.toString(), "agent\ntwo\nthree\nmine\n");
 	press("overwrite");
 	await waitFor(() => assert.equal(status(), "saved"));
 	assert.deepEqual(saves, [{ text: "agent\ntwo\nthree\nmine\n", base: theirs.version }]);
 	assert.equal(find("compare")?.getAttribute("aria-pressed"), "false", "nothing left to compare");
+});
+
+it("takes a change of the version on disk from the keyboard", async () => {
+	const { show } = await start({ disk: onDisk("one\ntwo\n") });
+	show();
+	const view = await editorView();
+	view.dispatch({ changes: { from: 4, to: 7, insert: "mine" }, selection: { anchor: 0 } });
+	await waitFor(() => assert.equal(find<HTMLButtonElement>("compare")?.disabled, false));
+	press("compare");
+	await waitFor(() => assert.equal(find("compare")?.getAttribute("aria-pressed"), "true"));
+	fireEvent.keyDown(view.contentDOM, { key: "F7", keyCode: 118 });
+	assert.equal(view.state.doc.lineAt(view.state.selection.main.head).number, 2);
+	fireEvent.keyDown(view.contentDOM, { key: "Enter", keyCode: 13, ctrlKey: true, altKey: true });
+	assert.equal(view.state.doc.toString(), "one\ntwo\n");
+});
+
+it("sends a large file in parts the link carries, and refuses one over the limit before sending", async () => {
+	const text = `${'"\t'.repeat(200_000)}\n`;
+	const { saves, sent, show } = await start({ disk: onDisk(text) });
+	show();
+	const view = await editorView();
+	type(view, "end 😀\n");
+	await waitFor(() => assert.equal(status(), "unsaved"));
+	press("save");
+	await waitFor(() => assert.equal(status(), "saved"));
+	assert.ok(saves[0]?.text === `${text}end 😀\n`, "arrives whole");
+	assert.ok(sent.length > 1 && sent.every((size) => size <= PART_MAX), String(sent));
+
+	type(view, "x".repeat(700_000));
+	await waitFor(() => assert.equal(status(), "unsaved"));
+	press("save");
+	await waitFor(() => assert.ok(find("pane")?.textContent?.includes("too large to save")));
+	assert.equal(saves.length, 1);
+});
+
+it("cuts a text between characters", () => {
+	const text = `${"x".repeat(PART_MAX - 1)}😀${"y".repeat(PART_MAX)}`;
+	const parts = partsOf(text);
+	assert.ok(parts.join("") === text);
+	assert.deepEqual(
+		parts.map((part) => part.length),
+		[PART_MAX - 1, PART_MAX, 2],
+	);
+});
+
+it("says that a file can't be read, and still lets the person save", async () => {
+	const { saves, setDisk, show } = await start({ disk: onDisk("one\n") });
+	show();
+	const view = await editorView();
+	setDisk({ kind: "failed", details: "connection lost" });
+	await waitFor(() => assert.equal(find("conflict")?.dataset.editorConflict, "failed"));
+	assert.ok(find("conflict")?.textContent?.includes("connection lost"));
+	assert.equal(status(), "unread");
+	type(view, "mine\n");
+	await waitFor(() => assert.equal(find<HTMLButtonElement>("save")?.disabled, false));
+	setDisk(onDisk("one\n"));
+	await waitFor(() => assert.ok(!shown("conflict")));
+	press("save");
+	await waitFor(() => assert.equal(status(), "saved"));
+	assert.equal(saves.length, 1);
+});
+
+it("lets go of a selection whose text was replaced on disk", async () => {
+	const { setDisk, show } = await start({ disk: onDisk("one\ntwo\nthree\n") });
+	show();
+	const view = await editorView();
+	view.dispatch({ selection: { anchor: 4, head: 7 } });
+	setDisk(onDisk("one\nanother line\nthree\n"));
+	await waitFor(() => assert.ok(view.state.doc.toString().includes("another")));
+	assert.equal(view.state.selection.main.empty, true);
+});
+
+it("names the files with unsaved text that aren't shown", async () => {
+	const { page, path, show } = await start({ disk: onDisk("one\n") });
+	const names = () => unsavedFiles().map((file) => file.path);
+	show();
+	type(await editorView(), "draft\n");
+	assert.ok(!names().includes(path), "it shows");
+	page?.render(<UnsavedFiles session={ids.session("pi")} />);
+	const chip = await waitFor(() => {
+		const found = document.querySelector(`[data-editor-unsaved-file="${path}"]`);
+		assert.ok(found !== null);
+		return found;
+	});
+	assert.equal(chip.textContent, "Unsaved: app.ts");
+	show();
+	await editorView();
+	assert.ok(!names().includes(path));
+	press("revert");
+	await waitFor(() => assert.equal(status(), "saved"));
+	page?.render(<UnsavedFiles session={ids.session("pi")} />);
+	await waitFor(() => assert.ok(!shown("pane")));
+	assert.ok(!names().includes(path));
 });
 
 it("ends a conflict once the text is what is on disk", async () => {

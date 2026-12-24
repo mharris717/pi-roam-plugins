@@ -49,6 +49,18 @@ export const EditorAccess = oneOf("use", "read");
 
 export type EditorAccess = Static<typeof EditorAccess>;
 
+/**
+ * The longest text one call carries: the page's link to the server closes at a message over 1 MiB, and a character takes
+ * up to six bytes in one (`\u0001`). A longer text goes in parts.
+ */
+export const PART_MAX = 128 * 1024;
+
+/** How many parts go before a save: with the save's own text, they hold the largest file. */
+export const PARTS_MAX = FILES_TEXT_MAX / PART_MAX - 1;
+
+/** Names the parts of one save: the page makes a new one for each. */
+const UploadId = str({ pattern: "^[0-9a-f-]{36}$" });
+
 /** One file as the editor opens it (see the file's head). */
 export const EditedFile = editorPlugin.remote("file", {
 	version: 1,
@@ -59,8 +71,13 @@ export const EditedFile = editorPlugin.remote("file", {
 	methods: {
 		/**
 		 * Writes `text` if the file on disk is version `base` (left out: if there is no file), and answers a conflict
-		 * otherwise. Needs Use on the machine.
+		 * otherwise. The parts sent before it as `upload`, if any, come first in the text. Needs Use on the machine.
 		 */
-		save: method(obj({ text: str({ max: FILES_TEXT_MAX }), base: opt(FileVersion) }), Saved),
+		save: method(obj({ text: str({ max: PART_MAX }), base: opt(FileVersion), upload: opt(UploadId) }), Saved),
+		/** Keeps part `index` (from 0, in order) of the text save `upload` will write. Needs Use on the machine. */
+		part: method(
+			obj({ upload: UploadId, index: int({ min: 0, max: PARTS_MAX - 1 }), text: str({ max: PART_MAX }) }),
+			obj({}),
+		),
 	},
 });

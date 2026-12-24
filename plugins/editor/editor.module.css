@@ -49,8 +49,11 @@
 	gap: var(--semantic-dimension-space-gap-x-small);
 }
 
+/* The editor lies over this box, so its text scrolls inside it and never makes it grow. */
 .text {
+	position: relative;
 	flex: 1;
 	min-block-size: 0;
 	min-inline-size: 0;
+	overflow: hidden;
 }

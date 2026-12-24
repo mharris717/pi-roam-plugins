@@ -7,5 +7,6 @@
 - Comparison with the version on disk, and taking its changes over one by one.
 - Adding the selected lines, with their file and line numbers, to the session's message field.
 - Live updates of open files as they change on disk, on this device and on remote machines.
+- A chip under the message field for each file whose unsaved text isn't on screen.
 - Read-only editing view for people without Use on the machine.
 - Personal settings for Vim keys, line wrapping, whitespace marks, text size and tab size.

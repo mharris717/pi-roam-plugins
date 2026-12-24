@@ -9,14 +9,16 @@ Edit code, configuration and Markdown files right in the File pane, on this devi
 - Press Cmd/Ctrl+S or **Save** to write the file. **Revert** takes back every unsaved change, and one undo brings them back.
 - Cmd/Ctrl+F finds and replaces. Tab indents: with tabs in a file that uses them, with spaces otherwise. Press Escape and then Tab to move the focus out of the text.
 - Files keep their line endings, their byte-order mark and their permissions.
-- Unsaved text is kept while you look at other files or panes, for as long as the page is open. Closing the page asks first.
-- A link to a line opens the file at that line. Otherwise a file reopens at the cursor and scroll you left it at, for as long as the page is open.
+- Unsaved text is kept while you look at other files or panes, for as long as the page is open. A chip under the message field names each file whose unsaved text isn't on screen, also after you closed its tab, and opens it again. Closing the page asks first.
+- A file reopens at the cursor and scroll you left it at, for as long as the page is open. Pi Roam opens a link to a line in **Source**, with the line marked; choose **Edit** in the menu at the pane's foot and the cursor is on that line.
 
 Edit opens JavaScript, TypeScript, Python, Go, Rust, JSON, YAML, TOML, SQL, HTML, CSS, Markdown, XML, shell, C, C++, C#, Java, Kotlin, Swift, Ruby, Lua, PowerShell, diff, INI and plain text files of up to 1 MiB, in UTF-8. Pi Roam picks a file's views by its extension, so files without one, such as `Dockerfile` or `.gitignore`, show in Source only. While the plugin is on, Edit is the first view of every file it opens, Markdown and HTML included.
 
 ## When an agent edits the same file
 
-The editor follows the file on disk. A file you haven't changed updates as the agent writes it. If you have unsaved changes, nothing is replaced: the editor says that the file changed, and you choose **Discard mine and load it** or **Overwrite with mine**. To decide change by change, press the compare button above the text: it marks what differs from the version on disk, and **Use disk version** takes one change over. Compare works for your own unsaved changes too. Every save names the version you started from, and the server writes nothing if the file has a newer one.
+The editor follows the file on disk. A file you haven't changed updates as the agent writes it. If you have unsaved changes, nothing is replaced: the editor says that the file changed, and you choose **Discard mine and load it** or **Overwrite with mine**. To decide change by change, press the compare button above the text: it marks what differs from the version on disk, and **Use disk version** takes one change over. From the keyboard, F7 and Shift+F7 move between the changes, and Cmd/Ctrl+Alt+Enter takes the one at the cursor. Compare works for your own unsaved changes too. Every save names the version you started from, and the server writes nothing if the file has a newer one.
+
+If the file is deleted, or its machine can't be reached, the editor says so and keeps your text.
 
 [![A file changed on disk while it had unsaved changes](https://rcarmo.github.io/pi-roam-plugins/assets/screenshots/editor-conflict.png)](https://rcarmo.github.io/pi-roam-plugins/assets/screenshots/editor-conflict.png)
 

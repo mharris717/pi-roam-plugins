@@ -69,54 +69,116 @@ export async function saveDisk(
 }
 
 /**
- * Where a file at `path` that isn't there would go: its folder resolved through links, its name in it. Only for a
- * person who may write anywhere on the machine: nothing checks the folder against a place's.
+ * Where a file at `path` that isn't there would go: its folder resolved through links, its name in it; `undefined` where
+ * the folder isn't there either. Only for a person who may write anywhere on the machine: nothing checks the folder
+ * against a place's.
  */
-export async function missingPath(at: MachineHost, path: string, context: Context): Promise<string> {
+export async function missingPath(at: MachineHost, path: string, context: Context): Promise<string | undefined> {
 	const folder = parentPath(path);
 	if (folder === undefined) return path;
-	return appendedPath(must(await at.env.canonicalPath(folder, context)), lastName(path)) ?? path;
+	const real = await at.env.canonicalPath(folder, context);
+	if (!real.ok && real.error.code === "not_found") return undefined;
+	return appendedPath(must(real), lastName(path)) ?? path;
 }
 
 /** How long a change on disk settles before the file is read: a program truncates a file before it writes it. */
 const SETTLE_MS = 120;
 
-/** How often a file is read where the machine can't watch it, or stopped watching it. */
+/** How often a file is looked at where nothing watches it. */
 const POLL_MS = 3_000;
 
+/** How many looks go by before the machine is asked to watch the file again. */
+const LOOKS_PER_WATCH = 10;
+
 /**
- * Calls `changed` after each change of file `path` on `at`, until the returned function is called: by the machine's
- * watcher, or every `POLL_MS` where it has none or it failed (a dropped connection).
+ * Calls `changed` after each change of file `path`, until the returned function is called: by its machine's watcher, or,
+ * while the machine can't be reached, has no watcher or lost it (a dropped connection), by looking at the file's size
+ * and time every `POLL_MS`. `reach` finds the machine, and throws where it can't be reached.
  */
 export async function followDisk(
-	at: MachineHost,
+	reach: (context: Context) => Promise<MachineHost>,
 	path: string,
 	changed: () => void,
 	context: Context,
 ): Promise<() => void> {
 	let stopped = false;
 	let settling: ReturnType<typeof setTimeout> | undefined;
-	let polling: ReturnType<typeof setInterval> | undefined;
-	const poll = () => {
-		if (!stopped) polling ??= setInterval(changed, POLL_MS);
+	let looking: ReturnType<typeof setTimeout> | undefined;
+	let unwatch: (() => void) | undefined;
+
+	/** Has the machine watch the file; whether it does. */
+	const watch = async (): Promise<boolean> => {
+		let failed = false;
+		try {
+			const at = await reach(context);
+			const watching = await at.env.watch(
+				[{ path }],
+				(change) => {
+					if (stopped || failed) return;
+					if (change.kind === "failed") {
+						failed = true;
+						unwatch = undefined;
+						look(undefined, 1);
+						return;
+					}
+					clearTimeout(settling);
+					settling = setTimeout(changed, SETTLE_MS);
+				},
+				context,
+			);
+			if (!watching.ok) return false;
+			const stop = () => void watching.value.stop(context).catch(() => {});
+			if (stopped) stop();
+			else if (!failed) unwatch = stop;
+			// One that failed already looks at the file by itself.
+			return true;
+		} catch {
+			context.abortSignal?.throwIfAborted();
+			return false;
+		}
 	};
-	const watching = await at.env.watch(
-		[{ path }],
-		(change) => {
-			if (stopped) return;
-			if (change.kind === "failed") return poll();
-			clearTimeout(settling);
-			settling = setTimeout(changed, SETTLE_MS);
-		},
-		context,
-	);
-	if (!watching.ok) poll();
+
+	/** Looks at the file in `POLL_MS`, the `count`th time since it was last watched, and at `last` the time before. */
+	const look = (last: string | undefined, count: number): void => {
+		if (stopped) return;
+		looking = setTimeout(async () => {
+			try {
+				const watched = count % LOOKS_PER_WATCH === 0 && (await watch());
+				const now = watched ? undefined : await glance(reach, path, context);
+				if (stopped) return;
+				// Nobody looked while the watcher started, or before the first look.
+				if (now === undefined || now !== last) changed();
+				if (!watched) look(now, count + 1);
+			} catch {
+				// Only the follow's own end gets here.
+			}
+		}, POLL_MS);
+	};
+
+	if (!(await watch())) look(undefined, 1);
 	return () => {
 		stopped = true;
 		clearTimeout(settling);
-		clearInterval(polling);
-		if (watching.ok) void watching.value.stop(context);
+		clearTimeout(looking);
+		unwatch?.();
 	};
+}
+
+/** What tells one state of file `path` from another without reading it: its size and time, or why it has none. */
+async function glance(
+	reach: (context: Context) => Promise<MachineHost>,
+	path: string,
+	context: Context,
+): Promise<string> {
+	try {
+		const { env } = await reach(context);
+		const real = await env.canonicalPath(path, context);
+		const info = real.ok ? await env.fileInfo(real.value, context) : real;
+		return info.ok ? `${info.value.size} ${info.value.mtimeMs}` : info.error.code;
+	} catch (error) {
+		context.abortSignal?.throwIfAborted();
+		return String(error);
+	}
 }
 
 /** `error` as the page says it: the refusal's own words where it has them. */

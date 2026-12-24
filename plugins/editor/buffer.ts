@@ -11,7 +11,7 @@
 
 import { defaultKeymap, history, historyField, historyKeymap, indentWithTab } from "@codemirror/commands";
 import { bracketMatching, foldGutter, foldKeymap, indentOnInput, indentUnit } from "@codemirror/language";
-import { unifiedMergeView } from "@codemirror/merge";
+import { goToNextChunk, goToPreviousChunk, rejectChunk, unifiedMergeView } from "@codemirror/merge";
 import { highlightSelectionMatches, search, searchKeymap } from "@codemirror/search";
 import { Annotation, Compartment, EditorState, type Extension, Prec, Transaction } from "@codemirror/state";
 import {
@@ -32,6 +32,8 @@ import { changeBetween, type FileFormat, formatFile, indentOf, parseFile } from 
 import { languageOf } from "./languages.ts";
 import { LOOK, textSize } from "./look.ts";
 import type { OnDisk, Saved } from "./own.ts";
+import type { FilePlace } from "./place.ts";
+import type { Save } from "./send.ts";
 
 /** The person's preferences as the editor takes them. */
 export type EditorOptions = {
@@ -56,18 +58,42 @@ export type BufferState = {
 /** A version of the file: its text as the editor holds it, how it is written, and its version on disk (none: no file). */
 type Base = { readonly doc: string; readonly format: FileFormat; readonly version: string | undefined };
 
-/** Unsaved text whose view is gone: the editor's state, serialised, and its base. */
-type Draft = { readonly state: unknown; readonly base: Base };
+/** A file of a place, by its full path. */
+export type FileSpot = FilePlace & { readonly path: string };
+
+/** What a file's unsaved text and place are kept by. */
+const keyOf = ({ workspace, machine, path }: FileSpot) => `${workspace}\n${machine}\n${path}`;
+
+/** Unsaved text whose view is gone: its file, the editor's state, serialised, and its base. */
+type Draft = { readonly file: FileSpot; readonly state: unknown; readonly base: Base };
 
 /** The unsaved text of files not shown, by file, while the page is open. */
 const DRAFTS = new Map<string, Draft>();
+const draftListeners = new Set<() => void>();
+let draftFiles: readonly FileSpot[] = [];
 
-/** Whether file `key` has unsaved text kept from an earlier view. */
-export function hasDraft(key: string): boolean {
-	return DRAFTS.has(key);
+/** The files not shown that have unsaved text, the same array until that changes. */
+export function unsavedFiles(): readonly FileSpot[] {
+	return draftFiles;
 }
 
-/** Where the person was in files shown before, by file: the cursor and the scroll. The last `PLACES_MAX` of them. */
+/** Calls `changed` when a file joins or leaves `unsavedFiles`. */
+export function onUnsavedFiles(changed: () => void): () => void {
+	draftListeners.add(changed);
+	return () => draftListeners.delete(changed);
+}
+
+function draftsChanged(): void {
+	draftFiles = [...DRAFTS.values()].map(({ file }) => file);
+	for (const changed of draftListeners) changed();
+}
+
+/** Whether `file` has unsaved text kept from an earlier view. */
+export function hasDraft(file: FileSpot): boolean {
+	return DRAFTS.has(keyOf(file));
+}
+
+/** Where the person was in files shown before, by file: the cursor, and the start of the first line in sight. The last `PLACES_MAX` of them. */
 const PLACES = new Map<string, { readonly cursor: number; readonly top: number }>();
 const PLACES_MAX = 200;
 
@@ -82,10 +108,12 @@ function leaving(event: BeforeUnloadEvent): void {
 /** Marks the transactions that load the file: not the person's edits. */
 const Loaded = Annotation.define<boolean>();
 
+/** The button that takes a change of the version on disk: its words, and its tooltip's. */
+type TakeTheirs = { readonly label: string; readonly title: string };
+
 /** What `EditBuffer` is made with. */
 export type BufferSpec = {
-	/** What its unsaved text is kept by: the file's workspace, machine and path. */
-	readonly key: string;
+	readonly file: FileSpot;
 	readonly name: string;
 	readonly parent: HTMLElement;
 	readonly root: ShadowRoot;
@@ -93,8 +121,7 @@ export type BufferSpec = {
 	readonly label: string;
 	readonly writable: boolean;
 	readonly options: EditorOptions;
-	/** The words on the button that takes a change of the version on disk, while comparing. */
-	readonly takeTheirs: string;
+	readonly takeTheirs: TakeTheirs;
 	/** The line to open at (1-based), if one was asked for. */
 	readonly line: number | undefined;
 	/** The person asked to save, from a key or Vim's `:w`. */
@@ -104,13 +131,14 @@ export type BufferSpec = {
 /** A file open in the editor (see the file's head). */
 export class EditBuffer {
 	readonly view: EditorView;
+	readonly #file: FileSpot;
 	readonly #key: string;
 	readonly #listeners = new Set<() => void>();
 	readonly #access = new Compartment();
 	readonly #name = new Compartment();
 	readonly #options = new Compartment();
 	readonly #compare = new Compartment();
-	readonly #takeTheirs: string;
+	readonly #takeTheirs: TakeTheirs;
 	#base: Base;
 	/** What was last told to be on disk. */
 	#disk: OnDisk;
@@ -119,11 +147,12 @@ export class EditBuffer {
 	#original: string | undefined;
 
 	constructor(spec: BufferSpec) {
-		this.#key = spec.key;
+		this.#file = spec.file;
+		this.#key = keyOf(spec.file);
 		this.#takeTheirs = spec.takeTheirs;
 		this.#disk = spec.disk;
-		const draft = DRAFTS.get(spec.key);
-		DRAFTS.delete(spec.key);
+		const draft = DRAFTS.get(this.#key);
+		if (DRAFTS.delete(this.#key)) draftsChanged();
 		this.#base = draft?.base ?? baseOf(spec.disk);
 		const extensions: Extension = [
 			this.#options.of(optionsOf(spec.options, this.#base.doc)),
@@ -161,10 +190,8 @@ export class EditBuffer {
 		SAVES.set(this.view, spec.onSave);
 		OPEN.add(this);
 		window.addEventListener("beforeunload", leaving);
-		if (draft === undefined) {
-			if (spec.line !== undefined) this.reveal(spec.line);
-			else this.#comeBack();
-		}
+		if (spec.line !== undefined) this.reveal(spec.line);
+		else this.#comeBack();
 		this.#settle();
 		this.disk(spec.disk);
 	}
@@ -182,8 +209,11 @@ export class EditBuffer {
 	/** Takes what is on disk now (see the file's head). */
 	disk(now: OnDisk): void {
 		this.#disk = now;
-		// A file that can't be read says nothing of its text: what is open stays as it is.
-		if (now.kind === "failed") return;
+		// A file that can't be read says nothing of its text: what is open stays as it is, and the person is told.
+		if (now.kind === "failed") {
+			this.#show(now);
+			return;
+		}
 		const same = now.kind === "text" ? now.version === this.#base.version : this.#gone(now);
 		// Nothing of the person's to lose: nothing edited, or both made the same text.
 		const takes = now.kind === "text" && (!this.#dirty() || parseFile(now.text).doc === this.#doc());
@@ -208,7 +238,7 @@ export class EditBuffer {
 	 * What a save sends: the text as its file is written, and the version it replaces: the base, or with `overwrite`
 	 * the one the person was told is there instead.
 	 */
-	toSave(overwrite: boolean): { readonly text: string; readonly base?: string } {
+	toSave(overwrite: boolean): Save {
 		const { conflict } = this.#state;
 		const version = !overwrite ? this.#base.version : conflict?.kind === "text" ? conflict.version : undefined;
 		const text = formatFile(this.#doc(), this.#base.format);
@@ -216,7 +246,7 @@ export class EditBuffer {
 	}
 
 	/** Takes the answer to a save of `sent` (`toSave`): text typed meanwhile stays unsaved. */
-	saved(sent: { readonly text: string; readonly base?: string }, answer: Saved): void {
+	saved(sent: Save, answer: Saved): void {
 		if (answer.kind === "conflict") {
 			this.disk(answer.disk);
 			return;
@@ -276,10 +306,15 @@ export class EditBuffer {
 
 	/** Ends the view; unsaved text is kept for the file's next one. */
 	close(): void {
-		if (this.#dirty())
-			DRAFTS.set(this.#key, { state: this.view.state.toJSON({ history: historyField }), base: this.#base });
+		if (this.#dirty()) {
+			const state = this.view.state.toJSON({ history: historyField });
+			DRAFTS.set(this.#key, { file: this.#file, state, base: this.#base });
+			draftsChanged();
+		}
+		const { scrollTop } = this.view.scrollDOM;
+		const top = scrollTop === 0 ? 0 : this.view.lineBlockAtHeight(scrollTop).from;
 		PLACES.delete(this.#key);
-		PLACES.set(this.#key, { cursor: this.view.state.selection.main.head, top: this.view.scrollDOM.scrollTop });
+		PLACES.set(this.#key, { cursor: this.view.state.selection.main.head, top });
 		for (const oldest of PLACES.keys()) {
 			if (PLACES.size <= PLACES_MAX) break;
 			PLACES.delete(oldest);
@@ -305,9 +340,14 @@ export class EditBuffer {
 	/** Makes `disk` the base and the text; `undoable` as one step of the person's history. */
 	#load(disk: Extract<OnDisk, { kind: "text" }>, undoable = false): void {
 		this.#base = baseOf(disk);
-		const changes = changeBetween(this.#doc(), this.#base.doc);
+		const change = changeBetween(this.#doc(), this.#base.doc);
+		const { from, to, empty, head } = this.view.state.selection.main;
+		// Text selected in what is replaced is gone: only the cursor stays, not a selection of other text.
+		const replaced = !empty && change.from < to && change.to > from;
+		const changes = this.view.state.changes(change);
 		this.view.dispatch({
 			changes,
+			...(replaced ? { selection: { anchor: changes.mapPos(head) } } : {}),
 			annotations: [Loaded.of(true), Transaction.addToHistory.of(undoable)],
 		});
 		this.#show(undefined);
@@ -343,13 +383,15 @@ export class EditBuffer {
 		return conflict?.kind === "text" ? parseFile(conflict.text).doc : this.#base.doc;
 	}
 
-	/** Puts the cursor and the scroll where the person left them in this file. */
+	/** Puts the cursor and the scroll where the person left them in this file; unsaved text has its selection already. */
 	#comeBack(): void {
 		const place = PLACES.get(this.#key);
 		if (place === undefined) return;
-		this.view.dispatch({ selection: { anchor: Math.min(place.cursor, this.view.state.doc.length) } });
-		requestAnimationFrame(() => {
-			this.view.scrollDOM.scrollTop = place.top;
+		const { doc } = this.view.state;
+		const at = (position: number) => Math.min(position, doc.length);
+		this.view.dispatch({
+			...(this.#dirty() ? {} : { selection: { anchor: at(place.cursor) } }),
+			effects: EditorView.scrollIntoView(at(place.top), { y: "start", yMargin: 0 }),
 		});
 	}
 }
@@ -373,9 +415,22 @@ function baseOf(disk: OnDisk): Base {
 	return { ...parseFile(disk.text), version: disk.version };
 }
 
+/** Takes the text on disk over the change at the cursor, while comparing. */
+const TAKE_KEY = "Mod-Alt-Enter";
+
+/** `TAKE_KEY` as the person reads it. */
+export const TAKE_KEY_SHOWN = /Mac|iP(hone|ad)/.test(navigator.platform) ? "⌘⌥↩" : "Ctrl+Alt+Enter";
+
+const COMPARE_KEYS = Prec.highest(
+	keymap.of([
+		{ key: "F7", run: goToNextChunk, shift: goToPreviousChunk, preventDefault: true },
+		{ key: TAKE_KEY, run: (view) => rejectChunk(view), preventDefault: true },
+	]),
+);
+
 /** Marks what differs from `original`, unchanged stretches folded; `take` names the button putting its text back. */
-function comparison(original: string, take: string): Extension {
-	return unifiedMergeView({
+function comparison(original: string, take: TakeTheirs): Extension {
+	const merge = unifiedMergeView({
 		original,
 		collapseUnchanged: { margin: 3, minSize: 6 },
 		mergeControls: (kind, act) => {
@@ -384,11 +439,15 @@ function comparison(original: string, take: string): Extension {
 			if (kind === "accept") button.hidden = true;
 			button.type = "button";
 			button.className = "cm-button";
-			button.textContent = take;
-			button.onmousedown = act;
+			button.textContent = take.label;
+			button.title = take.title;
+			// The press leaves the cursor in the text; the click takes the change, from the keyboard too.
+			button.onmousedown = (event) => event.preventDefault();
+			button.onclick = act;
 			return button;
 		},
 	});
+	return [COMPARE_KEYS, merge];
 }
 
 /** The extensions of the person's preferences, for a file holding `doc`. */

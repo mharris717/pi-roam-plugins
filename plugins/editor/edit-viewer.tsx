@@ -29,7 +29,7 @@ import {
 	useState,
 	useSyncExternalStore,
 } from "react";
-import { type BufferState, EditBuffer, type EditorOptions, hasDraft } from "./buffer.ts";
+import { type BufferState, EditBuffer, type EditorOptions, type FileSpot, hasDraft, TAKE_KEY_SHOWN } from "./buffer.ts";
 import { composerOf, onComposers, reference } from "./composers.ts";
 import {
 	FontSizePreference,
@@ -44,6 +44,7 @@ import { messages } from "./messages.ts";
 import { EditedFile, type OnDisk } from "./own.ts";
 import { type FilePlace, placeOfDownload } from "./place.ts";
 import { editorPlugin } from "./plugin.ts";
+import { sendSave } from "./send.ts";
 
 /** What the view reads of the file: what the person may do, and what is on disk. */
 const READ = ["access", "disk"] as const;
@@ -63,23 +64,14 @@ function EditViewer({ file, onStatus, line }: FileViewerProps) {
 	const { t } = useMessages(messages);
 	const place = useFilePlace(file, onStatus, t("unknownPlace"));
 	const hold = useHeld(EditedFile, place === undefined ? undefined : { ...place, path: file.path }, READ);
+	const spot = useMemo(() => (place === undefined ? undefined : { ...place, path: file.path }), [place, file.path]);
 	const why =
-		hold.kind === "unavailable" ? (hold.why ?? t("needsUse")) : hold.kind === "failed" ? hold.error : undefined;
+		hold.kind === "unavailable" ? (hold.why ?? t("noAccess")) : hold.kind === "failed" ? hold.error : undefined;
 	useEffect(() => {
 		if (why !== undefined) onStatus({ kind: "failed", text: why });
 	}, [why, onStatus]);
-	if (place === undefined || hold.kind !== "ready") return null;
-	return (
-		<EditorPane
-			file={hold.held}
-			fileKey={`${place.workspace}\n${place.machine}\n${file.path}`}
-			line={line}
-			name={file.name}
-			onStatus={onStatus}
-			path={file.path}
-			place={place}
-		/>
-	);
+	if (spot === undefined || hold.kind !== "ready") return null;
+	return <EditorPane file={hold.held} line={line} name={file.name} onStatus={onStatus} spot={spot} />;
 }
 
 /** Where `file` is, asked once per file (`placeOfDownload`); failed through `onStatus` where that can't be told. */
@@ -110,20 +102,16 @@ function useFilePlace(
 
 function EditorPane({
 	file,
-	fileKey,
 	line,
 	name,
 	onStatus,
-	path,
-	place,
+	spot,
 }: {
 	readonly file: File;
-	readonly fileKey: string;
 	readonly line: number | undefined;
 	readonly name: string;
 	readonly onStatus: FileViewerProps["onStatus"];
-	readonly path: string;
-	readonly place: FilePlace;
+	readonly spot: FileSpot;
 }) {
 	const { t } = useMessages(messages);
 	const messageText = useMessageText();
@@ -136,7 +124,7 @@ function EditorPane({
 	const state = useBufferState(buffer);
 
 	// Opened once there is text to show: a file that can't be opened says why in its place, unless unsaved text is kept.
-	const opens = disk.kind === "text" || hasDraft(fileKey);
+	const opens = disk.kind === "text" || hasDraft(spot);
 	const shows = opens || buffer !== undefined;
 	const failure = shows ? undefined : failureText(disk, t, messageText);
 	useEffect(() => {
@@ -148,7 +136,7 @@ function EditorPane({
 		if (!overwrite && !buffer.state.dirty) return;
 		void saving.run(async (ctx) => {
 			const sent = buffer.toSave(overwrite);
-			buffer.saved(sent, await file.plain.save(sent, ctx));
+			buffer.saved(sent, await sendSave(file.plain, sent, ctx));
 		});
 	});
 
@@ -156,10 +144,12 @@ function EditorPane({
 		// In a shadow root, as Pi Roam's own editor is: the page's CSP refuses the style elements CodeMirror adds.
 		const root = element.shadowRoot ?? element.attachShadow({ mode: "open" });
 		const holder = element.ownerDocument.createElement("div");
-		holder.style.height = "100%";
+		// Over the pane's box (`.text`), whose height comes from flex: a percentage of it would be none.
+		holder.style.position = "absolute";
+		holder.style.inset = "0";
 		root.append(holder);
 		return new EditBuffer({
-			key: fileKey,
+			file: spot,
 			name,
 			parent: holder,
 			root,
@@ -168,7 +158,7 @@ function EditorPane({
 			writable,
 			options,
 			line,
-			takeTheirs: t("takeTheirs"),
+			takeTheirs: { label: t("takeTheirs"), title: t("takeTheirsKey", TAKE_KEY_SHOWN) },
 			onSave: () => save(false),
 		});
 	});
@@ -191,21 +181,25 @@ function EditorPane({
 	useLayoutEffect(() => buffer?.setOptions(options), [buffer, options]);
 	const label = t("editorLabel", name);
 	useLayoutEffect(() => buffer?.setLabel(label), [buffer, label]);
-	useRefreshShown(place, path, disk);
+	useRefreshShown(spot, disk);
 
 	const { dirty, comparing } = state;
-	const insert = useSyncExternalStore(onComposers, () => composerOf(place.workspace));
+	const insert = useSyncExternalStore(onComposers, () => composerOf(spot.workspace));
 	const addLabel = t(state.selected ? "addToMessage" : "addFileToMessage");
 	const compareLabel = t(comparing ? "compareStop" : "compare");
 	// While a save is out, its own text landing on disk is no conflict: its answer says what is one.
 	const conflict = saving.pending ? undefined : state.conflict;
+	// A file that can't be read now says nothing against a save: the server compares the versions once it can.
+	const unread = conflict?.kind === "failed";
 	const status = saving.pending
 		? "saving"
 		: !writable
 			? "readOnly"
-			: dirty || conflict !== undefined
+			: dirty || (conflict !== undefined && !unread)
 				? "unsaved"
-				: "saved";
+				: unread
+					? "unread"
+					: "saved";
 	const onKeyDown = (event: KeyboardEvent) => {
 		// Save from the toolbar too; in the text the editor's own key took it.
 		if ((event.metaKey || event.ctrlKey) && !event.shiftKey && !event.altKey && event.key === "s") {
@@ -231,7 +225,7 @@ function EditorPane({
 						data-editor-add-to-message=""
 						density="compact"
 						hierarchy="tertiary"
-						onClick={() => insert(reference(path, buffer.excerpt()))}
+						onClick={() => insert(reference(spot.path, buffer.excerpt()))}
 						title={addLabel}
 					>
 						<ChatBubbleIcon />
@@ -244,7 +238,7 @@ function EditorPane({
 							aria-pressed={comparing}
 							data-editor-compare=""
 							density="compact"
-							disabled={!dirty && conflict === undefined}
+							disabled={!dirty && (conflict === undefined || unread)}
 							hierarchy="tertiary"
 							onClick={() => buffer?.compare(!comparing)}
 							title={compareLabel}
@@ -263,7 +257,7 @@ function EditorPane({
 						<Button
 							data-editor-save=""
 							density="compact"
-							disabled={!dirty || conflict !== undefined}
+							disabled={!dirty || (conflict !== undefined && !unread)}
 							hierarchy="primary"
 							onClick={() => save(false)}
 							pending={saving.pending}
@@ -284,7 +278,7 @@ function EditorPane({
 			</div>
 			{conflict === undefined ? null : (
 				<div className={styles.conflict} data-editor-conflict={conflict.kind} role="alert">
-					<Text>{conflictText(conflict, t)}</Text>
+					<Text>{conflictText(conflict, t, messageText)}</Text>
 					<div className={styles.choices}>
 						{conflict.kind === "text" ? (
 							<Button
@@ -297,7 +291,7 @@ function EditorPane({
 								{t("loadDisk")}
 							</Button>
 						) : null}
-						{writable && conflict.kind !== "unsupported" ? (
+						{writable && (conflict.kind === "text" || conflict.kind === "missing") ? (
 							<Button
 								data-editor-overwrite=""
 								density="compact"
@@ -323,6 +317,7 @@ const STATUS = {
 	readOnly: "statusReadOnly",
 	unsaved: "statusUnsaved",
 	saved: "statusSaved",
+	unread: "statusUnread",
 } as const;
 
 type Translate = Translator<(typeof messages)["namespace"], MessagesOf<typeof messages>>;
@@ -342,7 +337,7 @@ function failureText(disk: OnDisk, t: Translate, messageText: ReturnType<typeof 
 }
 
 /** What the person reads when `disk` is there instead of the version they edited. */
-function conflictText(disk: OnDisk, t: Translate): string {
+function conflictText(disk: OnDisk, t: Translate, messageText: ReturnType<typeof useMessageText>): string {
 	switch (disk.kind) {
 		case "text":
 			return t("conflictChanged");
@@ -351,7 +346,7 @@ function conflictText(disk: OnDisk, t: Translate): string {
 		case "unsupported":
 			return t("conflictUnsupported");
 		case "failed":
-			return t("conflictFailed", disk.details);
+			return t("conflictFailed", disk.message === undefined ? disk.details : messageText(disk.message));
 	}
 }
 
@@ -386,8 +381,8 @@ function useLatched(value: boolean): boolean {
  * Has the File pane read the file's facts again after each change on disk (its size at the foot, the text of its Source
  * view), which it follows only for uploads.
  */
-function useRefreshShown(place: FilePlace, path: string, disk: OnDisk): void {
-	const hold = useHeld(FileShown, { ...place, path }, NOTHING);
+function useRefreshShown(spot: FileSpot, disk: OnDisk): void {
+	const hold = useHeld(FileShown, spot, NOTHING);
 	const action = useAction();
 	const version = disk.kind === "text" ? disk.version : disk.kind;
 	const seen = useRef(version);

@@ -12,6 +12,7 @@ import {
 	type FollowObserver,
 	forbidden,
 	invalid,
+	isChordError,
 } from "@earendil-works/pi-roam/v1";
 import { callerOfPrincipal, Things } from "@earendil-works/pi-roam/v1/server";
 import { MachineConnections, type MachineHost, reachMachine } from "@earendil-works/pi-roam/v1/server/environments";
@@ -27,6 +28,7 @@ import {
 import { failureOf, followDisk, missingPath, readDisk, saveDisk } from "./disk.ts";
 import { messages } from "./messages.ts";
 import { EditedFile, type EditorAccess, type OnDisk } from "./own.ts";
+import { Uploads } from "./uploads.ts";
 
 export default defineFacet((host, self) => {
 	self.contribute(Preferences, [
@@ -68,25 +70,31 @@ export default defineFacet((host, self) => {
 					});
 				return at;
 			};
-			/** Where the file is, links followed, and inside the place's folders for a person with Read alone. */
-			const placed = async (at: MachineHost, context: Context): Promise<string> => {
-				if (place !== undefined)
-					return reachablePath(
-						at,
-						{ kind: "read", folders: await foldersNow(place, context) },
-						workspace,
-						path,
-						context,
-					);
+			/**
+			 * Where the file is, links followed, and inside the place's folders for a person with Read alone; `undefined`
+			 * where it isn't there, nor, for a person with Use, the folder it would go in.
+			 */
+			const placed = async (at: MachineHost, context: Context): Promise<string | undefined> => {
 				const real = await at.env.canonicalPath(path, context);
-				return !real.ok && real.error.code === "not_found"
-					? missingPath(at, path, context)
-					: reachablePath(at, { kind: "use" }, workspace, path, context);
+				const missing = !real.ok && real.error.code === "not_found";
+				if (place === undefined)
+					return missing
+						? missingPath(at, path, context)
+						: reachablePath(at, { kind: "use" }, workspace, path, context);
+				const reach = { kind: "read", folders: await foldersNow(place, context) } as const;
+				try {
+					return await reachablePath(at, reach, workspace, path, context);
+				} catch (error) {
+					// Forbidden, there or not, unless the place's folders are where it is missing.
+					if (missing && isChordError(error) && error.code !== "forbidden") return undefined;
+					throw error;
+				}
 			};
 			const read = async (context: Context): Promise<OnDisk> => {
 				try {
 					const at = await reach(context);
 					const real = await placed(at, context);
+					if (real === undefined) return { kind: "missing" };
 					return await inTurn(`${machine}\n${real}`, () => readDisk(at, real, context));
 				} catch (error) {
 					context.abortSignal?.throwIfAborted();
@@ -95,7 +103,12 @@ export default defineFacet((host, self) => {
 			};
 
 			// Tells the followers what is on disk now, while someone follows it.
-			let tell: ((context: Context) => Promise<void>) | undefined;
+			let tell: (() => Promise<void>) | undefined;
+			const uploads = new Uploads();
+			const needsUse = () => {
+				if (access !== "use")
+					throw forbidden("editor: saving needs Use on the machine", { message: messages.message("needsUse") });
+			};
 
 			return {
 				access: constant<EditorAccess>(access),
@@ -104,19 +117,31 @@ export default defineFacet((host, self) => {
 					let last: OnDisk = { kind: "missing" };
 					let telling: Promise<void> = Promise.resolve();
 					let stopped = false;
-					const again = (context: Context): Promise<void> => {
-						telling = telling.then(async () => {
-							if (stopped) return;
-							const next = await read(context);
-							if (stopped || sameDisk(last, next)) return;
-							last = next;
-							observer.advance({ kind: "value", value: next, ops: [["r", next]], retired: false }, context);
-						});
+					let retrying: ReturnType<typeof setTimeout> | undefined;
+					const retry = (disk: OnDisk) => {
+						clearTimeout(retrying);
+						if (disk.kind === "failed" && !stopped) retrying = setTimeout(changed, RETRY_MS);
+					};
+					// Always in the follow's own context: a save cancelled halfway takes nothing from the followers.
+					const again = (): Promise<void> => {
+						telling = telling
+							.then(async () => {
+								if (stopped) return;
+								const next = await read(ctx);
+								if (stopped) return;
+								retry(next);
+								if (sameDisk(last, next)) return;
+								last = next;
+								observer.advance({ kind: "value", value: next, ops: [["r", next]], retired: false }, ctx);
+							})
+							// Only the follow's own end gets here; a read that failed is told as its value.
+							.catch(() => {});
 						return telling;
 					};
-					const changed = () => void again(ctx).catch(() => {});
-					const stop = await watched(reach, path, changed, ctx);
+					const changed = () => void again();
+					const stop = await followDisk(reach, path, changed, ctx);
 					last = await read(ctx);
+					retry(last);
 					tell = again;
 					// The place's folders changed: what a person with Read reaches is checked anew.
 					const folders = await place?.folders.watch(ctx);
@@ -127,20 +152,30 @@ export default defineFacet((host, self) => {
 						value: last,
 						detach: () => {
 							stopped = true;
+							clearTimeout(retrying);
 							if (tell === again) tell = undefined;
 							stop();
 							void folders?.stop();
 						},
 					};
 				}),
-				save: async ({ text, base }, ctx) => {
-					if (access !== "use")
-						throw forbidden("editor: saving needs Use on the machine", { message: messages.message("needsUse") });
+				part: async ({ upload, index, text }) => {
+					needsUse();
+					uploads.add(upload, index, text);
+					return {};
+				},
+				save: async ({ text: rest, base, upload }, ctx) => {
+					needsUse();
+					const text = upload === undefined ? rest : uploads.take(upload) + rest;
 					const at = await reach(ctx);
 					const real = await placed(at, ctx);
+					if (real === undefined)
+						throw invalid("args", "editor: the file's folder isn't there", {
+							message: messages.message("folderMissing"),
+						});
 					const saved = await inTurn(`${machine}\n${real}`, () => saveDisk(at, real, { text, base }, ctx));
 					// Told before the answer, so the page never takes its own save for someone else's change.
-					await tell?.(ctx);
+					await tell?.();
 					return saved;
 				},
 			};
@@ -157,24 +192,8 @@ export default defineFacet((host, self) => {
 	);
 });
 
-/** How often a machine that couldn't be reached is tried again while its file is open. */
+/** How long after a read that failed the file is read again, while someone follows it. */
 const RETRY_MS = 10_000;
-
-/** Follows the file at `path`; while its machine can't be reached (its read says so), tries again every `RETRY_MS`. */
-async function watched(
-	reach: (context: Context) => Promise<MachineHost>,
-	path: string,
-	changed: () => void,
-	context: Context,
-): Promise<() => void> {
-	try {
-		return await followDisk(await reach(context), path, changed, context);
-	} catch {
-		context.abortSignal?.throwIfAborted();
-		const retrying = setInterval(changed, RETRY_MS);
-		return () => clearInterval(retrying);
-	}
-}
 
 /** Whether `a` and `b` say the same of the disk. */
 function sameDisk(a: OnDisk, b: OnDisk): boolean {
