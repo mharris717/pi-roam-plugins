@@ -180,6 +180,51 @@
       "contributors": []
     },
     {
+      "slug": "goals",
+      "pluginName": "rcarmo.goals",
+      "packageName": "@rcarmo/pi-roam-plugin-goals",
+      "title": "Goals",
+      "version": "0.1.0",
+      "description": "Keeps a session's agent working towards a goal, turn after turn, within token, turn and time limits and with a no-progress stop.",
+      "icon": "task_alt",
+      "iconSvg": "plugins/goals/icon.svg",
+      "default": "off",
+      "path": "plugins/goals",
+      "facets": [
+        "server",
+        "worker",
+        "web"
+      ],
+      "requires": [
+        "pi.harness",
+        "pi.sessions"
+      ],
+      "tags": [
+        "agents",
+        "autonomy",
+        "budgets",
+        "goals",
+        "loops"
+      ],
+      "compatibleVersions": "^1.10.0",
+      "homepage": "https://rcarmo.github.io/pi-roam-plugins/plugins/goals/",
+      "install": {
+        "source": "git:github.com/rcarmo/pi-roam-plugins",
+        "enable": "pi-roam plugin on rcarmo.goals"
+      },
+      "updatedAt": "2026-12-24",
+      "owner": {
+        "login": "rcarmo",
+        "url": "https://github.com/rcarmo"
+      },
+      "contributors": [
+        {
+          "login": "mharris717",
+          "url": "https://github.com/mharris717"
+        }
+      ]
+    },
+    {
       "slug": "images",
       "pluginName": "rcarmo.images",
       "packageName": "@rcarmo/pi-roam-plugin-images",
