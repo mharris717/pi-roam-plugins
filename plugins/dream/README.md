@@ -24,7 +24,7 @@ Whoever can read the notes reads what Dreams distilled into them, also from sess
 ## What a Dream writes
 
 - `MEMORY.md`: a list of every note with its first words. Sessions start with its first 8,000 characters. Dream rewrites only the part between its two markers, so anything you add around it stays.
-- `journal/2026-01-31.md`: what happened, one section for each Dream of that day, on the server's clock.
+- `journal/2026-01-31.md`: what happened, one section for each Dream of that day, on the server's clock. It says how many sessions were read, but not their names: a session without a title goes by its first message, and that may hold a password.
 - Topic notes, such as `topics/deploys.md`: decisions, facts and preferences, merged into the notes that are there.
 
 ## How it works
@@ -62,6 +62,7 @@ Agents search them`"]
 - A nightly Dream runs as the person who turned it on and reads only sessions that person can read. Private and archived sessions are left out, and so are subagents' conversations.
 - One Dream reads at most 240,000 characters of sessions and 40,000 of any one session, whose newest words it keeps. Sessions that don't fit are counted on the page, and the next Dream reads them first.
 - The model sends every note it changes back whole, in one answer. With a small output limit that answer can be cut off: the Dream then fails and changes nothing, so pick a model that can write long answers.
+- The model is told never to keep passwords, keys or other secrets, and only the model can tell what one is. Don't rely on that: what you say in a session that isn't Private can end up in the notes.
 - Undo ends when the notes move to another folder: the backups stay in the old one.
 - Notes are `.md` files up to 1 MB, at most 5,000 in a folder. Hidden files and links are ignored.
 

@@ -45,6 +45,7 @@ import {
 } from "./contract.ts";
 import {
 	dayOf,
+	hasList,
 	indexText,
 	journalText,
 	MAX_CHANGES,
@@ -80,8 +81,9 @@ import { takeBack } from "./undo.ts";
 type ServerCtx = Ctx<PiRoamPrincipal>;
 
 const DAY_MS = 24 * 60 * 60 * 1000;
-/** What a Dream shows the model at most, in characters: the notes, one session, every session. */
+/** What a Dream shows the model at most, in characters: the notes, the journal, one session, every session. */
 const NOTES_CHARS = 100_000;
+const JOURNAL_CHARS = 20_000;
 const SESSION_CHARS = 40_000;
 const SESSIONS_CHARS = 240_000;
 /** How long the model may take. */
@@ -389,7 +391,13 @@ export class DreamService {
 		const book = await ctx.get(DreamBook, { notes: at.notes });
 		const { changes } = book.record.value;
 		if (changes === null) return [];
-		const kept = await this.#inTurn(at.notes, async () => takeBack(await this.#folder(at, ctx), changes, ctx));
+		const kept = await this.#inTurn(at.notes, async () => {
+			const folder = await this.#folder(at, ctx);
+			const left = await takeBack(folder, changes, ctx);
+			// The list came back as it was, and a note left alone may read otherwise by now.
+			if (left.length > 0) await relist(folder, ctx);
+			return left;
+		});
 		await (await ctx.get(DreamSessions, {})).putBack({ notes: at.notes, read: changes.read }, ctx);
 		await book.undone(ctx);
 		await this.sync(at, false, ctx);
@@ -515,6 +523,7 @@ export class DreamService {
 			day: `${dayOf(now)}, ${timeOf(now)} ${zoneOf(now)}`,
 			notes: [...orient.shown].map(([path, { text }]) => ({ path, text })),
 			listed: orient.listed,
+			journals: await this.#journals(at, now, run.days, ctx),
 			sessions: signals,
 			fence: crypto.randomUUID().slice(0, 8),
 		});
@@ -559,6 +568,27 @@ export class DreamService {
 			} else if (listed.length < 500) listed.push({ path, title: titleOf(note.text) });
 		}
 		return { shown, listed };
+	}
+
+	/** The journal's pages of the last `days` days, the newest first, as many as fit whole. */
+	async #journals(at: At, now: Date, days: number, ctx: ServerCtx): Promise<ShownNote[]> {
+		const folder = await this.#folder(at, ctx);
+		const pages: ShownNote[] = [];
+		let left = JOURNAL_CHARS;
+		for (let back = 0; back <= days; back++) {
+			const path = journalOf(new Date(now.getFullYear(), now.getMonth(), now.getDate() - back));
+			const page = await folder.read(path, ctx).catch((error: unknown) => {
+				ctx.abortSignal?.throwIfAborted();
+				// Such as a link in its place: writing today's page says so.
+				if (!isOfPath(error)) throw error;
+				return undefined;
+			});
+			if (page === undefined) continue;
+			if (page.text.length > left) break;
+			left -= page.text.length;
+			pages.push({ path, text: page.text });
+		}
+		return pages;
 	}
 
 	/** Makes the Dream session, asks it, and reads its answer. */
@@ -694,22 +724,15 @@ export class DreamService {
 		const over = Math.max(0, plan.notes.length - MAX_CHANGES) + Math.max(0, plan.prune.length - MAX_CHANGES);
 		if (over > 0) tally.refused.push(`${over} more changes than one Dream makes`);
 
-		const journal = `${JOURNAL_FOLDER}/${dayOf(now)}.md`;
-		const names = signals.map(({ name }) => name);
-		const noJournal = await rewrite(folder, journal, tally, changed, ctx, (before) =>
+		const noJournal = await rewrite(folder, journalOf(now), tally, changed, ctx, (before) =>
 			journalText(before, {
 				day: dayOf(now),
 				time: `${timeOf(now)} ${zoneOf(now)}`,
 				journal: plan.journal,
-				sessions: names,
+				sessions: signals.length,
 			}),
 		);
-		const listed: ShownNote[] = [];
-		for (const { path } of (await folder.list(ctx)).files) {
-			if (isDreams(path)) continue;
-			listed.push({ path, text: (await folder.read(path, ctx))?.text ?? "" });
-		}
-		const titles = listed.map(({ path, text }) => ({ path, title: titleOf(text), gist: gistOf(text) }));
+		const titles = await titlesIn(folder, ctx);
 		const noIndex = await rewrite(folder, INDEX_FILE, tally, changed, ctx, (before) => indexText(before, titles));
 		// A folder that takes nothing at all: the sessions wait for a Dream that can write.
 		const why = blocked ?? noJournal ?? noIndex;
@@ -830,6 +853,35 @@ interface Tally {
 	readonly pruned: string[];
 	readonly refused: string[];
 	session: SessionId | null;
+}
+
+/** The journal's page of the day of `at`. */
+function journalOf(at: Date): string {
+	return `${JOURNAL_FOLDER}/${dayOf(at)}.md`;
+}
+
+/** The notes of a folder as its list shows them. */
+async function titlesIn(folder: NotesFolder, ctx: ServerCtx) {
+	const titles: { readonly path: string; readonly title: string; readonly gist: string }[] = [];
+	for (const { path } of (await folder.list(ctx)).files) {
+		if (isDreams(path)) continue;
+		const text = (await folder.read(path, ctx))?.text ?? "";
+		titles.push({ path, title: titleOf(text), gist: gistOf(text) });
+	}
+	return titles;
+}
+
+/** Brings the list in the index file up to date, where it has one. Someone who saves the file meanwhile wins. */
+async function relist(folder: NotesFolder, ctx: ServerCtx): Promise<void> {
+	try {
+		const before = await folder.read(INDEX_FILE, ctx);
+		if (before === undefined || !hasList(before.text)) return;
+		const text = indexText(before.text, await titlesIn(folder, ctx));
+		if (text !== before.text) await folder.write(INDEX_FILE, text, before.revision, ctx);
+	} catch (error) {
+		ctx.abortSignal?.throwIfAborted();
+		if (!(error instanceof NoteChanged) && !isOfPath(error)) throw error;
+	}
 }
 
 /** Whether Dream writes the file itself: the index and the journal, never shown to the model as notes. */

@@ -2,7 +2,18 @@
 // to notes on disk, what it never reads or overwrites, the nightly round, failures, and a restart.
 import assert from "node:assert/strict";
 import { existsSync } from "node:fs";
-import { mkdir, mkdtemp, readdir, realpath, rename, stat, symlink, utimes, writeFile } from "node:fs/promises";
+import {
+	mkdir,
+	mkdtemp,
+	readdir,
+	readFile,
+	realpath,
+	rename,
+	stat,
+	symlink,
+	utimes,
+	writeFile,
+} from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, beforeEach, describe, it } from "node:test";
@@ -11,14 +22,16 @@ import {
 	epochNow,
 	type MessageData,
 	PluginError,
+	type SessionId,
 	until,
 	Workspace,
 	withTicks,
 } from "@earendil-works/pi-roam/v1";
+import type { ModelChoice } from "@earendil-works/pi-roam/v1/harness";
 import { callerKey, Things } from "@earendil-works/pi-roam/v1/server";
 import { MachineConnections } from "@earendil-works/pi-roam/v1/server/environments";
 import { callAnswer, ids, person, within } from "@earendil-works/pi-roam/v1/testing";
-import { DreamBook } from "../book.ts";
+import { DreamBook, DreamSessions } from "../book.ts";
 import { type NotesId, NotesKind } from "../contract.ts";
 import { NotesIndex } from "../index-store.ts";
 import { revisionOf } from "../notes.ts";
@@ -205,6 +218,13 @@ return JSON.stringify(again);`;
 	});
 });
 
+/** Has the notes dream with `model` from now on. */
+async function dreamWith(notes: NotesId, model: ModelChoice) {
+	await w.holding(w.owner, notes, async (ref, ctx) => {
+		await ref.configure!({ model }, ctx);
+	});
+}
+
 describe("a Dream", () => {
 	it("turns what was said into notes, the journal and the index, and puts its session away", async () => {
 		await w.write("topics/db.md", "# Database\n\nUndecided.\n");
@@ -224,7 +244,7 @@ describe("a Dream", () => {
 		const [journal] = await readdir(join(w.folder, "journal"));
 		assert.match(
 			await w.read(`journal/${journal}`),
-			/## Dream at \d\d:\d\d UTC\S*\n\n- Chose Postgres\.\n\nSessions read:\n\n- Pick a database\n/,
+			/## Dream at \d\d:\d\d UTC\S*\n\n- Chose Postgres\.\n\nSessions read: 1\n/,
 		);
 		assert.match(await w.read("MEMORY.md"), /\[Database\]\(<topics\/db\.md>\): Postgres\./);
 		const [stamp] = await readdir(join(w.folder, ".dream/backups"));
@@ -269,6 +289,48 @@ describe("a Dream", () => {
 		assert.equal(await w.read("mine.md"), "# Mine now\n");
 		assert.ok(!existsSync(join(w.folder, "new.md")));
 		assert.deepEqual(await readdir(join(w.folder, "journal")), []);
+	});
+
+	it("writes no session's name, which may be a first message with a secret in it", async () => {
+		await w.session("The staging password is xylophone-42", "The staging password is xylophone-42.", ["Noted."]);
+		const notes = await w.notes({ model: await w.model([JOURNAL]) });
+		const result = await w.dream(notes);
+		assert.equal(result.outcome, "done", JSON.stringify(result));
+		assert.doesNotMatch(JSON.stringify(result), /xylophone/);
+		for (const path of await readdir(w.folder, { recursive: true, withFileTypes: true })) {
+			if (!path.isFile()) continue;
+			assert.doesNotMatch(await readFile(join(path.parentPath, path.name), "utf8"), /xylophone/, path.name);
+		}
+		await w.holding(w.owner, notes, async (ref, ctx) => {
+			assert.deepEqual((await ref.query!({ query: "staging password xylophone" }, ctx)).results, []);
+		});
+	});
+
+	it("shows a later Dream the journal so far", async () => {
+		await w.session("Work", "Hello.", ["Hi."]);
+		const notes = await w.notes({ model: await w.model([JOURNAL]) });
+		assert.equal((await w.dream(notes)).outcome, "done");
+		// An answer without the blocks leaves its session open to look at.
+		await dreamWith(notes, await w.model(["Nothing."]));
+		const second = await w.dream(notes);
+		const entries = JSON.stringify(await w.entries(second.session!));
+		assert.match(entries, /<journal-\w{8} path=[^>]*journal\/\d{4}-\d\d-\d\d\.md[^>]*>\\n# [^<]*Chose Postgres\./);
+	});
+
+	it("lists a note that Undo leaves alone as it is now", async () => {
+		await w.write("a.md", "# A\n\nOne.\n");
+		await w.session("Work", "Hello.", ["Hi."]);
+		const write = (text: string) => `${JOURNAL}<note path="a.md">\n# A\n\n${text}\n</note>\n`;
+		const notes = await w.notes({ model: await w.model([write("Two.")]) });
+		await w.dream(notes);
+		await dreamWith(notes, await w.model([write("Three.")]));
+		const last = await w.dream(notes);
+		await w.write("a.md", "# A\n\nMine now.\n");
+		await w.holding(w.owner, notes, async (ref, ctx) => {
+			await until(ref.status!, ({ undoAt }) => undoAt === last.endedAt, within("the changes", ctx));
+			assert.deepEqual((await ref.undo!({}, ctx)).kept, ["a.md"]);
+		});
+		assert.match(await w.read("MEMORY.md"), /\[A\]\(<a\.md>\): Mine now\./);
 	});
 
 	it("shows the model what was said, and its agent has no tools", async () => {
@@ -342,20 +404,26 @@ describe("a Dream", () => {
 	it("by hand reads first what no Dream has read, and says how many sessions are left", async () => {
 		// Eight sessions of about 32,000 characters each: seven fit.
 		const long = (word: string) => `${word} `.repeat(Math.floor(7_900 / (word.length + 1)));
+		const all: SessionId[] = [];
 		for (let at = 1; at <= 8; at++) {
 			const session = await w.emptySession(`S${at}`, [long("answer"), long("reply")]);
 			await w.say(session, long(`first${at}`));
 			await w.say(session, long(`second${at}`));
+			all.push(session);
 		}
 		const notes = await w.notes({ model: await w.model([JOURNAL]) });
+		/** How many sessions a Dream read and left, and which ones no Dream has read by then. */
 		const read = async () => {
 			const { sessions, waiting } = await w.dream(notes);
-			const [day] = await readdir(join(w.folder, "journal"));
-			const last = (await w.read(`journal/${day}`)).split("Sessions read:").at(-1)!;
-			return { sessions, waiting, names: [...last.matchAll(/^- (S\d)$/gm)].map(([, name]) => name) };
+			const unread = await w.asServer(async (ctx) => {
+				const marks = await ctx.get(DreamSessions, {});
+				const through = await Promise.all(all.map((session) => marks.through({ notes, session }, ctx)));
+				return through.flatMap((at, index) => (at === 0 ? [`S${index + 1}`] : []));
+			});
+			return { sessions, waiting, unread };
 		};
-		assert.deepEqual(await read(), { sessions: 7, waiting: 1, names: ["S1", "S2", "S3", "S4", "S5", "S6", "S7"] });
-		assert.deepEqual(await read(), { sessions: 7, waiting: 0, names: ["S8", "S1", "S2", "S3", "S4", "S5", "S6"] });
+		assert.deepEqual(await read(), { sessions: 7, waiting: 1, unread: ["S8"] });
+		assert.deepEqual(await read(), { sessions: 7, waiting: 0, unread: [] });
 	});
 
 	it("can't be taken back once the notes are in another folder", async () => {
