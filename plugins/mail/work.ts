@@ -26,7 +26,7 @@ import {
 } from "@earendil-works/pi-roam/v1";
 import { ServerRuntime } from "@earendil-works/pi-roam/v1/server";
 import { Secrets, withSecret } from "@earendil-works/pi-roam/v1/server/secrets";
-import { type FetchedMail, type MailAccount, NotThere } from "./account.ts";
+import { type FetchedMail, type MailAccount, NotThere, SignInRefused } from "./account.ts";
 import {
 	AccountName,
 	DraftRow,
@@ -270,14 +270,14 @@ export function serveWork(host: FacetHost<PiRoamPrincipal>): void {
 				);
 				skipped += passed.skipped;
 				// Kept as text: whoever opens the mailbox next learns of it too.
-				const error = skipped === 0 ? "" : `${skipped} skipped: over 25 MiB or not readable`;
-				await mails.checked({ mailbox, error }, ctx);
+				const error = skipped === 0 ? "" : `${skipped} skipped: over 25 MiB, not readable or not downloaded`;
+				await mails.checked({ mailbox, error, paused: false }, ctx);
 				return { added, skipped };
 			} catch (error) {
 				if (error instanceof Superseded || life.signal.aborted) return { added, skipped };
 				// Nothing is set up yet: no failure of a check to remember.
 				if ((error as { readonly code?: string }).code === "invalid") throw error;
-				await mails.checked({ mailbox, error: reasonOf(error) }, ctx);
+				await mails.checked({ mailbox, error: reasonOf(error), paused: error instanceof SignInRefused }, ctx);
 				throw unreachable(error);
 			}
 		};
@@ -320,10 +320,18 @@ export function serveWork(host: FacetHost<PiRoamPrincipal>): void {
 				return null;
 			},
 			move: async ({ refs, folder }, ctx) => {
-				const moved = await asking((account) => account.move(refs, folder), ctx);
-				const pairs = refs.map((from, index) => ({ from, to: moved[index] ?? "" }));
-				await store.moved({ mailbox, refs: pairs }, ctx);
-				return moved;
+				const moved = new Map<string, string>();
+				try {
+					await asking((account) => account.move(refs, folder, (from, to) => moved.set(from, to)), ctx);
+				} finally {
+					// Also when it failed half way or its caller left: what was moved is followed.
+					const pairs = [...moved].map(([from, to]) => ({ from, to }));
+					await runtime.value.host.root(
+						async (own) => (await own.get(MailStore, {})).moved({ mailbox, refs: pairs }, own),
+						BACKGROUND_CONTEXT,
+					);
+				}
+				return refs.map((ref) => moved.get(ref) ?? "");
 			},
 			saveDraft: async ({ draft: id, revision }, ctx) => {
 				const draft = await store.draft({ mailbox, draft: id }, ctx);
@@ -418,9 +426,9 @@ export function serveWork(host: FacetHost<PiRoamPrincipal>): void {
 		self.onLive(async (ctx) => {
 			await store.recover({}, ctx);
 			while (!ctx.abortSignal?.aborted) {
-				const due = (await store.all({}, ctx)).filter(({ settings, inboundToken, checkedAt }) => {
+				const due = (await store.all({}, ctx)).filter(({ settings, inboundToken, checkedAt, paused }) => {
 					const minutes = settings.inbound?.minutes ?? 0;
-					return minutes > 0 && inboundToken !== "" && epochNow() - checkedAt >= minutes * 60_000;
+					return minutes > 0 && !paused && inboundToken !== "" && epochNow() - checkedAt >= minutes * 60_000;
 				});
 				// Not waited for: a slow server holds up no other mailbox, and a check still running is joined.
 				for (const { mailbox } of due) {

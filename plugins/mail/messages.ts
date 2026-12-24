@@ -97,6 +97,12 @@ export const messages = mailPlugin.messages({
 			"The connection ended before the server confirmed. The message may have been delivered: check before you send it again.",
 		byAgent: "Drafted by an agent",
 		byPerson: "Drafted by a person",
+		changedByAgent: "Changed by an agent",
+		changedByPerson: "Changed by a person",
+		changedNow:
+			"This draft changed since you opened it. What you read is still shown below, and can no longer be sent.",
+		showChanged: "Show the changed draft",
+		changedSinceAsked: "This draft changed after the agent asked. Read it as it is now.",
 		approveSend: "Approve and send",
 		sendAgain: "Send again",
 		reject: "Reject",
@@ -169,6 +175,8 @@ export const messages = mailPlugin.messages({
 		tested: "Connection works",
 		secretsCleared: "Changing the server, port, security or user name clears its saved password.",
 		lastChecked: (when: string) => `Last checked ${when}`,
+		checksPaused:
+			"The account refused the sign-in, so mail is not checked by itself. Correct the sign-in in Settings, or check mail to try again.",
 		neverChecked: "Not checked yet",
 
 		requestTitle: "Approve an email",

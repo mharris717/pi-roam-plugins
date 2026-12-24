@@ -157,7 +157,11 @@ it("gets a new access token when the last is refused, and says when the sign-in 
 		world.tokens.clear();
 		world.refresh = "revoked";
 		await refused(box.checkMail!({}, ctx), "invalid", "connectionFailed");
-		await until(box.overview!, ({ checkError }) => /Sign in again/.test(checkError), within("the error", ctx));
+		await until(
+			box.overview!,
+			({ checkError, paused }) => /Sign in again/.test(checkError) && paused,
+			within("the error", ctx),
+		);
 		await box.signOut!({}, ctx);
 		await until(box.accounts!, ({ account, inboundSecret }) => account === "" && !inboundSecret, within("out", ctx));
 	});

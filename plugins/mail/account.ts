@@ -44,8 +44,8 @@ export type MailAccount = {
 	/** Message `ref`; `undefined` when it is no longer there. */
 	readonly fetch: (ref: string) => Promise<FetchedMail | undefined>;
 	readonly flag: (refs: readonly string[], change: FlagChange) => Promise<void>;
-	/** Each one's ref in `folder` (`""`: the server told none). */
-	readonly move: (refs: readonly string[], folder: string) => Promise<string[]>;
+	/** Says of each message, as soon as it is in `folder`, its ref there (`""`: the server told none). */
+	readonly move: (refs: readonly string[], folder: string, moved: (from: string, to: string) => void) => Promise<void>;
 	/** Puts message `raw` in the account's Drafts folder. */
 	readonly putDraft: (raw: Buffer) => Promise<void>;
 };
@@ -55,6 +55,65 @@ export type FlagChange = { readonly read?: boolean | undefined; readonly flagged
 
 /** Thrown for a message, or a folder, that is no longer in the account. */
 export class NotThere extends Error {}
+
+/** Thrown when the server refuses the password or the sign-in itself: trying again by itself could lock the account. */
+export class SignInRefused extends Error {}
+
+/** Downloads failing in a row that say the account, not the messages, is at fault. */
+const FAILURES_MAX = 3;
+
+/**
+ * Hands over each of `found` in its order: `get` answers a message's bytes, `undefined` for one too large, `null` for
+ * one that is gone. One whose download fails is passed over only once a later one downloads: then the fault is its own,
+ * and it holds up no other. Where none does, the failure is thrown, and the next check starts there again.
+ */
+export async function takeEach<T>(
+	found: readonly T[],
+	{
+		get,
+		keep,
+		passed,
+		signal,
+	}: {
+		readonly get: (one: T) => Promise<Uint8Array | undefined | null>;
+		readonly keep: (one: T, raw: Uint8Array) => Promise<void>;
+		readonly passed: (one: T) => Promise<void>;
+		readonly signal: AbortSignal | undefined;
+	},
+): Promise<{ readonly skipped: number }> {
+	let skipped = 0;
+	/** The one that failed, and what came after it without proving that downloads work. */
+	let held: { readonly error: unknown; readonly ones: T[]; failures: number } | undefined;
+	for (const one of found) {
+		signal?.throwIfAborted();
+		let raw: Uint8Array | undefined | null;
+		try {
+			raw = await get(one);
+		} catch (error) {
+			signal?.throwIfAborted();
+			if (error instanceof SignInRefused) throw error;
+			held ??= { error, ones: [], failures: 0 };
+			held.ones.push(one);
+			held.failures += 1;
+			if (held.failures >= FAILURES_MAX) throw held.error;
+			skipped += 1;
+			continue;
+		}
+		if (raw === undefined) skipped += 1;
+		if (held !== undefined) {
+			if (raw === undefined || raw === null) {
+				held.ones.push(one);
+				continue;
+			}
+			for (const before of held.ones) await passed(before);
+			held = undefined;
+		}
+		if (raw !== undefined && raw !== null) await keep(one, raw);
+		await passed(one);
+	}
+	if (held !== undefined) throw held.error;
+	return { skipped };
+}
 
 /** Folders the servers name for a purpose, by the names they commonly have. */
 const NAMED: readonly (readonly [ServerFolder["role"], RegExp])[] = [

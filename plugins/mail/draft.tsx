@@ -33,6 +33,45 @@ export function DraftText({ draft, from }: { readonly draft: DraftRow; readonly 
 	);
 }
 
+/** A draft and its sender as a person has them before their eyes. */
+type Seen = { readonly draft: DraftRow; readonly from: MailAddress };
+
+/**
+ * What a person may approve: the draft they have read. Once it or its sender changes under them, the one they read
+ * stays, `changed`, until they ask for the new one (`showNew`): nobody sends words that came in while they reached for
+ * the button.
+ */
+export function useSeen(
+	draft: DraftRow | null | undefined,
+	from: MailAddress,
+): { readonly seen: Seen | undefined; readonly changed: boolean; readonly showNew: () => void } {
+	const [first, setFirst] = useState<Seen>();
+	const now = draft === null || draft === undefined ? undefined : { draft, from };
+	if (first === undefined && now !== undefined) setFirst(now);
+	const changed =
+		first !== undefined &&
+		now !== undefined &&
+		(first.draft.revision !== draft?.revision ||
+			first.from.address !== from.address ||
+			first.from.name !== from.name);
+	return { seen: changed ? first : now, changed, showNew: () => setFirst(now) };
+}
+
+/** Says that the draft shown is no longer the draft, and offers the one that is. */
+export function ChangedDraft({ onShow }: { readonly onShow: () => void }) {
+	const { t } = useMessages(messages);
+	return (
+		<div className={styles.warning} data-mail-changed="" role="alert">
+			<p className={styles.warningText}>{t("changedNow")}</p>
+			<div className={styles.actions}>
+				<Button hierarchy="secondary" onClick={onShow}>
+					{t("showChanged")}
+				</Button>
+			</div>
+		</div>
+	);
+}
+
 /** What a composer starts from. */
 export type Start = Partial<Omit<DraftContent, "to" | "cc" | "bcc">> & {
 	readonly to?: readonly string[];

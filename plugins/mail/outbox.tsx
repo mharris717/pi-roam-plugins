@@ -5,7 +5,7 @@ import { ErrorLine, useAction, useMessages } from "@earendil-works/pi-roam/v1/we
 import { useState } from "react";
 import type { Mailbox } from "./bytes.ts";
 import type { DraftRow, Overview } from "./contract.ts";
-import { DraftText, type Start } from "./draft.tsx";
+import { ChangedDraft, DraftText, type Start, useSeen } from "./draft.tsx";
 import styles from "./mail.module.css";
 import { messages } from "./messages.ts";
 import { Nothing, StateChip, shortDate, useLoaded } from "./parts.tsx";
@@ -94,8 +94,16 @@ function Outbound({
 	const { t } = useMessages(messages);
 	const action = useAction();
 	const [saved, setSaved] = useState(false);
-	const { id, revision, state } = draft;
-	const who = t(draft.by === "agent" ? "byAgent" : "byPerson");
+	const {
+		seen: { draft: read, from } = { draft, from: overview.from },
+		changed,
+		showNew,
+	} = useSeen(draft, overview.from);
+	const { id, state } = draft;
+	const { revision } = read;
+	const [agent, human] =
+		draft.revision === 1 ? (["byAgent", "byPerson"] as const) : (["changedByAgent", "changedByPerson"] as const);
+	const who = t(draft.by === "agent" ? agent : human);
 	const top = (
 		<span className={styles.rowTop}>
 			<StateChip state={state} />
@@ -135,18 +143,17 @@ function Outbound({
 	return (
 		<section className={styles.outbound} data-mail-draft={id}>
 			{top}
-			<DraftText draft={draft} from={overview.from} />
+			{changed && <ChangedDraft onShow={showNew} />}
+			<DraftText draft={read} from={from} />
 			<div className={styles.actions}>
 				{approve !== undefined && (
 					<>
 						<Button
 							data-mail-send=""
-							disabled={!maySend}
+							disabled={!maySend || changed}
 							pending={action.pending}
 							onClick={() =>
-								void action.run((context) =>
-									approve.send({ draft: id, revision, from: overview.from.address }, context),
-								)
+								void action.run((context) => approve.send({ draft: id, revision, from: from.address }, context))
 							}
 						>
 							{t(state === "draft" ? "approveSend" : "sendAgain")}
@@ -155,7 +162,9 @@ function Outbound({
 							disabled={action.pending}
 							hierarchy="secondary"
 							onClick={() =>
-								void action.run((context) => approve.reject({ draft: id, revision, why: "" }, context))
+								void action.run((context) =>
+									approve.reject({ draft: id, revision: draft.revision, why: "" }, context),
+								)
 							}
 						>
 							{t("reject")}
@@ -164,7 +173,7 @@ function Outbound({
 				)}
 				{write !== undefined && (
 					<Button
-						disabled={action.pending}
+						disabled={action.pending || changed}
 						hierarchy="secondary"
 						onClick={() =>
 							onEdit({
@@ -184,7 +193,7 @@ function Outbound({
 				{write !== undefined && overview.inbound && (
 					<Button
 						data-mail-save-draft=""
-						disabled={action.pending}
+						disabled={action.pending || changed}
 						hierarchy="tertiary"
 						onClick={async () => {
 							setSaved(false);

@@ -128,15 +128,19 @@ it("imports, reads, triages and saves an attachment, never over a file already t
 		await box.set_note({ mailbox, mail, note: "Pay 42 EUR" });
 		const one = await box.save_attachment({ mailbox, mail, index: 0 });
 		const two = await box.save_attachment({ mailbox, mail, index: 0 });
+		const there = await box.save_attachment({ mailbox, mail, index: 0, folder: "taken" });
 		const { rows, counts } = await box.list({ mailbox, status: "todo" });
-		return { text: read.text, files: read.attachments.length, one, two, rows, counts };
+		return { mail, there, more: read.more, cut: read.cut, text: read.text, files: read.attachments.length, one, two, rows, counts };
 	`);
 	assert.equal(result.text, "Please pay.");
 	assert.equal(result.files, 1);
 	assert.equal(result.rows[0].note, "Pay 42 EUR");
 	assert.equal(result.counts.todo, 1);
-	assert.equal(result.one.path, join(folder, "invoice.txt"));
-	assert.equal(result.two.path, join(folder, "invoice-2.txt"));
+	const own = join(folder, ".mail-attachments", result.mail.slice(0, 12));
+	assert.equal(result.one.path, join(own, "invoice.txt"));
+	assert.equal(result.two.path, join(own, "invoice-2.txt"));
+	assert.equal(result.there.path, join(folder, "taken", "invoice.txt"));
+	assert.deepEqual([result.more, result.cut], [false, false]);
 	assert.equal((await readFile(result.one.path, "utf8")).trim(), "42 EUR");
 });
 
@@ -187,6 +191,22 @@ it("asks nobody to send while an Admin has sending off, and says why there is no
 	assert.match(said.search, /reads no mail account/);
 	assert.match(said.flag, /say what to change/);
 	assert.equal(said.drafts, 1);
+});
+
+it("leaves its name on a draft it changes after a person wrote it", async () => {
+	const draft = await asOwner(async (ctx) => {
+		const box = await ctx.get(MailboxKind.contract, { workspace: h.workspace, thing: mailbox });
+		return box.makeDraft!({ content: { to: ["ada@example.com"], subject: "Hi", text: "Mine" } }, ctx);
+	});
+	assert.equal(draft.by, "person");
+	await script(`
+		const content = { to: ["ada@example.com"], subject: "Hi", text: "Not theirs" };
+		return await box.change_draft({ mailbox, draft: "${draft.id}", revision: 1, content });
+	`);
+	await asOwner(async (ctx) => {
+		const box = await ctx.get(MailboxKind.contract, { workspace: h.workspace, thing: mailbox });
+		assert.equal((await box.readDraft!({ draft: draft.id }, ctx))?.by, "agent");
+	});
 });
 
 it("asks a person, whose yes sends the draft as it is then", async () => {

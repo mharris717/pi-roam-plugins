@@ -1,6 +1,7 @@
 // The form of an agent's ask to send (`SendApproval`), in the conversation's card and the Inbox's sheet. It shows the
-// draft as the mailbox has it now, never the agent's account of it, and sends it through the mailbox's own `send` as
-// the person: the request itself gives nobody any right. Once the draft was sent, was rejected or is gone, what is left
+// draft as the mailbox has it, never the agent's account of it, and sends it through the mailbox's own `send` as the
+// person: the request itself gives nobody any right. A draft that changes under the person's eyes is not swapped in:
+// they are told, and ask for it (`useSeen`). Once the draft was sent, was rejected or is gone, what is left
 // is to close the question.
 
 import { Button, Input } from "@earendil-works/elanor-react";
@@ -15,7 +16,7 @@ import {
 } from "@earendil-works/pi-roam/v1/web";
 import { useState } from "react";
 import { MailboxKind, type SendApproval } from "./contract.ts";
-import { DraftText } from "./draft.tsx";
+import { ChangedDraft, DraftText, useSeen } from "./draft.tsx";
 import styles from "./mail.module.css";
 import { messages } from "./messages.ts";
 import { isOpen } from "./outbox.tsx";
@@ -68,6 +69,7 @@ function Review({
 		async (context) => (await read?.readDraft({ draft: input.draft }, context)) ?? null,
 		`${input.draft} ${overview.revision}`,
 	);
+	const { seen, changed, showNew } = useSeen(compact ? undefined : draft, overview.from);
 	if (error !== undefined) return <Closing error={error} form={form} />;
 	if (draft === undefined) return null;
 	if (draft === null || !isOpen(draft.state)) {
@@ -100,17 +102,19 @@ function Review({
 			</div>
 		);
 	}
+	if (seen === undefined) return null;
 	const send = async () => {
-		if (approve === undefined) return;
-		const { id, revision } = draft;
+		if (approve === undefined || changed) return;
+		const { id, revision } = seen.draft;
 		const result = await action.run((context) =>
-			approve.send({ draft: id, revision, from: overview.from.address }, context),
+			approve.send({ draft: id, revision, from: seen.from.address }, context),
 		);
 		// Not sent, or nobody knows: the question stays, with what the server said.
 		if (result.kind === "done" && result.value.state === "sent") await form.answer({ sent: true });
 	};
 	const reject = async () => {
 		if (approve === undefined) return form.decline(why);
+		// A no holds for whatever the draft says by now.
 		const { id, revision } = draft;
 		const result = await action.run((context) => approve.reject({ draft: id, revision, why }, context));
 		if (result.kind === "done") await form.decline(why);
@@ -118,10 +122,17 @@ function Review({
 	return (
 		<div className={styles.approval} data-mail-approval="">
 			{draft.state !== "draft" && <StateChip state={draft.state} />}
-			<DraftText draft={draft} from={overview.from} />
-			<p className={styles.quiet}>
-				{t(approve === undefined ? "mayNotApprove" : overview.sending ? "sendsAsShown" : "sendingOff")}
-			</p>
+			{changed ? (
+				<ChangedDraft onShow={showNew} />
+			) : (
+				draft.revision !== input.revision && <p className={styles.warning}>{t("changedSinceAsked")}</p>
+			)}
+			<DraftText draft={seen.draft} from={seen.from} />
+			{!changed && (
+				<p className={styles.quiet}>
+					{t(approve === undefined ? "mayNotApprove" : overview.sending ? "sendsAsShown" : "sendingOff")}
+				</p>
+			)}
 			<Labelled label={t("rejectWhy")}>
 				<Input maxLength={500} name="why" value={why} onChange={(event) => setWhy(event.currentTarget.value)} />
 			</Labelled>
@@ -130,7 +141,7 @@ function Review({
 				{approve !== undefined && (
 					<Button
 						data-mail-send=""
-						disabled={!overview.sending}
+						disabled={!overview.sending || changed}
 						pending={pending || action.pending}
 						onClick={() => void send()}
 					>

@@ -35,6 +35,22 @@ const PICTURES_MAX = 8 * 1024 * 1024;
 /** The longest HTML shown. */
 const HTML_MAX = 2 * 1024 * 1024;
 
+/**
+ * `css` without what loads: `@import`, and every address in it but a picture written out whole (`data:`). A letter or
+ * mark hidden behind an escape is read first, as a browser would.
+ */
+export function stillCss(css: string): string {
+	return css
+		.replace(/\/\*[\s\S]*?(\*\/|$)/g, " ")
+		.replace(/\\(?:([0-9a-f]{1,6})[ \t\n\r\f]?|([^0-9a-f\n]))/gi, (whole, hex: string | undefined, mark: string) => {
+			const char = hex === undefined ? mark : String.fromCodePoint(Math.min(Number.parseInt(hex, 16), 0x10ffff));
+			return /^[a-z0-9@()_-]$/i.test(char) ? char : whole;
+		})
+		.replace(/@import\b[^;]*(;|$)/gi, "")
+		.replace(/\burl\(\s*(?!["']?data:image\/(?:png|jpe?g|gif|webp|bmp)[;,])/gi, "none(")
+		.replace(/(?:-webkit-)?\b(?:image-set|cross-fade|image|src)\(/gi, "none(");
+}
+
 /** The frame's own dress: mail is written for a white page (the frame is one), and its own background covers it. */
 const BASE =
 	"html{color:#1a1a1a;color-scheme:light}body{margin:12px;font:14px/1.5 system-ui,sans-serif;" +
@@ -91,7 +107,7 @@ export function safePage(html: string, files: readonly ParsedFile[]): SafePage |
 	}
 	strip(doc.body);
 	// In a style element text ends only at its own closing tag, which parsed text can't hold; one made here can't either.
-	const own = styles.replaceAll("<", "\\3c ");
+	const own = stillCss(styles).replaceAll("<", "\\3c ");
 	return {
 		html: `<!doctype html><html><head><meta charset="utf-8"><style>${BASE}</style><style>${own}</style></head>${doc.body.outerHTML}</html>`,
 		leftOut,
@@ -100,6 +116,8 @@ export function safePage(html: string, files: readonly ParsedFile[]): SafePage |
 
 function strip(element: Element): void {
 	for (const { name } of [...element.attributes]) if (!ATTRIBUTES.has(name)) element.removeAttribute(name);
+	const style = element.getAttribute("style");
+	if (style !== null) element.setAttribute("style", stillCss(style));
 }
 
 function decoded(text: string): string {

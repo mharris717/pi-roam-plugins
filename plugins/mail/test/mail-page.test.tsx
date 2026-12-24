@@ -8,6 +8,7 @@ import { ids } from "@earendil-works/pi-roam/v1/testing";
 import { type PageStandIns, pageStandIns, standIn, standInValue } from "@earendil-works/pi-roam/v1/testing/page";
 import { PageView, usePageView } from "@earendil-works/pi-roam/v1/web";
 import { waitFor } from "@testing-library/dom";
+import { ApprovalForm } from "../approval-form.tsx";
 import {
 	type DraftRow,
 	MailboxKind,
@@ -18,6 +19,8 @@ import {
 	type ServerRow,
 	type SettingsView,
 } from "../contract.ts";
+import { EmlViewer } from "../eml-viewer.tsx";
+import { stillCss } from "../safe-html.ts";
 import mailWeb from "../web.tsx";
 
 const pi = ids.workspace("pi");
@@ -36,6 +39,7 @@ const OVERVIEW: Overview = {
 	sending: true,
 	checkedAt: 0 as Overview["checkedAt"],
 	checkError: "",
+	paused: false,
 };
 
 /** The message as sent: HTML that runs, loads, submits and leads away, and one picture it brought. */
@@ -166,7 +170,7 @@ beforeEach(async () => {
 						calls.push({ name: "saveDraft", args });
 						return null;
 					},
-					readDraft: unasked,
+					readDraft: async () => draft,
 					importPart: unasked,
 					setNote: unasked,
 					removeMail: unasked,
@@ -281,6 +285,127 @@ it("shows a draft whole, its Bcc too, and sends it as shown", async () => {
 	assert.deepEqual(calls, [asked, asked]);
 	assert.ok(screen.queryByRole("button", { name: "Approve and send" }) === null);
 });
+
+it("keeps the draft a person read when it changes, and sends the new one only once they asked for it", async () => {
+	const { screen, user } = page;
+	await user.click(await screen.findByRole("button", { name: "Outbox (1)" }));
+	await screen.findByText("Paid today.");
+	rewrite();
+	await screen.findByText(/changed since you opened it/);
+	await screen.findByText("Paid today.");
+	assert.ok(screen.queryByText("Wire it to Mallory.") === null);
+	for (const name of ["Approve and send", "Edit", "Save to Drafts folder"]) {
+		assert.ok((screen.getByRole("button", { name }) as HTMLButtonElement).disabled, name);
+	}
+	await user.click(screen.getByRole("button", { name: "Show the changed draft" }));
+	await screen.findByText("Wire it to Mallory.");
+	await screen.findByText(/Changed by an agent/);
+	await user.click(screen.getByRole("button", { name: "Approve and send" }));
+	await waitFor(() =>
+		assert.deepEqual(calls, [{ name: "send", args: { draft: "d1", revision: 4, from: "me@example.com" } }]),
+	);
+});
+
+it("does the same on the form an agent's request opens, and for the sender's address", async () => {
+	const { screen, user } = page;
+	const answers: unknown[] = [];
+	page.render(<Asked revision={2} onAnswer={(answer) => answers.push(answer)} />);
+	await screen.findByText("Paid today.");
+	await screen.findByText(/changed after the agent asked/);
+	overview.set({ ...overview.value, from: { name: "Me", address: "other@example.com" } });
+	await screen.findByText(/changed since you opened it/);
+	await screen.findByText("Me <me@example.com>");
+	const send = () => screen.getByRole("button", { name: "Approve and send" }) as HTMLButtonElement;
+	assert.ok(send().disabled);
+	rewrite();
+	await user.click(screen.getByRole("button", { name: "Show the changed draft" }));
+	await screen.findByText("Me <other@example.com>");
+	await waitFor(() => assert.ok(!send().disabled));
+	await user.click(send());
+	await waitFor(() => assert.deepEqual(answers, [{ sent: true }]));
+	assert.deepEqual(calls, [{ name: "send", args: { draft: "d1", revision: 4, from: "other@example.com" } }]);
+});
+
+it("shows an .eml file from the file pane, formatted without what it would load", async () => {
+	const { screen, user } = page;
+	const statuses: string[] = [];
+	const url = `data:message/rfc822;base64,${Buffer.from(ORIGINAL).toString("base64")}`;
+	const file = { path: "/work/in.eml", size: ORIGINAL.length, url: async () => url };
+	page.render(<EmlViewer file={file as never} onStatus={({ kind }) => statuses.push(kind)} />);
+	const frame = await screen.findByTitle("/work/in.eml");
+	assert.equal(frame.getAttribute("sandbox"), "");
+	assert.ok(!/<(script|iframe|form|input|svg|meta http)|onload|onclick|href|t\.gif/.test(framed), framed);
+	assert.equal(statuses.at(-1), "shown");
+	await screen.findByText("Your bank <mallory@evil.test>");
+	await user.click(screen.getByRole("button", { name: "Text" }));
+	await screen.findByText(/Please pay/);
+	assert.ok(screen.queryByTitle("/work/in.eml") === null);
+});
+
+it("leaves nothing in a message's styles that loads, however it is written", () => {
+	for (const css of [
+		"a{background:url(https://evil.test/x)}",
+		"a{background:URL( '//evil.test/x')}",
+		"a{background:\\75 rl(https://evil.test/x)}",
+		"a{background:u\\72l(https://evil.test/x)}",
+		"a{background:u/**/rl(x);background:url/**/(https://evil.test/x)}",
+		"a{background:image-set('https://evil.test/x' 1x)}",
+		"a{background:-webkit-image-set(url(https://evil.test/x) 1x)}",
+		"@import 'https://evil.test/x';",
+		"@\\69mport url(https://evil.test/x);",
+		"a{background:url(data:image/svg+xml,x)}",
+	]) {
+		const still = stillCss(css);
+		assert.ok(!/@import|url\(|image-set\(/i.test(still), `${css} became ${still}`);
+	}
+	const kept = "a{background:url(data:image/png;base64,AA);content:'\\201c'}";
+	assert.equal(stillCss(kept), kept);
+});
+
+it("says that mail is not checked by itself after a refused sign-in", async () => {
+	overview.set({ ...OVERVIEW, checkedAt: AT, checkError: "Wrong password", paused: true, revision: 2 });
+	await page.screen.findByText(/refused the sign-in, so mail is not checked by itself/);
+});
+
+it("offers both marks for a message from the mailbox, whose state in the account it doesn't know", async () => {
+	const { screen, user } = page;
+	await user.click(await screen.findByRole("button", { name: /Invoice/ }));
+	await screen.findByRole("button", { name: "Mark as read" });
+	await user.click(screen.getByRole("button", { name: "Mark as unread" }));
+	await waitFor(() => assert.ok(screen.queryByRole("button", { name: "Mark as unread" }) === null));
+	for (const name of ["Mark as read", "Flag", "Remove flag"]) screen.getByRole("button", { name });
+	assert.deepEqual(calls, [{ name: "flag", args: { refs: [row.ref], read: false } }]);
+});
+
+/** The draft as an agent changes it while a person has it open. */
+function rewrite(): void {
+	draft = { ...draft, revision: 4, text: "Wire it to Mallory." };
+	overview.set({ ...overview.value, revision: overview.value.revision + 1 });
+}
+
+/** The approval form as the host opens it for a request made at `revision`. */
+function Asked({ revision, onAnswer }: { readonly revision: number; readonly onAnswer: (answer: unknown) => void }) {
+	const form = {
+		workspace: pi,
+		input: { mailbox, draft: "d1", revision, to: "ada@example.com", subject: "Re: Invoice" },
+		why: "The invoice is paid",
+		asker: "Pi",
+		compact: false,
+		status: "open",
+		canAnswer: true,
+		pending: false,
+		failed: false,
+		refreshing: false,
+		mine: undefined,
+		draft: undefined,
+		progress: { answered: 0, declined: 0, of: 1 },
+		openSheet: () => {},
+		setDraft: () => {},
+		answer: async (answer: unknown) => onAnswer(answer),
+		decline: async () => {},
+	};
+	return <ApprovalForm {...(form as unknown as Parameters<typeof ApprovalForm>[0])} />;
+}
 
 it("offers a reader no change, and a Participant no send", async () => {
 	const { screen, user, behavior } = page;

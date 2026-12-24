@@ -136,6 +136,8 @@ describe("triage", () => {
 				more = page.more;
 			}
 			assert.equal(seen.length, 5);
+			await box.removeMail!({ mail: seen[1]! }, ctx);
+			await refused(box.list!({ limit: 2, after: seen[1]! }, ctx), "invalid", "gone");
 			assert.equal(new Set(seen).size, 5);
 		});
 	});
@@ -270,6 +272,45 @@ describe("the IMAP check", () => {
 		});
 	});
 
+	it("does not let one message that never downloads hold up the ones after it", async () => {
+		imap.mails = [
+			{ uid: 1, raw: letter(1) },
+			{ uid: 2, raw: letter(2), lost: true },
+			{ uid: 3, raw: letter(3) },
+		];
+		await holding(owner, async (box, ctx) => {
+			assert.deepEqual(await box.checkMail!({}, ctx), { added: 2, skipped: 1 });
+			assert.deepEqual(await box.checkMail!({}, ctx), { added: 0, skipped: 0 }, "it is behind the mailbox now");
+			// Nothing after it downloads, so the server may be at fault: it is tried again.
+			imap.mails.push({ uid: 4, raw: letter(4), lost: true });
+			await refused(box.checkMail!({}, ctx), "invalid", "connectionFailed");
+			imap.mails[3]!.lost = false;
+			assert.deepEqual(await box.checkMail!({}, ctx), { added: 1, skipped: 0 });
+		});
+	});
+
+	it("stops checking by itself once the server refuses the sign-in, until it works or is set anew", async () => {
+		await holding(owner, async (box, ctx) => {
+			const paused = (is: boolean) => until(box.overview!, (now) => now.paused === is, within(`paused: ${is}`, ctx));
+			imap.password = "changed";
+			await refused(box.checkMail!({}, ctx), "invalid", "connectionFailed");
+			await paused(true);
+			await box.setSecret!({ account: "inbound", secret: "changed" }, ctx);
+			await paused(false);
+			imap.password = "changed again";
+			await refused(box.checkMail!({}, ctx), "invalid", "connectionFailed");
+			await paused(true);
+			imap.password = "changed";
+			await box.checkMail!({}, ctx);
+			await paused(false);
+			// A server that is away says nothing about the password.
+			await imapd.close();
+			await refused(box.checkMail!({}, ctx), "invalid", "connectionFailed");
+			await until(box.overview!, (now) => now.checkError !== "" && !now.paused, within("an error alone", ctx));
+			imapd = await imapServer(imap);
+		});
+	});
+
 	it("runs one check for two asked at once", async () => {
 		const gate = Promise.withResolvers<void>();
 		imap.gate = gate.promise;
@@ -384,6 +425,18 @@ describe("sending", () => {
 			assert.equal((await box.readDraft!({ draft: id }, ctx))?.state, "draft", "still open");
 		});
 		assert.equal(smtp.taken.length, 0);
+	});
+
+	it("answers only a message kept here, also when a draft is changed", async () => {
+		await holding(owner, async (box, ctx) => {
+			const { mail } = await importMail(box, letter(1), ctx);
+			const { id } = await box.makeDraft!({ content: { ...CONTENT, inReplyTo: mail } }, ctx);
+			const change = (revision: number, inReplyTo: string) =>
+				box.changeDraft!({ draft: id, revision, content: { ...CONTENT, inReplyTo } }, ctx);
+			await refused(change(1, "b".repeat(64)), "invalid");
+			await box.removeMail!({ mail }, ctx);
+			assert.equal((await change(1, mail)).inReplyTo, mail, "what it answered from the start may be gone");
+		});
 	});
 
 	it("says a refused message was not sent, and sends it when a person tries again", async () => {
@@ -617,6 +670,20 @@ describe("the mail account", () => {
 			await refused(box.flag!({ refs: ["m365:x"], read: true }, ctx), "invalid", "goneThere");
 			imap.validity = 9;
 			await refused(box.flag!({ refs: [rows[0]!.ref], read: true }, ctx), "invalid", "goneThere");
+		});
+	});
+
+	it("follows the messages that moved when the rest of a move is refused", async () => {
+		await holding(owner, async (box, ctx) => {
+			await connect(box, ctx);
+			const { rows } = await box.search!({ limit: 1 }, ctx);
+			const inbox = rows[0]!.ref;
+			const { mail } = await box.fetchMail!({ ref: inbox }, ctx);
+			imap.mails.push({ uid: 9, raw: letter(9), lost: true });
+			const other = inbox.replace(/:\d+:INBOX$/, ":9:Archive");
+			assert.notEqual(other, inbox);
+			await refused(box.moveMail!({ refs: [inbox, other], folder: "Archive" }, ctx), "invalid", "connectionFailed");
+			assert.equal((await box.readMail!({ mail }, ctx)).row.ref, "imap:7:103:Archive");
 		});
 	});
 

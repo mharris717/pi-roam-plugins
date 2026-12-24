@@ -140,7 +140,14 @@ export async function microsoft(world: MicrosoftWorld, port = 0) {
 			if (named !== undefined && folder === undefined) return void refuse(404, "ErrorItemNotFound");
 			if (folder !== undefined && under === undefined) return void json(200, shown(folder));
 			if (under !== "messages") {
-				return void json(200, { value: world.folders.filter((one) => one.in === (folder?.id ?? "")).map(shown) });
+				const all = world.folders.filter((one) => one.in === (folder?.id ?? "")).map(shown);
+				const skip = Number(at.searchParams.get("$skip") ?? 0);
+				const next = new URL(at);
+				next.searchParams.set("$skip", String(skip + world.pageSize));
+				return void json(200, {
+					value: all.slice(skip, skip + world.pageSize),
+					...(all.length > skip + world.pageSize ? { "@odata.nextLink": next.href } : {}),
+				});
 			}
 			const { rows, next } = listed(world, folder!.id, at);
 			return void json(200, {

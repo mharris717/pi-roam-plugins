@@ -11,6 +11,7 @@ import {
 	type NewMailTo,
 	NotThere,
 	roleNamed,
+	takeEach,
 } from "./account.ts";
 import { type ImapSettings, MESSAGE_BYTES_MAX, type ServerFolder, type ServerSearch } from "./contract.ts";
 import { parseHead } from "./eml.ts";
@@ -52,7 +53,14 @@ export function imapAccount(settings: ImapSettings, password: string, signal?: A
 
 	return {
 		test: () => signedIn((client) => client.open(settings.folder)).then(() => {}),
-		fetchNew: (cursor, on) => signedIn((client) => fetchNew(client, settings.folder, cursor, on, signal)),
+		fetchNew: (cursor, on) =>
+			fetchNew(
+				() => ImapClient.signIn(settings, password, MESSAGE_BYTES_MAX, signal),
+				settings.folder,
+				cursor,
+				on,
+				signal,
+			),
 		folders: () => signedIn(foldersOf),
 		search: (asked) => signedIn((client) => search(client, asked.folder ?? settings.folder, asked)),
 		fetch: (ref) =>
@@ -70,18 +78,16 @@ export function imapAccount(settings: ImapSettings, password: string, signal?: A
 				if (read !== undefined) await client.flag(uids, "\\Seen", read);
 				if (flagged !== undefined) await client.flag(uids, "\\Flagged", flagged);
 			}),
-		move: async (refs, folder) => {
-			const moved = new Map<string, string>();
-			await inFolders(refs, async (client, from, uids) => {
+		move: (refs, folder, moved) =>
+			inFolders(refs, async (client, from, uids) => {
 				const { validity, to } = await client.move(uids, folder);
 				for (const ref of refs) {
 					const place = placeOf(ref);
-					const uid = place.folder === from ? to.get(place.uid) : undefined;
-					if (uid !== undefined && uid > 0) moved.set(ref, refOf(folder, validity, uid));
+					if (place.folder !== from) continue;
+					const uid = to.get(place.uid) ?? 0;
+					moved(ref, uid > 0 ? refOf(folder, validity, uid) : "");
 				}
-			});
-			return refs.map((ref) => moved.get(ref) ?? "");
-		},
+			}),
 		putDraft: (raw) =>
 			signedIn(async (client) => {
 				const drafts = (await foldersOf(client)).find(({ role }) => role === "drafts");
@@ -182,29 +188,45 @@ async function search(
 }
 
 async function fetchNew(
-	client: ImapClient,
+	signIn: () => Promise<ImapClient>,
 	folder: string,
 	cursor: MailCursor | undefined,
 	on: NewMailTo,
 	signal: AbortSignal | undefined,
 ): Promise<{ readonly skipped: number }> {
-	const opened = await client.open(folder);
-	const { validity } = opened;
-	const known = cursor?.validity === validity;
-	const heads = known
-		? (await client.since(cursor.uid)).slice(0, CHECK_MAX)
-		: await client.newest(opened, FIRST_CHECK);
-	let skipped = 0;
-	for (const { uid, size, receivedAt } of heads) {
-		signal?.throwIfAborted();
-		if (size > MESSAGE_BYTES_MAX) skipped += 1;
-		else {
-			const raw = await client.body(uid);
-			if (raw !== undefined) await on.keep({ raw, receivedAt, ref: refOf(folder, validity, uid) });
-		}
-		await on.advanced({ validity, uid });
+	let client = await signIn();
+	try {
+		const opened = await client.open(folder);
+		const { validity } = opened;
+		const known = cursor?.validity === validity;
+		const heads = known
+			? (await client.since(cursor.uid)).slice(0, CHECK_MAX)
+			: await client.newest(opened, FIRST_CHECK);
+		let broken = false;
+		const result = await takeEach(heads, {
+			get: async ({ uid, size }) => {
+				if (size > MESSAGE_BYTES_MAX) return undefined;
+				if (broken) {
+					// A message can break the connection it came on: the next one gets its own.
+					client.close();
+					client = await signIn();
+					if ((await client.open(folder)).validity !== validity) throw new NotThere();
+					broken = false;
+				}
+				broken = true;
+				const raw = (await client.body(uid)) ?? null;
+				broken = false;
+				return raw;
+			},
+			keep: ({ uid, receivedAt }, raw) => on.keep({ raw, receivedAt, ref: refOf(folder, validity, uid) }),
+			passed: ({ uid }) => on.advanced({ validity, uid }),
+			signal,
+		});
+		// An empty folder is read too: what comes next is new.
+		if (heads.length === 0 && !known) await on.advanced({ validity, uid: 0 });
+		await client.end();
+		return result;
+	} finally {
+		client.close();
 	}
-	// An empty folder is read too: what comes next is new.
-	if (heads.length === 0 && !known) await on.advanced({ validity, uid: 0 });
-	return { skipped };
 }

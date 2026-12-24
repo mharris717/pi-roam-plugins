@@ -68,6 +68,8 @@ const BoxRow = obj({
 	revision: int(),
 	checkedAt: EpochMs,
 	checkError: str(),
+	/** The account refused the sign-in: not checked by itself until a check works or that is set anew. */
+	paused: bool(),
 	/** How far the account's folder was read (`MailCursor`; `validity` `""`: not at all). */
 	validity: str(),
 	uid: int(),
@@ -143,7 +145,8 @@ export const MailStore = mailPlugin.local("store", {
 		remove: method(obj({ mailbox: MailboxId, id: str() })),
 		/** Moves the cursor of `account` (its `accountKey`) on; `false`: the mailbox reads another account now. */
 		advance: method(obj({ mailbox: MailboxId, account: str(), cursor: Cursor }), bool()),
-		checked: method(obj({ mailbox: MailboxId, error: str() })),
+		/** Ends a check: why it failed (`""`: it worked), and whether checks by themselves stop (`paused`). */
+		checked: method(obj({ mailbox: MailboxId, error: str(), paused: bool() })),
 
 		drafts: method(
 			obj({ mailbox: MailboxId, after: opt(str()), limit: int() }),
@@ -151,7 +154,17 @@ export const MailStore = mailPlugin.local("store", {
 		),
 		draft: method(obj({ mailbox: MailboxId, draft: str() }), union([DraftRow, nul()])),
 		makeDraft: method(obj({ mailbox: MailboxId, by: oneOf("agent", "person"), content: DraftContent }), DraftRow),
-		changeDraft: method(obj({ mailbox: MailboxId, draft: str(), revision: int(), content: DraftContent }), DraftRow),
+		/** Replaces a draft's content; it is `by`'s from then on. */
+		changeDraft: method(
+			obj({
+				mailbox: MailboxId,
+				draft: str(),
+				revision: int(),
+				by: oneOf("agent", "person"),
+				content: DraftContent,
+			}),
+			DraftRow,
+		),
 		removeDraft: method(obj({ mailbox: MailboxId, draft: str() })),
 		reject: method(obj({ mailbox: MailboxId, draft: str(), revision: int(), why: str() })),
 		/**
@@ -184,6 +197,7 @@ const Boxes = mailPlugin.table("boxes", {
 		revision: int(),
 		checkedAt: EpochMs,
 		checkError: str(),
+		paused: bool(),
 		validity: str(),
 		uid: int(),
 		account: str(),
@@ -276,6 +290,7 @@ export function overviewOf(box: BoxRow | undefined): Overview {
 		sending: box?.settings.sending ?? false,
 		checkedAt: box?.checkedAt ?? epochZero(),
 		checkError: box?.checkError ?? "",
+		paused: box?.paused ?? false,
 	};
 }
 
@@ -425,6 +440,7 @@ export function serveStore(host: FacetHost<PiRoamPrincipal>): void {
 						revision: 1,
 						checkedAt: epochZero(),
 						checkError: "",
+						paused: false,
 						validity: "",
 						uid: 0,
 						account: "",
@@ -445,7 +461,7 @@ export function serveStore(host: FacetHost<PiRoamPrincipal>): void {
 				self.tx(async (tx) => {
 					const voided: string[] = [];
 					await touch(tx, mailbox, (box) => {
-						const change: Partial<BoxRow> = { settings };
+						const change: Partial<BoxRow> = { settings, paused: false };
 						const keep = (account: Static<typeof AccountName>, token: string) => {
 							if (token === "" || secretKey(box.settings, account) === secretKey(settings, account))
 								return token;
@@ -472,7 +488,7 @@ export function serveStore(host: FacetHost<PiRoamPrincipal>): void {
 					const there = await touch(tx, mailbox, (box) => {
 						replaced = account === "inbound" ? box.inboundToken : box.outboundToken;
 						if (account === "outbound") return { outboundToken: token };
-						return { inboundToken: token, account: "", accountSends: false };
+						return { inboundToken: token, account: "", accountSends: false, paused: false };
 					});
 					return there ? replaced : token;
 				}, ctx),
@@ -487,6 +503,7 @@ export function serveStore(host: FacetHost<PiRoamPrincipal>): void {
 						inboundToken: token,
 						account,
 						accountSends: sends,
+						paused: false,
 						// The one address this account surely sends from, where a person named none.
 						settings: { ...box.settings, from: from.address === "" ? { ...from, address: account } : from },
 						...(accountKey(box) === accountKey({ settings: box.settings, account }) ? {} : UNREAD),
@@ -497,6 +514,8 @@ export function serveStore(host: FacetHost<PiRoamPrincipal>): void {
 			list: ({ mailbox, status, query: asked, after, limit }, ctx) =>
 				self.tx(async (tx) => {
 					const start = after === undefined ? undefined : await mailIn(tx, mailbox, after);
+					// Removed since: starting over would page round and round.
+					if (after !== undefined && start === undefined) throw gone();
 					// by_status or by_date, the mailbox (and status) fixed, the newest first.
 					const wanted = query(Mails)
 						.where((row) =>
@@ -608,15 +627,16 @@ export function serveStore(host: FacetHost<PiRoamPrincipal>): void {
 					tx.update(boxes, { mailbox }, { validity: cursor.validity, uid: cursor.uid });
 					return true;
 				}, ctx),
-			checked: ({ mailbox, error }, ctx) =>
+			checked: ({ mailbox, error, paused }, ctx) =>
 				self.tx(async (tx) => {
-					await touch(tx, mailbox, () => ({ checkedAt: epochNow(), checkError: error }));
+					await touch(tx, mailbox, () => ({ checkedAt: epochNow(), checkError: error, paused }));
 					return null;
 				}, ctx),
 
 			drafts: ({ mailbox, after, limit }, ctx) =>
 				self.tx(async (tx) => {
 					const start = after === undefined ? undefined : await draftIn(tx, mailbox, after);
+					if (after !== undefined && start === undefined) throw gone();
 					// by_change, the mailbox fixed, the newest first.
 					const wanted = query(Drafts)
 						.where((row) =>
@@ -665,10 +685,17 @@ export function serveStore(host: FacetHost<PiRoamPrincipal>): void {
 					tx.put(drafts, row);
 					return draftRow(row);
 				}, ctx),
-			changeDraft: ({ mailbox, draft, revision, content }, ctx) =>
+			changeDraft: ({ mailbox, draft, revision, by, content }, ctx) =>
 				self.tx(async (tx) => {
 					const row = await openDraft(tx, mailbox, draft, revision);
-					const change = { content, revision: revision + 1, state: "draft", detail: "", updatedAt: epochNow() };
+					const change = {
+						content,
+						by,
+						revision: revision + 1,
+						state: "draft",
+						detail: "",
+						updatedAt: epochNow(),
+					};
 					tx.update(drafts, { mailbox, id: draft }, change);
 					await touch(tx, mailbox, waiting(row.state, "draft"));
 					return draftRow({ ...row, ...change });
@@ -743,6 +770,7 @@ const BOX_COLUMNS = [
 	"revision",
 	"checkedAt",
 	"checkError",
+	"paused",
 	"validity",
 	"uid",
 	"account",

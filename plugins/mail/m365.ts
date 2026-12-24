@@ -10,6 +10,7 @@ import {
 	type MailAccount,
 	NotThere,
 	roleNamed,
+	takeEach,
 } from "./account.ts";
 import { type M365Settings, MESSAGE_BYTES_MAX, type ServerFolder, type ServerSearch } from "./contract.ts";
 import { oneLine } from "./eml.ts";
@@ -93,10 +94,10 @@ export async function graph(token: TokenOf, path: string, asked: Asked, signal?:
 export function m365Account(settings: M365Settings, token: TokenOf, signal?: AbortSignal): MailAccount {
 	const ask = (path: string, asked: Asked = {}) => graph(token, path, asked, signal);
 	const read = async <T>(path: string) => (await (await ask(path)).json()) as T;
-	/** The page after `page`, as a path; `""`: none, or one that is not this account's messages. */
-	const nextOf = (page: Page<unknown>) => {
+	/** The page after `page`, as a path; `""`: none, or one that is not `ours`. */
+	const nextOf = (page: Page<unknown>, ours = isMessages) => {
 		const next = page["@odata.nextLink"] ?? "";
-		return next.startsWith(GRAPH) && isMessages(next.slice(GRAPH.length)) ? next.slice(GRAPH.length) : "";
+		return next.startsWith(GRAPH) && ours(next.slice(GRAPH.length)) ? next.slice(GRAPH.length) : "";
 	};
 
 	const folders = async (): Promise<ServerFolder[]> => {
@@ -109,12 +110,16 @@ export function m365Account(settings: M365Settings, token: TokenOf, signal?: Abo
 		);
 		const all: ServerFolder[] = [];
 		const under = async (path: string, above: string): Promise<void> => {
-			const page = await read<Page<GraphFolder>>(`${path}?$top=100&$select=id,displayName,childFolderCount`);
-			for (const { id, displayName = "", childFolderCount = 0 } of page.value ?? []) {
-				if (all.length >= FOLDERS_MAX) return;
-				const name = above + oneLine(displayName, 200);
-				all.push({ id, name, role: known.get(id) ?? "" });
-				if (childFolderCount > 0) await under(`${folderPath(id)}/childFolders`, `${name}/`);
+			let next = `${path}?$top=100&$select=id,displayName,childFolderCount`;
+			while (next !== "") {
+				const page = await read<Page<GraphFolder>>(next);
+				for (const { id, displayName = "", childFolderCount = 0 } of page.value ?? []) {
+					if (all.length >= FOLDERS_MAX) return;
+					const name = above + oneLine(displayName, 200);
+					all.push({ id, name, role: known.get(id) ?? "" });
+					if (childFolderCount > 0) await under(`${folderPath(id)}/childFolders`, `${name}/`);
+				}
+				next = nextOf(page, isFolders);
 			}
 		};
 		await under("/me/mailFolders", "");
@@ -173,25 +178,26 @@ export function m365Account(settings: M365Settings, token: TokenOf, signal?: Abo
 					path = nextOf(page);
 				}
 			}
-			let skipped = 0;
 			let last = known?.uid ?? 0;
 			let ids = known === undefined ? [] : [...seen].slice(1);
-			for (const message of found.slice(0, CHECK_MAX)) {
-				signal?.throwIfAborted();
-				const at = momentOf(message) ?? last;
-				const raw = await ask(`${messagePath(PREFIX + message.id)}/$value`).then(bytesOf, (error) => {
-					// Moved or deleted since it was listed.
-					if (absent(error) === undefined) return null;
-				});
-				if (raw === undefined) skipped += 1;
-				else if (raw !== null) await on.keep({ raw, receivedAt: at, ref: PREFIX + message.id });
-				ids = at === last ? [...ids, message.id] : [message.id];
-				last = at;
-				await on.advanced({ validity: [CURSOR, ...ids].join(" "), uid: last });
-			}
+			const result = await takeEach(found.slice(0, CHECK_MAX), {
+				get: (message) =>
+					ask(`${messagePath(PREFIX + message.id)}/$value`).then(bytesOf, (error) => {
+						// Moved or deleted since it was listed.
+						return absent(error) ?? null;
+					}),
+				keep: (message, raw) => on.keep({ raw, receivedAt: momentOf(message) ?? last, ref: PREFIX + message.id }),
+				passed: async (message) => {
+					const at = momentOf(message) ?? last;
+					ids = at === last ? [...ids, message.id] : [message.id];
+					last = at;
+					await on.advanced({ validity: [CURSOR, ...ids].join(" "), uid: last });
+				},
+				signal,
+			});
 			// An empty folder is read too: what comes next is new.
 			if (found.length === 0 && known === undefined) await on.advanced({ validity: CURSOR, uid: 0 });
-			return { skipped };
+			return result;
 		},
 		search: async (asked) => {
 			if (asked.after !== undefined && !isMessages(asked.after)) throw new NotThere();
@@ -219,16 +225,14 @@ export function m365Account(settings: M365Settings, token: TokenOf, signal?: Abo
 			};
 			for (const ref of refs) await ask(messagePath(ref), { method: "PATCH", json }).catch(notThere);
 		},
-		move: async (refs, folder) => {
+		move: async (refs, folder, moved) => {
 			const destinationId = await folderId(folder);
-			const moved: string[] = [];
 			for (const ref of refs) {
 				const answer = await ask(`${messagePath(ref)}/move`, { method: "POST", json: { destinationId } }).catch(
 					notThere,
 				);
-				moved.push(PREFIX + ((await answer.json()) as GraphMessage).id);
+				moved(ref, PREFIX + ((await answer.json()) as GraphMessage).id);
 			}
-			return moved;
 		},
 		putDraft: async (raw) => {
 			await ask("/me/messages", { method: "POST", mime: raw });
@@ -259,6 +263,11 @@ function messagePath(ref: string): string {
 /** Whether `path` reads a folder's messages and nothing else: a cursor comes back from a caller. */
 function isMessages(path: string): boolean {
 	return /^\/me\/mailFolders(\/[^/?#]+|\('[^/?#']+'\))\/messages\?[^#]*$/i.test(path);
+}
+
+/** Whether `path` lists folders and nothing else. */
+function isFolders(path: string): boolean {
+	return /^\/me\/mailFolders((\/[^/?#]+|\('[^/?#']+'\))\/childFolders)?\?[^#]*$/i.test(path);
 }
 
 function query(fields: Readonly<Record<string, string>>): string {

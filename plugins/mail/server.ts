@@ -159,6 +159,7 @@ export default defineFacet((host, self) => {
 			};
 
 			const uploads = new Map<string, { readonly parts: Uint8Array[]; size: number }>();
+			const author = caller.kind === "person" ? "person" : "agent";
 			/** Refuses a draft answering a message that is not here. */
 			const answersHere = async (content: DraftContent, ctx: Parameters<typeof store.mail>[1]) => {
 				const { inReplyTo } = content;
@@ -251,13 +252,18 @@ export default defineFacet((host, self) => {
 					store.makeDraft(
 						{
 							mailbox,
-							by: caller.kind === "person" ? "person" : "agent",
+							by: author,
 							content: await answersHere(cleaned(content), ctx),
 						},
 						ctx,
 					),
-				changeDraft: ({ draft, revision, content }, ctx) =>
-					store.changeDraft({ mailbox, draft, revision, content: cleaned(content) }, ctx),
+				changeDraft: async ({ draft, revision, content: asked }, ctx) => {
+					const content = cleaned(asked);
+					// What it answered from the start may have been removed here since: that is no reason to refuse.
+					const before = await store.draft({ mailbox, draft }, ctx);
+					if (content.inReplyTo !== before?.inReplyTo) await answersHere(content, ctx);
+					return store.changeDraft({ mailbox, draft, revision, by: author, content }, ctx);
+				},
 				removeDraft: ({ draft }, ctx) => store.removeDraft({ mailbox, draft }, ctx),
 
 				send: (args, ctx) => work.send(args, ctx),

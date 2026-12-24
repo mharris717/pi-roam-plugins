@@ -130,6 +130,7 @@ export const DraftRow = obj({
 	/** Counts its edits: an approval names the one the person read. */
 	revision: int(),
 	state: DraftState,
+	/** Who wrote it as it is now: the last to change it. */
 	by: oneOf("agent", "person"),
 	to: arr(str()),
 	cc: arr(str()),
@@ -224,6 +225,8 @@ export const Overview = obj({
 	/** When mail was last fetched (0: never), and why the last try failed (`""`: it worked). */
 	checkedAt: EpochMs,
 	checkError: str(),
+	/** Whether the account refused the sign-in: it is checked only when asked, until a check works or that is set anew. */
+	paused: bool(),
 });
 export type Overview = Static<typeof Overview>;
 
@@ -396,12 +399,21 @@ export const MailboxKind = mailPlugin.thing("mailbox", {
 export type MailboxId = IdOf<typeof MailboxKind>;
 export const MailboxId = str<MailboxId>();
 
-/** Look at this draft: raised by the agents' `ask_send`; the form reads the draft itself from the mailbox. */
+/**
+ * Look at this draft: raised by the agents' `ask_send`; the form reads the draft itself from the mailbox, and says so
+ * when it is no longer at the `revision` asked about.
+ */
 export const SendApproval = mailPlugin.request("send", {
 	version: 1,
-	input: obj({ mailbox: MailboxId, draft: DraftId, to: str({ max: 400 }), subject: str({ max: 998 }) }),
+	input: obj({
+		mailbox: MailboxId,
+		draft: DraftId,
+		revision: int(),
+		to: str({ max: 400 }),
+		subject: str({ max: 998 }),
+	}),
 	answer: obj({ sent: bool() }),
-	answeredBy: { atLeast: participant },
+	answeredBy: { atLeast: editor },
 	raisedBy: "agents",
 	workerRaise: true,
 	title: messages.message("requestTitle"),

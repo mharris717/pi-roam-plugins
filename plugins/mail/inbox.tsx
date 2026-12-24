@@ -176,6 +176,7 @@ export function Inbox({
 				{overview.inbound && action.error === undefined && overview.checkError !== "" && (
 					<ErrorLine text={t("connectionFailed", overview.checkError)} />
 				)}
+				{overview.inbound && overview.paused && <p className={styles.warning}>{t("checksPaused")}</p>}
 				{overview.inbound && overview.checkedAt > 0 && (
 					<p className={styles.quiet}>{t("lastChecked", fullDate(overview.checkedAt))}</p>
 				)}

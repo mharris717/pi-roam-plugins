@@ -13,6 +13,7 @@ import {
 	str,
 } from "@earendil-works/pi-roam/v1";
 import type { CredentialFlow } from "@earendil-works/pi-roam/v1/server/auth";
+import { SignInRefused } from "./account.ts";
 import { M365_FLOW, type M365Settings, type MailboxId, type MailSettings } from "./contract.ts";
 import { messages } from "./messages.ts";
 import { MailStore } from "./store.ts";
@@ -196,7 +197,7 @@ export async function refreshed(
 	)) as TokenAnswer;
 	if (answer.access_token === undefined) {
 		if (answer.error === "invalid_grant")
-			throw new SignInFailure("The Microsoft sign-in ended. Sign in again in Settings");
+			throw new SignInRefused("The Microsoft sign-in ended. Sign in again in Settings");
 		throw refusalOf(answer);
 	}
 	return {

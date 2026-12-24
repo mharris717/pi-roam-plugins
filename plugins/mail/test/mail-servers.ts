@@ -74,7 +74,8 @@ async function listening(server: Server): Promise<LocalServer> {
 export type ImapWorld = {
 	password: string;
 	validity: number;
-	mails: { uid: number; raw: Buffer; flags?: Set<string> }[];
+	/** `lost`: the connection ends in the middle of its download. */
+	mails: { uid: number; raw: Buffer; flags?: Set<string>; lost?: boolean }[];
 	/** The drafts put in a folder, with the command that did. */
 	saved?: { readonly command: string; readonly raw: string }[];
 	/** Every command it got, without its tag; a literal follows its size after a `|`. */
@@ -147,6 +148,10 @@ async function serveImap(world: ImapWorld, socket: Socket): Promise<void> {
 			}
 			case "UID MOVE": {
 				const uids = (rest[2] ?? "").split(",").map(Number);
+				if (world.mails.some(({ uid, lost }) => lost && uids.includes(uid))) {
+					say(`${tag} NO that one stays`);
+					continue;
+				}
 				world.mails = world.mails.filter(({ uid }) => !uids.includes(uid));
 				say(`* OK [COPYUID ${world.validity} ${uids.join(",")} ${uids.map((uid) => uid + 100).join(",")}] moved`);
 				break;
@@ -181,6 +186,10 @@ async function serveImap(world: ImapWorld, socket: Socket): Promise<void> {
 						say(")");
 					} else if (command.includes("BODY")) {
 						say(`${head} BODY[] {${mail.raw.length}}`);
+						if (mail.lost) {
+							socket.end(mail.raw.subarray(0, 10));
+							return;
+						}
 						socket.write(mail.raw);
 						say(")");
 					} else {

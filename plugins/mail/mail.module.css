@@ -273,6 +273,10 @@
 	white-space: pre-wrap;
 }
 
+.warningText {
+	margin: 0 0 var(--semantic-dimension-space-padding-small);
+}
+
 .warning,
 .failure {
 	padding: var(--semantic-dimension-space-padding-small);

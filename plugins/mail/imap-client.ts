@@ -6,6 +6,7 @@
 import { once } from "node:events";
 import { connect as connectTcp, isIP, type Socket } from "node:net";
 import { connect as connectTls } from "node:tls";
+import { SignInRefused } from "./account.ts";
 import type { ImapSettings } from "./contract.ts";
 
 const CONNECT_MS = 20_000;
@@ -33,7 +34,14 @@ export type ListedFolder = { readonly path: string; readonly attributes: Readonl
 export type Piece = string | { readonly literal: string | Buffer };
 
 /** The refusal of a command, in the server's words. */
-export class ImapRefusal extends Error {}
+export class ImapRefusal extends Error {
+	/** The response code (RFC 5530), such as `AUTHENTICATIONFAILED`; `""`: none. */
+	readonly code: string;
+	constructor(text: string) {
+		super(wordsOf(text));
+		this.code = /^(?:\S+ )?(?:NO|BAD|BYE) \[([A-Z-]+)/i.exec(text)?.[1]?.toUpperCase() ?? "";
+	}
+}
 
 /** A connection to an IMAP server, one command at a time. */
 export class ImapClient {
@@ -70,7 +78,11 @@ export class ImapClient {
 			await client.#greeting(security === "tls" ? "secureConnect" : "connect");
 			if (security === "starttls") await client.#startTls(host);
 			await client.#readCapabilities();
-			await client.#authenticate(user, password);
+			await client.#authenticate(user, password).catch((error: unknown) => {
+				// Some refusals are of the moment (RFC 5530), not of the password.
+				if (!(error instanceof ImapRefusal) || error.code === "UNAVAILABLE" || error.code === "INUSE") throw error;
+				throw new SignInRefused(error.message);
+			});
 			// Servers name most of what they can do only to whoever signed in.
 			await client.#readCapabilities();
 			return client;
@@ -209,7 +221,7 @@ export class ImapClient {
 		try {
 			await Promise.race([once(this.#socket, connected), this.#failed()]);
 			const { text } = await this.#response();
-			if (!/^\* OK\b/i.test(text)) throw new ImapRefusal(wordsOf(text));
+			if (!/^\* OK\b/i.test(text)) throw new ImapRefusal(text);
 		} finally {
 			clearTimeout(timer);
 		}
@@ -287,9 +299,9 @@ export class ImapClient {
 			} else if (text.startsWith(`${tag} `)) {
 				const said = text.slice(tag.length + 1);
 				if (/^OK\b/i.test(said)) return [...answers, { text: said, literals: [] }];
-				throw new ImapRefusal(wordsOf(said));
+				throw new ImapRefusal(said);
 			} else if (/^\* BYE\b/i.test(text) && command !== "LOGOUT") {
-				throw new ImapRefusal(wordsOf(text));
+				throw new ImapRefusal(text);
 			} else answers.push(response);
 		}
 	}
