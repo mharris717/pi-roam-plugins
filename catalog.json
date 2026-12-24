@@ -3,6 +3,49 @@
   "source": "git:github.com/rcarmo/pi-roam-plugins",
   "plugins": [
     {
+      "slug": "keepass",
+      "pluginName": "rcarmo.keepass",
+      "packageName": "@rcarmo/pi-roam-plugin-keepass",
+      "title": "KeePass",
+      "version": "0.1.0",
+      "description": "Looks up, creates and rotates credentials, live TOTP codes and SSH keys in a KeePass .kdbx vault through keepass-mcp.",
+      "icon": "key",
+      "iconSvg": "plugins/keepass/icon.svg",
+      "default": "off",
+      "path": "plugins/keepass",
+      "facets": [
+        "server",
+        "worker",
+        "web"
+      ],
+      "requires": [
+        "pi.environments",
+        "pi.harness",
+        "pi.secrets",
+        "pi.things"
+      ],
+      "tags": [
+        "credentials",
+        "kdbx",
+        "keepass",
+        "otp",
+        "ssh",
+        "vault"
+      ],
+      "compatibleVersions": "^1.10.0",
+      "homepage": "https://rcarmo.github.io/pi-roam-plugins/plugins/keepass/",
+      "install": {
+        "source": "git:github.com/rcarmo/pi-roam-plugins",
+        "enable": "pi-roam plugin on rcarmo.keepass"
+      },
+      "updatedAt": "2026-12-23",
+      "owner": {
+        "login": "rcarmo",
+        "url": "https://github.com/rcarmo"
+      },
+      "contributors": []
+    },
+    {
       "slug": "mail",
       "pluginName": "rcarmo.mail",
       "packageName": "@rcarmo/pi-roam-plugin-mail",
@@ -41,7 +84,7 @@
         "source": "git:github.com/rcarmo/pi-roam-plugins",
         "enable": "pi-roam plugin on rcarmo.mail"
       },
-      "updatedAt": "2026-12-23",
+      "updatedAt": "2026-12-24",
       "owner": {
         "login": "rcarmo",
         "url": "https://github.com/rcarmo"
@@ -116,6 +159,48 @@
       "install": {
         "source": "git:github.com/rcarmo/pi-roam-plugins",
         "enable": "pi-roam plugin on rcarmo.sample"
+      },
+      "updatedAt": "2026-12-23",
+      "owner": {
+        "login": "rcarmo",
+        "url": "https://github.com/rcarmo"
+      },
+      "contributors": []
+    },
+    {
+      "slug": "scheduler",
+      "pluginName": "rcarmo.scheduler",
+      "packageName": "@rcarmo/pi-roam-plugin-scheduler",
+      "title": "Scheduler",
+      "version": "0.1.0",
+      "description": "Sends prompts to sessions on a cron expression, an interval, or once, with quiet hours and a run log.",
+      "icon": "calendar_month",
+      "iconSvg": "plugins/scheduler/icon.svg",
+      "default": "off",
+      "path": "plugins/scheduler",
+      "facets": [
+        "server",
+        "worker",
+        "web"
+      ],
+      "requires": [
+        "pi.harness",
+        "pi.providers",
+        "pi.sessions",
+        "pi.transcript"
+      ],
+      "tags": [
+        "automation",
+        "cron",
+        "prompts",
+        "scheduler",
+        "sessions"
+      ],
+      "compatibleVersions": "^1.10.0",
+      "homepage": "https://rcarmo.github.io/pi-roam-plugins/plugins/scheduler/",
+      "install": {
+        "source": "git:github.com/rcarmo/pi-roam-plugins",
+        "enable": "pi-roam plugin on rcarmo.scheduler"
       },
       "updatedAt": "2026-12-23",
       "owner": {
@@ -244,6 +329,50 @@
       "install": {
         "source": "git:github.com/rcarmo/pi-roam-plugins",
         "enable": "pi-roam plugin on rcarmo.themes"
+      },
+      "updatedAt": "2026-12-23",
+      "owner": {
+        "login": "rcarmo",
+        "url": "https://github.com/rcarmo"
+      },
+      "contributors": []
+    },
+    {
+      "slug": "usage",
+      "pluginName": "rcarmo.usage",
+      "packageName": "@rcarmo/pi-roam-plugin-usage",
+      "title": "Usage",
+      "version": "0.1.0",
+      "description": "Token and cost ledger per provider, model, workspace and session, with prompt-cache re-bill diagnostics and a monthly budget for Pi Roam.",
+      "icon": "monitoring",
+      "iconSvg": "plugins/usage/icon.svg",
+      "default": "off",
+      "path": "plugins/usage",
+      "facets": [
+        "server",
+        "worker",
+        "web"
+      ],
+      "requires": [
+        "pi.chrome",
+        "pi.commands",
+        "pi.harness",
+        "pi.providers",
+        "pi.sessions",
+        "pi.transcript"
+      ],
+      "tags": [
+        "budget",
+        "cost",
+        "finops",
+        "tokens",
+        "usage"
+      ],
+      "compatibleVersions": "^1.10.0",
+      "homepage": "https://rcarmo.github.io/pi-roam-plugins/plugins/usage/",
+      "install": {
+        "source": "git:github.com/rcarmo/pi-roam-plugins",
+        "enable": "pi-roam plugin on rcarmo.usage"
       },
       "updatedAt": "2026-12-23",
       "owner": {
