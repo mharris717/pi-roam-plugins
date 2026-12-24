@@ -188,6 +188,14 @@ describe("the pane", () => {
 		goal.set({ ...goal.value, status: "paused", reason: "raised" });
 		await waitFor(() => assert.match(words(), /The limit was raised\./));
 		assert.doesNotMatch(words(), /used up/);
+
+		// Also where only its limits change: a blocked goal over its limit stays blocked as that is raised.
+		goal.set({ ...goal.value, status: "blocked", reason: "agent" });
+		await waitFor(() => assert.match(words(), /needs something from a person/));
+		await on.user.click(button("Resume")!);
+		await waitFor(() => assert.match(words(), /The token limit is used up: raise or clear it first\./));
+		goal.set({ ...goal.value, limits: { ...goal.value.limits, tokens: 90_000 } });
+		await waitFor(() => assert.doesNotMatch(words(), /used up/));
 	});
 
 	it("Stop asks first, and a stopped goal offers a new one", async () => {

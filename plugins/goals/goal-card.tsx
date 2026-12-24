@@ -177,13 +177,14 @@ function Controls({ held }: { readonly held: HeldGoal }) {
 	const { t } = useMessages(messages);
 	const action = useAction(held);
 	const [editing, setEditing] = useState(false);
-	/** The status the last press found: what was refused then says nothing of the goal once that changed. */
-	const [pressedIn, setPressedIn] = useState<GoalView["status"]>();
+	/** Where the goal stood at the last press: what was refused then says nothing of it once that changed. */
+	const [pressedAt, setPressedAt] = useState<string>();
 	const steer = held.can.steer;
 	const { goal } = held.data;
 	if (steer === undefined || !unfinished(goal.status)) return null;
+	const standing = JSON.stringify([goal.status, goal.limits]);
 	const press = (call: Parameters<typeof action.run>[0]) => {
-		setPressedIn(goal.status);
+		setPressedAt(standing);
 		return action.run(call);
 	};
 	if (editing) return <EditForm goal={goal} held={held} onClose={() => setEditing(false)} />;
@@ -222,7 +223,7 @@ function Controls({ held }: { readonly held: HeldGoal }) {
 					{t("edit")}
 				</Button>
 			</div>
-			<ErrorLine text={pressedIn === goal.status ? action.error : undefined} />
+			<ErrorLine text={pressedAt === standing ? action.error : undefined} />
 		</div>
 	);
 }
