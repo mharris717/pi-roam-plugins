@@ -1,0 +1,352 @@
+.view {
+	container-type: inline-size;
+	display: flex;
+	flex-direction: column;
+	gap: var(--semantic-dimension-space-gap-medium);
+	block-size: 100%;
+	min-block-size: 0;
+	padding: var(--semantic-dimension-space-padding-medium);
+	box-sizing: border-box;
+	overflow: auto;
+	color: var(--semantic-color-text-primary);
+	font: var(--semantic-typography-ui-primary);
+}
+
+.bar,
+.rowTop {
+	display: flex;
+	align-items: center;
+	justify-content: space-between;
+	gap: var(--semantic-dimension-space-gap-small);
+}
+
+.bar {
+	flex-wrap: wrap;
+}
+
+.tools,
+.actions {
+	display: flex;
+	flex-wrap: wrap;
+	align-items: center;
+	gap: var(--semantic-dimension-space-gap-small);
+}
+
+/* The file pane's viewer: the message fills what its head leaves. */
+.viewer {
+	display: flex;
+	flex-direction: column;
+	gap: var(--semantic-dimension-space-gap-medium);
+	box-sizing: border-box;
+	block-size: 100%;
+	min-inline-size: 0;
+	padding: var(--semantic-dimension-space-padding-medium);
+	overflow: auto;
+	color: var(--semantic-color-text-primary);
+	font: var(--semantic-typography-ui-primary);
+}
+
+.frame {
+	flex: 1 0 auto;
+	inline-size: 100%;
+	block-size: 28rem;
+	border: var(--semantic-dimension-border-width-default) solid var(--semantic-color-border-secondary);
+	border-radius: var(--semantic-dimension-radius-small);
+	/* Mail is written for a white page, in the dark theme too. */
+	background: white;
+	color-scheme: light;
+}
+
+/* The list beside the message; in a narrow pane one at a time. */
+.inbox {
+	display: grid;
+	grid-template-columns: minmax(16rem, 24rem) minmax(0, 1fr);
+	flex: 1;
+	gap: var(--semantic-dimension-space-gap-large);
+	min-block-size: 0;
+}
+
+.inbox[data-dropping] {
+	outline: var(--semantic-dimension-border-width-focus-ring) dashed var(--semantic-color-focus-ring);
+}
+
+.listPane,
+.messagePane {
+	display: flex;
+	flex-direction: column;
+	gap: var(--semantic-dimension-space-gap-small);
+	min-inline-size: 0;
+	min-block-size: 0;
+	overflow: auto;
+}
+
+.messagePane {
+	padding-inline-start: var(--semantic-dimension-space-padding-large);
+	border-inline-start: var(--semantic-dimension-border-width-default) solid var(--semantic-color-border-secondary);
+}
+
+.back {
+	display: none;
+}
+
+@container (max-width: 44rem) {
+	.inbox {
+		display: block;
+		flex: none;
+	}
+
+	.listPane,
+	.messagePane {
+		overflow: visible;
+	}
+
+	.messagePane {
+		display: none;
+		padding: 0;
+		border: 0;
+	}
+
+	.inbox[data-open] > .listPane {
+		display: none;
+	}
+
+	.inbox[data-open] > .messagePane {
+		display: flex;
+	}
+
+	.back {
+		display: block;
+	}
+}
+
+.search {
+	flex: 1 1 10rem;
+	min-inline-size: 0;
+}
+
+.select {
+	box-sizing: border-box;
+	block-size: var(--semantic-dimension-size-medium);
+	min-inline-size: 0;
+	max-inline-size: 100%;
+	padding-inline: var(--semantic-dimension-space-control-padding-inline-small);
+	border: var(--semantic-dimension-border-width-default) solid var(--semantic-color-border-edge);
+	border-radius: var(--semantic-dimension-radius-small);
+	background: var(--semantic-color-background-fill-secondary);
+	color: var(--semantic-color-text-primary);
+	font: var(--semantic-typography-ui-primary);
+}
+
+.select:disabled {
+	cursor: not-allowed;
+	opacity: var(--semantic-number-opacity-disabled);
+}
+
+.select:focus-visible,
+.row:focus-visible,
+.outbound > summary:focus-visible {
+	outline: var(--semantic-dimension-border-width-focus-ring) solid var(--semantic-color-focus-ring);
+	outline-offset: calc(-1 * var(--semantic-dimension-border-width-focus-ring));
+}
+
+.list {
+	margin: 0;
+	padding: 0;
+	list-style: none;
+}
+
+.row {
+	display: flex;
+	flex-direction: column;
+	gap: var(--semantic-dimension-space-gap-xx-small);
+	inline-size: 100%;
+	padding: var(--semantic-dimension-space-padding-small);
+	border: 0;
+	border-block-end: var(--semantic-dimension-border-width-default) solid var(--semantic-color-border-secondary);
+	background: none;
+	color: inherit;
+	font: inherit;
+	text-align: start;
+	cursor: pointer;
+}
+
+.row:hover {
+	background: var(--semantic-color-background-fill-ghost-neutral-hover);
+}
+
+.row[aria-current] {
+	background: var(--semantic-color-background-fill-secondary);
+}
+
+.row[data-status="new"] .sender,
+.row[data-status="new"] .rowSubject {
+	font-weight: 600;
+}
+
+.sender,
+.rowSubject,
+.snippet {
+	overflow: hidden;
+	text-overflow: ellipsis;
+	white-space: nowrap;
+}
+
+.rowTop > .quiet {
+	flex: none;
+}
+
+.snippet,
+.quiet,
+.label {
+	color: var(--semantic-color-text-secondary);
+	font: var(--semantic-typography-ui-secondary);
+}
+
+.quiet,
+.label,
+.warning,
+.failure,
+.subject,
+.accountName {
+	margin: 0;
+}
+
+.nothing {
+	display: flex;
+	flex-direction: column;
+	align-items: center;
+	gap: var(--semantic-dimension-space-gap-x-small);
+	padding: var(--semantic-dimension-space-padding-x-large);
+	text-align: center;
+}
+
+.message,
+.compose,
+.outbox,
+.settings,
+.approval,
+.draftText,
+.note,
+.files {
+	display: flex;
+	flex-direction: column;
+	gap: var(--semantic-dimension-space-gap-medium);
+	min-inline-size: 0;
+}
+
+.compose,
+.outbox {
+	inline-size: 100%;
+	max-inline-size: 48rem;
+}
+
+.subject {
+	font: var(--semantic-typography-heading-app-6);
+	overflow-wrap: anywhere;
+}
+
+.headers {
+	display: flex;
+	flex-direction: column;
+	gap: var(--semantic-dimension-space-gap-xx-small);
+	margin: 0;
+	font: var(--semantic-typography-ui-secondary);
+}
+
+.header {
+	display: grid;
+	grid-template-columns: 5rem minmax(0, 1fr);
+	gap: var(--semantic-dimension-space-gap-small);
+}
+
+.header > dt {
+	color: var(--semantic-color-text-secondary);
+}
+
+.header > dd {
+	margin: 0;
+	overflow-wrap: anywhere;
+}
+
+.words {
+	overflow-wrap: anywhere;
+	white-space: pre-wrap;
+}
+
+.warning,
+.failure {
+	padding: var(--semantic-dimension-space-padding-small);
+	border-radius: var(--semantic-dimension-radius-small);
+	background: var(--semantic-color-background-fill-secondary-warning);
+	font: var(--semantic-typography-ui-secondary);
+	overflow-wrap: anywhere;
+}
+
+.failure {
+	background: var(--semantic-color-background-fill-secondary-negative);
+	color: var(--semantic-color-text-on-secondary-fill-negative);
+}
+
+.files,
+.field {
+	gap: var(--semantic-dimension-space-gap-xx-small);
+}
+
+.file {
+	justify-content: space-between;
+	max-inline-size: 28rem;
+}
+
+.fileName {
+	overflow: hidden;
+	text-overflow: ellipsis;
+}
+
+.outbound {
+	display: flex;
+	flex-direction: column;
+	gap: var(--semantic-dimension-space-gap-medium);
+	padding: var(--semantic-dimension-space-padding-medium);
+	border: var(--semantic-dimension-border-width-default) solid var(--semantic-color-border-secondary);
+	border-radius: var(--semantic-dimension-radius-medium);
+	background: var(--semantic-color-background-surface);
+}
+
+.outbound > summary {
+	display: flex;
+	flex-direction: column;
+	gap: var(--semantic-dimension-space-gap-xx-small);
+	cursor: pointer;
+}
+
+/* A closed card is only its summary: no gap for the words it hides. */
+details.outbound {
+	display: block;
+}
+
+.outbound[open] > summary {
+	padding-block-end: var(--semantic-dimension-space-padding-medium);
+}
+
+.past {
+	display: flex;
+	flex-direction: column;
+	gap: var(--semantic-dimension-space-gap-medium);
+}
+
+.field {
+	display: flex;
+	flex-direction: column;
+	min-inline-size: 0;
+}
+
+.pair,
+.formGrid {
+	display: grid;
+	grid-template-columns: repeat(auto-fit, minmax(min(12rem, 100%), 1fr));
+	gap: var(--semantic-dimension-space-gap-small);
+}
+
+.wide {
+	grid-column: 1 / -1;
+}

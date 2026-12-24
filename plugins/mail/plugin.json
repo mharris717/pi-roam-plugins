@@ -1,0 +1,10 @@
+{
+	"$schema": "https://pi.dev/schemas/pi-roam-plugin.schema.json",
+	"name": "rcarmo.mail",
+	"version": "0.1.0",
+	"title": "Mail",
+	"description": "Read .eml files, triage and file mail from IMAP or Microsoft 365, and send drafts only after a person approves them.",
+	"icon": "inbox",
+	"requires": ["pi.auth", "pi.files", "pi.harness", "pi.secrets", "pi.sessions", "pi.things"],
+	"default": "off"
+}
