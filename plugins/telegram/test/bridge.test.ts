@@ -12,6 +12,8 @@ import {
 	BACKGROUND_CONTEXT as context,
 	type PiRoamPrincipal,
 	type Reference,
+	Request,
+	RequestInbox,
 	type SessionId,
 	sessionOf,
 	until,
@@ -20,6 +22,7 @@ import {
 	withTicks,
 } from "@earendil-works/pi-roam/v1";
 import { Project } from "@earendil-works/pi-roam/v1/coding";
+import { INPUT_ENTRY } from "@earendil-works/pi-roam/v1/harness";
 import { FileVaultKind } from "@earendil-works/pi-roam/v1/secrets";
 import { makeThing, makeWorkspace, OneThing, Things } from "@earendil-works/pi-roam/v1/server";
 import { AgentConversation, AgentKind, SessionControl, SessionWorkspace } from "@earendil-works/pi-roam/v1/sessions";
@@ -37,8 +40,9 @@ import {
 	within,
 } from "@earendil-works/pi-roam/v1/testing";
 import { TelegramBot, type TelegramBotId } from "../contract.ts";
+import { questionOf } from "../outbound.ts";
 import type { LinkKey } from "../store.ts";
-import { Askers, answerOf, askersAt, type Entry, FromChat, type Message } from "../transcript.ts";
+import { AskerSearch, Askers, answerOf, type Entry, FromChat, type Message, type Reading } from "../transcript.ts";
 import { type Call, type FakeTelegram, fakeTelegram, TOKEN } from "./fake-telegram.ts";
 
 const ROOT = fileURLToPath(new URL("../", import.meta.url));
@@ -465,15 +469,15 @@ describe("a run stopped before it answered", () => {
 		});
 		const read = {
 			entries: async () => ({ items: [from(8, 1), from(9, 2)], more: false }),
-		} as unknown as Parameters<typeof askersAt>[0];
+		} as unknown as Reading;
 		const both = [1, 2].map((chat) => ({ bot: "bot" as LinkKey["bot"], chat, topic: 0 }));
 		await asServer(async (ctx) => {
-			const steered = await askersAt(read, { over: 0 }, ctx);
+			const steered = await new AskerSearch(read, []).at(undefined, ctx);
 			assert.deepEqual(
 				both.map((key) => steered.include(key)),
 				[true, true],
 			);
-			const asked = await askersAt(read, { over: 8 }, ctx);
+			const asked = await new AskerSearch(read, [8]).at(undefined, ctx);
 			assert.deepEqual(
 				both.map((key) => asked.include(key)),
 				[false, true],
@@ -567,6 +571,184 @@ describe("a session linked to two chats", () => {
 		await soon("allowed again", textIs("For Ann again."));
 		assert.deepEqual(to("For nobody."), []);
 	});
+
+	it("answers whoever a question was asked for, once it is answered in Pi Roam", async () => {
+		const question = callAnswer("codemode", {
+			code: 'return tools.pi__things__workspace__ask({ question: "Which colour?" });',
+		});
+		const session = await sessionSaying([question, "I asked.", "For the team.", "Red, Ann."]);
+		await listening();
+		await linked(session);
+		await linked(session, FORUM, 7);
+		telegram.write({ chat: PRIVATE, from: ANN, text: "paint it" });
+		await soon("asked", textIs("I asked."));
+		await idle(session);
+		telegram.write({ chat: FORUM, from: ANN, message_thread_id: 7, is_topic_message: true, text: "ours" });
+		await soon("the team's", textIs("For the team."));
+		await idle(session);
+		await as(owner, async (ctx) => {
+			const inbox = await ctx.get(RequestInbox, {});
+			const [row] = (await inbox.page({ closed: false, limit: 10 }, ctx)).rows;
+			const request = await ctx.get(Request, { request: row!.request });
+			await withTicks(request, "respond")!.answer({ answer: { text: "Red" } }, ctx);
+		});
+		await soon("the answer to Ann", textIs("Red, Ann."));
+		await idle(session);
+		const told = telegram.sent().filter(({ body }) => body.text === "Red, Ann.");
+		assert.deepEqual(
+			told.map(({ body }) => body.chat_id),
+			[PRIVATE.id],
+		);
+	});
+});
+
+describe("who an answer is for", () => {
+	const key = (chat: number) => ({ bot: "bot" as LinkKey["bot"], chat, topic: 0 });
+	const [ann, bob] = [1, 2];
+	const chats = [ann, bob, -3];
+	const input = (author: object, more: object = {}) => ({ kind: INPUT_ENTRY, data: { author, ...more } });
+	const from = (chat: number) => ({
+		kind: FromChat.kind,
+		data: {
+			harness: "drawn",
+			author: { kind: "plugin", plugin: "rcarmo.telegram", name: "Someone" },
+			drawn: key(chat),
+		},
+	});
+	const says = {
+		kind: "pi.assistant",
+		model: [{ role: "assistant", stopReason: "stop", content: [{ type: "text", text: "Done." }] }],
+	};
+	const card = (request: string) => ({ kind: "pi.things.request", data: { request, toolCall: "s/c1" } });
+	const settled = (request: string) => ({ kind: "pi.things.request-status", data: { request, status: "resolved" } });
+	const tool = { kind: "pi.tool-result", model: [{ role: "toolResult", content: [] }] };
+	const script = (...calls: object[]) => ({
+		kind: "pi.tool-result",
+		model: [
+			{
+				role: "toolResult",
+				details: { calls: calls.map((call, id) => ({ id, status: "ok", ...call })) },
+				content: [],
+			},
+		],
+	});
+	const spawn = (conversation: string) =>
+		script({ name: "pi__subagents__tools__spawn", args: "{", subject: { conversation } });
+	const send = (args: string) => script({ name: "pi__subagents__tools__send", args });
+	const report = (conversation: string, name = "helper") =>
+		input({ kind: "subagent", conversation, name, outcome: "answered" });
+	const note = (conversation: string) => input({ kind: "conversation", conversation, name: "helper" });
+
+	/** The chats told what the agent says after `entries`, numbered from 1; `overs`: the ends of runs stopped there. */
+	async function told(entries: readonly object[], overs: readonly number[] = []) {
+		let reads = 0;
+		const all = entries.map((entry, at) => ({ id: at + 1, ...entry })) as Entry[];
+		const read = {
+			entries: async ({ maxEntry = all.length, limit = 100 }: { maxEntry?: number; limit?: number }) => {
+				reads++;
+				return { items: all.slice(Math.max(0, maxEntry - limit), maxEntry), more: maxEntry > limit };
+			},
+		} as unknown as Reading;
+		const askers = await asServer((ctx) => new AskerSearch(read, overs).at(undefined, ctx));
+		return { chats: chats.filter((chat) => askers.include(key(chat))), reads };
+	}
+	const check = async (expected: readonly number[], entries: readonly object[], overs?: readonly number[]) =>
+		assert.deepEqual((await told(entries, overs)).chats, expected);
+
+	it("is everyone for what a person or another plugin wrote in Pi Roam", async () => {
+		await check(chats, [from(ann), says, input({ kind: "person", person: "p", name: "Pat" })]);
+		await check(chats, [from(ann), says, input({ kind: "plugin", plugin: "rcarmo.scheduler", name: "Scheduler" })]);
+	});
+
+	it("is nobody where it can't be told who asked", async () => {
+		await check([], [from(ann), says, settled("gone")]);
+		await check([], [from(ann), says, { kind: "pi.things.elevation-ended", data: { kind: "elevation" } }]);
+		await check([], [from(ann), says, report("9")]);
+		await check([], [from(ann), says, card("late"), settled("late")]);
+		await check([], [from(ann), says, input({ kind: "agent", session: "other", name: "Other" })]);
+	});
+
+	it("leaves out whoever's run was stopped before a word, also when others were stopped since", async () => {
+		const entries = [from(ann), from(bob), card("r"), says, from(ann), says, settled("r")];
+		await check([bob], entries, [1]);
+		await check([bob], entries, [1, 5]);
+	});
+
+	it("finds who asked at the start of a long run", async () => {
+		const long = Array.from({ length: 700 }, () => tool);
+		await check([ann], [from(ann), ...long, card("r"), says, from(bob), says, settled("r")]);
+		await check([], [from(ann), ...long, ...long, ...long, ...long, ...long, ...long, card("r"), says, settled("r")]);
+	});
+
+	it("is whoever had the agent give another one the work", async () => {
+		await check([ann], [from(ann), spawn("9"), says, from(bob), says, report("9")]);
+		await check([ann], [from(ann), spawn("9"), says, from(bob), spawn("8"), says, note("9")]);
+		await check(
+			[bob],
+			[from(ann), spawn("9"), says, report("9"), says, from(bob), send('{"to":"helper"}'), says, report("9")],
+		);
+		await check([ann], [from(ann), spawn("9"), says, from(bob), send('{"to":"else"}'), says, report("9")]);
+		const other = { name: "pi__agent_to_agent__messages__send", args: '{"session":"other","message":"cut' };
+		const agent = input({ kind: "agent", session: "other", name: "Other" });
+		await check([ann], [from(ann), script(other), says, from(bob), says, agent]);
+	});
+
+	it("is nobody where a helper's open work came from different chats, until it wrote", async () => {
+		const shared = [from(ann), spawn("9"), says, from(bob), send('{"to":"helper"}'), says, report("9")];
+		await check([], shared);
+		await check([bob], [...shared, says, from(bob), send('{"to":"helper"}'), says, report("9")]);
+		// A note that another session's agent never answered.
+		const tell = script({ name: "pi__agent_to_agent__messages__send", args: '{"session":"other","message":"x"}' });
+		const agent = input({ kind: "agent", session: "other", name: "Other" });
+		const noted = [from(ann), tell, says, from(bob), tell, says, agent];
+		await check([], noted);
+		await check([bob], [...noted, says, from(bob), tell, says, agent]);
+		await check([ann], [from(ann), tell, says, from(ann), tell, says, agent]);
+	});
+
+	it("leaves out work whose answer a script waited for", async () => {
+		const asks = (name: string, args: string) => script({ name, args, subject: { conversation: "9" } });
+		const bobs = [says, from(bob), send('{"to":"helper","message":"x"}'), says, report("9")];
+		const spawned = "pi__subagents__tools__spawn";
+		await check([bob], [from(ann), asks(spawned, '{"name":"helper","task":"x","wait":true}'), ...bobs]);
+		await check([bob], [from(ann), asks(spawned, '{"name":"helper","task":"x","once":true}'), ...bobs]);
+		await check([bob], [from(ann), send('{"to":"helper","message":"x","wait":true}'), ...bobs]);
+		// Cut before it says so: it may still be answered.
+		await check([], [from(ann), asks(spawned, '{"name":"helper","task":"x'), ...bobs]);
+		await check([], [from(ann), asks(spawned, '{"name":"helper","task":"say \\"wait\\":true"}'), ...bobs]);
+	});
+
+	it("is told from a cut call that gave work to someone else", async () => {
+		await check(
+			[ann],
+			[from(ann), spawn("9"), send('{"to":"else","message":"a \\"to\\":\\"helper\\" cut'), says, report("9")],
+		);
+		const asks = (session: string) => ({
+			name: "pi__agent_to_agent__messages__send",
+			args: `{"session":"${session}","message":"cut`,
+		});
+		const agent = (session: string) => input({ kind: "agent", session, name: "Other" });
+		await check([ann], [from(ann), script(asks("one"), asks("two")), says, agent("one")]);
+		await check([ann], [from(ann), script(asks("one"), asks("two")), says, agent("two")]);
+	});
+
+	it("is nobody where a cut call doesn't say whom it gave the work", async () => {
+		await check([], [from(ann), spawn("9"), says, from(bob), send('{"message":"a long'), says, report("9")]);
+	});
+
+	it("takes no more reads with each round of requests than the round before", async () => {
+		const rounds = (count: number) => {
+			const entries: object[] = [from(ann)];
+			for (let round = 0; round < count; round++) {
+				if (round > 0) entries.push(settled(`a${round - 1}`), settled(`b${round - 1}`));
+				entries.push(card(`a${round}`), card(`b${round}`), says);
+			}
+			return [...entries, settled(`a${count - 1}`)];
+		};
+		const { chats: asked, reads } = await told(rounds(20));
+		assert.deepEqual(asked, [ann]);
+		assert.ok(reads < 150, `${reads} reads`);
+	});
 });
 
 describe("an answer with no words", () => {
@@ -598,7 +780,7 @@ describe("an answer with no words", () => {
 			model: [{ role: "assistant", stopReason: "error", content: [] }],
 		};
 		const askers = new Askers();
-		assert.ok(askers.include(key(1)));
+		assert.ok(!askers.include(key(1)), "nobody asked yet");
 		askers.add(asked(1));
 		askers.add(failed);
 		assert.deepEqual([askers.include(key(1)), askers.include(key(2))], [true, false]);
@@ -872,6 +1054,48 @@ describe("while the agent works", () => {
 		telegram.write({ chat: PRIVATE, from: ANN, text: "paint it" });
 		await soon("the answer", textIs("I asked."));
 		await soon("the question", textIs("The agent asks: Which colour?\n\n• Red\n• Blue\n\nWrite your answer here."));
+	});
+});
+
+describe("a question a script asked", () => {
+	it("is told in its own words, whether its card came before the script's result or after", async () => {
+		const card = (id: number) => ({ id, kind: "pi.things.request", data: { request: "r", toolCall: "s/c1" } });
+		const result = (id: number, question = "Which colour?"): Entry => ({
+			id,
+			kind: "pi.tool-result",
+			model: [
+				{
+					role: "toolResult",
+					toolCallId: "s",
+					details: {
+						calls: [{ id: 1, name: "pi__things__workspace__ask", args: JSON.stringify({ question }) }],
+					},
+					content: [],
+				},
+			],
+		});
+		const call = (id: number): Entry => ({
+			id,
+			kind: "pi.assistant",
+			model: [{ role: "assistant", content: [{ type: "toolCall", id: "s", name: "codemode" }] }],
+		});
+		for (const entries of [
+			[result(1), card(2)],
+			[card(1), result(2)],
+			// A model server that uses the same id for each of its messages' calls.
+			[call(1), result(2, "Which size?"), card(3), call(4), card(5), result(6)],
+			[call(1), result(2, "Which size?"), card(3), call(4), result(5), card(6)],
+		]) {
+			const read = {
+				entries: async ({ minEntry = 0, maxEntry = 9 }: { minEntry?: number; maxEntry?: number }) => ({
+					items: entries.filter(({ id }) => id >= minEntry && id <= maxEntry),
+					more: false,
+				}),
+			} as unknown as Parameters<typeof questionOf>[0];
+			const asked = entries.findLast(({ kind }) => kind === "pi.things.request")!;
+			const text = await asServer((ctx) => questionOf(read, asked, ctx));
+			assert.match(text, /^The agent asks: Which colour\?/);
+		}
 	});
 });
 

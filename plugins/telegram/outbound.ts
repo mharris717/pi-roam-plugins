@@ -30,13 +30,14 @@ import { accessOf, locationOf, newestEntry } from "./session.ts";
 import { hears, type LinkKey, type LinkRow } from "./store.ts";
 import {
 	type Answer,
+	AskerSearch,
 	Askers,
 	answerOf,
-	askersAt,
 	type Call,
 	type Entry,
 	type EntryId,
 	type Message,
+	REQUEST,
 	type Reading,
 	readingOf,
 } from "./transcript.ts";
@@ -177,7 +178,8 @@ async function deliver(
 		// What is said while the chat isn't heard never goes there, not even once it is again.
 		const heard = row !== null && hears(row, key.chat);
 		// An input may have been read already, by a look that came before its run began.
-		let askers = await askersAt(read, { at: link.entry, over: link.over }, ctx);
+		const search = new AskerSearch(read, link.overs);
+		let askers = await search.at(link.entry, ctx);
 		let images: ImageReference[] = [];
 		let cursor = link.entry;
 		for (;;) {
@@ -187,7 +189,7 @@ async function deliver(
 			);
 			for (const entry of items as readonly Entry[]) {
 				cursor = Math.max(cursor, entry.id);
-				askers.add(entry);
+				await search.takeIn(askers, entry, ctx);
 				if (entry.kind === REQUEST) {
 					if (!heard || !askers.include(key)) continue;
 					const text = await questionOf(read, entry, ctx);
@@ -235,28 +237,30 @@ async function deliver(
 	}
 }
 
-/** A request to people that the agent made (a question, an approval), as the transcript keeps it. */
-const REQUEST = "pi.things.request";
-
 /** The harness's tool that asks people in the session a question. */
 const ASK = /(^|__)ask$/;
 
-/** How far before a request its call is looked for, in entries. */
+/** How far before and after a request its call is looked for, in entries. */
 const CALL_WITHIN = 50;
 
 /**
  * What the chat is told of a request: a question's own words, which a message here answers as well; of any other, or of
  * one put to certain people, only that it waits in Pi Roam.
  */
-async function questionOf(
+export async function questionOf(
 	read: Pick<Reading, "entries">,
 	{ id, data }: Entry,
 	ctx: Ctx<PiRoamPrincipal>,
 ): Promise<string> {
 	const call = (data as { readonly toolCall?: unknown } | undefined)?.toolCall;
-	const { items } = await read.entries({ maxEntry: id as EntryId, order: "descending", limit: CALL_WITHIN }, ctx);
-	const messages = (items as readonly Entry[]).flatMap(({ model }) => model ?? []);
-	const asked = typeof call === "string" ? callOf(messages, call) : undefined;
+	// A script's result may come after the request's card, which is placed on its own.
+	const near = [
+		{ maxEntry: id as EntryId, order: "descending", limit: CALL_WITHIN },
+		{ minEntry: (id + 1) as EntryId, order: "ascending", limit: CALL_WITHIN },
+	] as const;
+	const pages = await Promise.all(near.map((query) => read.entries(query, ctx)));
+	const [before, after] = pages.map(({ items }) => items as readonly Entry[]);
+	const asked = typeof call === "string" ? callOf(before!, after!, call) : undefined;
 	const input = asked?.input as { question?: unknown; choices?: unknown; to?: unknown } | null | undefined;
 	if (asked === undefined || !ASK.test(asked.name) || typeof input?.question !== "string" || input.to !== undefined)
 		return replies.asksInRoam;
@@ -264,22 +268,30 @@ async function questionOf(
 	return replies.asks(input.question, choices).slice(0, MAX_TEXT);
 }
 
-/** Call `id` among `messages`: the model's own, or one a script made (`<script's call>/c<number>`), kept in its result. */
+/**
+ * Call `id` of the run that raised a request, whose entries `before` its card and `after` it are given: the model's
+ * own, or one a script made (`<script's call>/c<number>`), kept in its result. Some model servers use the same ids
+ * again and again, so it is looked for from the newest message that made a call of that id on.
+ */
 function callOf(
-	messages: readonly Message[],
+	before: readonly Entry[],
+	after: readonly Entry[],
 	id: string,
 ): { readonly name: string; readonly input: unknown } | undefined {
 	const [, script, number] = /^(.+)\/c(\d+)$/.exec(id) ?? [];
-	for (const { content, toolCallId, details } of messages) {
-		if (script !== undefined && toolCallId === script) {
-			const nested = details?.calls?.find((call) => call.id === Number(number));
-			return nested === undefined ? undefined : { name: nested.name, input: parsed(nested.args) };
-		}
-		if (typeof content === "string") continue;
-		const own = content.find((part): part is Call => part.type === "toolCall" && "id" in part && part.id === id);
-		if (own !== undefined) return { name: own.name, input: own.arguments };
+	const made = ({ content }: Message) =>
+		typeof content === "string"
+			? undefined
+			: content.find((part): part is Call => part.type === "toolCall" && "id" in part && part.id === (script ?? id));
+	const start = before.findLastIndex((entry) => entry.model?.some(made) || answerOf(entry) !== undefined);
+	const messages = [...before.slice(Math.max(start, 0)), ...after].flatMap(({ model }) => model ?? []);
+	if (script === undefined) {
+		const own = messages.map(made).find((call) => call !== undefined);
+		return own === undefined ? undefined : { name: own.name, input: own.arguments };
 	}
-	return undefined;
+	const result = messages.find(({ toolCallId }) => toolCallId === script);
+	const nested = result?.details?.calls?.find((call) => call.id === Number(number));
+	return nested === undefined ? undefined : { name: nested.name, input: parsed(nested.args) };
 }
 
 /** A script's call's arguments; none when they were cut to be kept. */

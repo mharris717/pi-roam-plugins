@@ -1,5 +1,9 @@
 # Changelog
 
+## [0.1.1] - 2026-12-24
+
+- Fixed reminders about a question that was already answered with a message, from a Telegram chat or in the session: they stop once someone writes to the agent after it asked. A scheduled prompt or another plugin's message doesn't stop them. Approvals still remind until they are settled.
+
 ## [0.1.0] - 2026-12-23
 
 - Initial release of `rcarmo.notify` (`Notify`): notification channels (`rcarmo.notify.push`) that send Pushover, ntfy, Web Push, and webhook alerts when a session's run finishes or fails, or when an agent is waiting for an answer.

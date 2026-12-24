@@ -10,7 +10,7 @@ Phone, browser, and webhook alerts for Pi Roam sessions. A notification channel 
 - **Fan-out by place**: A channel covers every session in its workspace and below. Add several channels to send the same alert to more than one service, each with its own rules.
 - **Priority routing**: Failures and sessions that need you are high priority, finished runs are normal, and agents choose their own. Each channel can take everything, normal and high, or high only.
 - **Quiet hours**: Hold notifications back between two times on your own clock, with an option to let high priority through. One summary when they end says what you missed, agents' own notifications included.
-- **Reminders**: A session that still waits for an answer can remind you every 5 to 60 minutes, up to three times. Quiet hours put reminders off.
+- **Reminders**: A session that still waits for an answer can remind you every 5 to 60 minutes, up to three times. Quiet hours put reminders off. Reminders about a question also stop when someone writes to the agent after it asked, in the session or from a linked Telegram chat; the ones about an approval go on until it is settled.
 - **Skips short runs**: Finished runs say how long they took, and a channel can skip the ones under 30 seconds to 15 minutes.
 - **Skips what you are looking at**: Nothing is sent about a session you have open and used in the last two minutes.
 - **Agent notifications**: Agents call `rcarmo__notify__push__send` in Code Mode with a title, a message, and a priority. They learn whether it was sent or held back, and a channel takes at most 20 in 10 minutes.

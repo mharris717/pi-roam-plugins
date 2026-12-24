@@ -82,8 +82,8 @@ const LINK_COLUMNS = {
 	at: EpochMs,
 };
 
-/** A linked chat's or topic's row; `over`: the entry after which a run last failed or was stopped, 0: none. */
-export const LinkRow = obj({ ...LINK_COLUMNS, over: int(), problem: union([LinkProblem, nul()]) });
+/** A linked chat's or topic's row; `overs`: the entries after which runs failed or were stopped, the newest ones. */
+export const LinkRow = obj({ ...LINK_COLUMNS, overs: arr(int()), problem: union([LinkProblem, nul()]) });
 export type LinkRow = Static<typeof LinkRow>;
 
 /**
@@ -135,7 +135,10 @@ export const TelegramStore = telegramPlugin.local("store", {
 		link: method(LinkRow),
 		/** Takes a link away, and puts its chat among the unlinked ones. */
 		unlink: method(obj(LinkKey)),
-		/** Moves a link's cursor, unless the link names another session by now; clears its problem with `ok`. */
+		/**
+		 * Moves a link's cursor, unless the link names another session by now; clears its problem with `ok`. `over`: a run
+		 * failed or was stopped after that entry.
+		 */
 		advance: method(
 			obj({
 				...LinkKey,
@@ -176,7 +179,13 @@ export const LinksV1 = telegramPlugin.table("links", {
 });
 
 /** Version 2: the entry after which a run last failed or was stopped. */
-const Links = evolveTable(LinksV1, (t) => t.add("over", int({ default: 0 })));
+export const LinksV2 = evolveTable(LinksV1, (t) => t.add("over", int({ default: 0 })));
+
+/** Version 3: more than the last one of them. A row without them has its `over` alone, which nothing writes any more. */
+const Links = evolveTable(LinksV2, (t) => t.add("overs", opt(json(arr(int()), { version: 1 }))));
+
+/** The most ends of runs a link keeps. */
+const MAX_OVERS = 200;
 
 /** Serves `TelegramStore` on `host`. */
 export function serveStore(host: FacetHost<PiRoamPrincipal>): void {
@@ -189,9 +198,16 @@ export function serveStore(host: FacetHost<PiRoamPrincipal>): void {
 		});
 		const linkOf = ({
 			problem,
+			over,
+			overs = over === 0 ? [] : [over],
 			...row
-		}: Omit<LinkRow, "problem"> & { problem?: LinkProblem | undefined }): LinkRow => ({
+		}: Omit<LinkRow, "problem" | "overs"> & {
+			problem?: LinkProblem | undefined;
+			over: number;
+			overs?: readonly number[] | undefined;
+		}): LinkRow => ({
 			...row,
+			overs: [...overs],
 			problem: problem ?? null,
 		});
 		return {
@@ -376,7 +392,7 @@ export function serveStore(host: FacetHost<PiRoamPrincipal>): void {
 							message: messages.message("tooManyLinks", MAX_LINKS),
 						});
 					}
-					tx.put(links, problem === null ? row : { ...row, problem });
+					tx.put(links, { ...row, over: 0, ...(problem === null ? {} : { problem }) });
 					tx.update(
 						bots,
 						{ bot },
@@ -414,7 +430,7 @@ export function serveStore(host: FacetHost<PiRoamPrincipal>): void {
 							conversation,
 							entry,
 							at,
-							...(over === undefined ? {} : { over }),
+							...(over === undefined ? {} : { overs: [...linkOf(row).overs, over].slice(-MAX_OVERS) }),
 							...(ok === true ? { problem: undefined } : {}),
 						},
 					);

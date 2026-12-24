@@ -27,46 +27,55 @@ import { callerKey, openNodeSqliteDatabase } from "@earendil-works/pi-roam/v1/se
 import { ids } from "@earendil-works/pi-roam/v1/testing";
 import { TelegramBot } from "../contract.ts";
 import { telegramPlugin } from "../plugin.ts";
-import { LinksV1, serveStore, TelegramStore } from "../store.ts";
+import { LinksV1, LinksV2, serveStore, TelegramStore } from "../store.ts";
 
-it("keeps the links version 1 wrote", async () => {
-	const folder = await mkdtemp(join(tmpdir(), "telegram-store-"));
-	const path = join(folder, "store.db");
-	const key = { bot: ids.thing("b", TelegramBot), chat: 501, topic: 0 };
-	const row = {
-		...key,
-		title: "Ann Lee",
-		session: ids.workspace("s") as unknown as SessionId,
-		by: ids.person("ann") as PersonId,
-		conversation: "main" as ConversationKey,
-		entry: 12,
-		at: 1 as EpochMs,
-	};
-	const OldStore = telegramPlugin.local("store", { version: 1, params: {}, members: { fill: method(obj({})) } });
-	const old = defineFacet((host: FacetHost<PiRoamPrincipal>) => {
-		host.serve(OldStore, (_params, self) => {
-			const links = self.table(LinksV1);
-			return {
-				fill: (_args, ctx) =>
-					self.tx(async (tx) => {
-						tx.put(links, row);
-						return null;
-					}, ctx),
-			};
+for (const [version, OldLinks, over] of [
+	[1, LinksV1, []],
+	[2, LinksV2, [9]],
+] as const)
+	it(`keeps the links version ${version} wrote`, async () => {
+		const folder = await mkdtemp(join(tmpdir(), "telegram-store-"));
+		const path = join(folder, "store.db");
+		const key = { bot: ids.thing("b", TelegramBot), chat: 501, topic: 0 };
+		const row = {
+			...key,
+			title: "Ann Lee",
+			session: ids.workspace("s") as unknown as SessionId,
+			by: ids.person("ann") as PersonId,
+			conversation: "7" as ConversationKey,
+			entry: 12,
+			at: 1 as EpochMs,
+		};
+		const OldStore = telegramPlugin.local("store", { version: 1, params: {}, members: { fill: method(obj({})) } });
+		const old = defineFacet((host: FacetHost<PiRoamPrincipal>) => {
+			host.serve(OldStore, (_params, self) => {
+				const links = self.table(OldLinks as typeof LinksV2);
+				return {
+					fill: (_args, ctx) =>
+						self.tx(async (tx) => {
+							tx.put(links, { ...row, ...(over.length > 0 ? { over: over[0] } : {}) } as typeof row & {
+								over: number;
+							});
+							return null;
+						}, ctx),
+				};
+			});
 		});
+		try {
+			await on(path, old, async (host) => {
+				await (await host.get(OldStore, {}, context)).fill({}, context);
+			});
+			await on(path, defineFacet(serveStore), async (host) => {
+				const store = await host.get(TelegramStore, {}, context);
+				assert.deepEqual(await store.linkAt(key, context), { ...row, overs: [...over], problem: null });
+				const { title: _title, by: _by, ...cursor } = row;
+				for (const stopped of [12, 15]) await store.advance({ ...cursor, over: stopped }, context);
+				assert.deepEqual((await store.linkAt(key, context))?.overs, [...over, 12, 15]);
+			});
+		} finally {
+			await rm(folder, { recursive: true });
+		}
 	});
-	try {
-		await on(path, old, async (host) => {
-			await (await host.get(OldStore, {}, context)).fill({}, context);
-		});
-		await on(path, defineFacet(serveStore), async (host) => {
-			const store = await host.get(TelegramStore, {}, context);
-			assert.deepEqual(await store.linkAt(key, context), { ...row, over: 0, problem: null });
-		});
-	} finally {
-		await rm(folder, { recursive: true });
-	}
-});
 
 /** A host on the store file at `path` with `facet` loaded, for `work`; closed after it. */
 async function on(path: string, facet: Facet<PiRoamPrincipal>, work: (host: Host<PiRoamPrincipal>) => Promise<void>) {
