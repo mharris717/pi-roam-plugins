@@ -47,6 +47,7 @@ For declarative configuration in `pi.json`:
 | <picture><source media="(prefers-color-scheme: dark)" srcset="assets/icons/dark/powertoys.svg" /><img src="assets/icons/light/powertoys.svg" width="32" height="32" alt="PowerToys" /></picture> | [`powertoys`](plugins/powertoys/) | `rcarmo.powertoys` | `0.2.2` | Opt-in UX enhancements: resizable compose box, solo Invite-chip hiding, and live contextual browser titles. |
 | <picture><source media="(prefers-color-scheme: dark)" srcset="assets/icons/dark/office.svg" /><img src="assets/icons/light/office.svg" width="32" height="32" alt="Office" /></picture> | [`office`](plugins/office/) | `rcarmo.office` | `0.1.0` | Word, Excel, OpenDocument, PowerPoint, and CSV viewers in the File pane, plus agent tools that read them and PDFs and write new Excel and Word files. |
 | <picture><source media="(prefers-color-scheme: dark)" srcset="assets/icons/dark/sample.svg" /><img src="assets/icons/light/sample.svg" width="32" height="32" alt="Sample counter" /></picture> | [`sample`](plugins/sample/) | `rcarmo.sample` | `0.1.5` | Starter reference plugin demonstrating a Pi Roam thing kind, live server state, React view, and automated tests. |
+| <picture><source media="(prefers-color-scheme: dark)" srcset="assets/icons/dark/goals.svg" /><img src="assets/icons/light/goals.svg" width="32" height="32" alt="Goals" /></picture> | [`goals`](plugins/goals/) | `rcarmo.goals` | `0.1.0` | Keeps a session's agent working towards a goal, turn after turn, within token, turn and time limits and with a no-progress stop. |
 
 ## Development
 
