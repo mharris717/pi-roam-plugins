@@ -1,14 +1,14 @@
 // The engine on a folder of its own, with the real ast-grep: what it finds, counts, cuts, refuses and writes.
 import assert from "node:assert/strict";
 import { execFile } from "node:child_process";
-import { chmod, mkdir, mkdtemp, readdir, readFile, rm, writeFile } from "node:fs/promises";
+import { chmod, mkdir, mkdtemp, readdir, readFile, rm, symlink, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, beforeEach, it } from "node:test";
 import { promisify } from "node:util";
 import { BACKGROUND_CONTEXT as context } from "@earendil-works/pi-roam/v1";
 import { NodeExecutionEnv } from "@earendil-works/pi-roam/v1/worker";
-import { applyRewrite, type Command, find, inspect } from "../engine.ts";
+import { applyRewrite, type Command, find, inspect, SHARED_FOLDERS } from "../engine.ts";
 import { withAstGrep } from "./ast-grep.ts";
 
 withAstGrep();
@@ -192,17 +192,40 @@ it("stops at a pattern that matches too much", async () => {
 const posix = { skip: process.platform === "win32" };
 const realProgram = async () => (await promisify(execFile)("sh", ["-c", "command -v ast-grep"])).stdout.trim();
 
-/** Runs `body` with a script named `name` first on the PATH, or `alone` on it. */
-async function withProgram(name: string, lines: string, body: () => Promise<void>, alone = false): Promise<void> {
-	const bin = join(folder, "bin");
-	await write(`bin/${name}`, `#!/bin/sh\n${lines}\n`);
-	await chmod(join(bin, name), 0o755);
+/** Writes a script named `name` into `folder`'s own `place`. */
+async function program(place: string, name: string, lines: string): Promise<void> {
+	await write(`${place}/${name}`, `#!/bin/sh\n${lines}\n`);
+	await chmod(join(folder, place, name), 0o755);
+}
+
+/** Runs `body` with a script named `name` first on the PATH. */
+async function withProgram(name: string, lines: string, body: () => Promise<void>): Promise<void> {
+	await program("bin", name, lines);
 	const path = process.env.PATH;
-	process.env.PATH = alone ? bin : `${bin}:${path}`;
+	process.env.PATH = `${join(folder, "bin")}:${path}`;
 	try {
 		await body();
 	} finally {
 		process.env.PATH = path;
+	}
+}
+
+/**
+ * Runs `body` as on a machine with no ast-grep but what the test puts in `folder`: its `bin` is the PATH, `folder` the
+ * home, and its profile gives a login shell only `login` (whatever this machine's /etc/profile says).
+ */
+async function onBareMachine(body: () => Promise<void>, login = "none"): Promise<void> {
+	const before = { PATH: process.env.PATH, HOME: process.env.HOME, SHELL: process.env.SHELL };
+	const shared = SHARED_FOLDERS.splice(0);
+	await write(".profile", `echo "Welcome to /this/ast-grep"\nPATH="${join(folder, login)}"\n`);
+	await mkdir(join(folder, "bin"), { recursive: true });
+	await symlink("/bin/sh", join(folder, "bin", "sh"));
+	Object.assign(process.env, { PATH: join(folder, "bin"), HOME: folder, SHELL: "/bin/sh" });
+	try {
+		await body();
+	} finally {
+		Object.assign(process.env, before);
+		SHARED_FOLDERS.push(...shared);
 	}
 }
 
@@ -243,61 +266,44 @@ it("asks a machine for its program once, and again when that is gone", posix, as
 	assert.equal(await read("calls"), "run\nrun\nrun\n");
 	await rm(join(folder, "bin"), { recursive: true });
 	const deprecated = `echo 'WARNING: \`sg\` is deprecated. Use \`ast-grep\` instead.' >&2\nexec "${real}" "$@"`;
-	await withProgram(
-		"sg",
-		deprecated,
-		async () => {
-			const found = await search();
-			assert.deepEqual([found.total, found.warnings], [1, []], "the banner is no warning about the pattern");
-			assert.match((await inspect(env, { code: "log(1)", language: "ts" }, 10, context)).tree, /^program /);
-		},
-		true,
-	);
+	await program("bin", "sg", deprecated);
+	await onBareMachine(async () => {
+		const found = await search();
+		assert.deepEqual([found.total, found.warnings], [1, []], "the banner is no warning about the pattern");
+		assert.match((await inspect(env, { code: "log(1)", language: "ts" }, 10, context)).tree, /^program /);
+	});
 	await search();
 });
 
 it("finds an ast-grep that only a login shell or an install folder has", posix, async () => {
 	const real = await realProgram();
-	const before = { PATH: process.env.PATH, HOME: process.env.HOME, SHELL: process.env.SHELL };
-	const search = async () => {
-		const found = await find(env, run(["--pattern=log($A)"]), 10, context);
-		return found.total;
-	};
-	const link = async (path: string) => {
-		await write(path, `#!/bin/sh\necho "$0" >> "${folder}/calls"\nexec "${real}" "$@"\n`);
-		await chmod(join(folder, path), 0o755);
-	};
+	const search = async () => (await find(env, run(["--pattern=log($A)"]), 10, context)).total;
+	const logged = `echo "$0" >> "${folder}/calls"\nexec "${real}" "$@"`;
 	await write("a.ts", "log(1);\n");
-	await link("odd/ast-grep");
-	await write(".profile", `echo "Welcome to /this/ast-grep"\nPATH="${folder}/odd:$PATH"\n`);
-	Object.assign(process.env, { PATH: "/usr/bin:/bin", HOME: folder, SHELL: "/bin/sh" });
-	try {
+	await program("odd", "ast-grep", logged);
+	await onBareMachine(async () => {
 		assert.equal(await search(), 1);
 		assert.match(await read("calls"), /odd\/ast-grep/);
 		await rm(join(folder, "odd"), { recursive: true });
-		await link(".cargo/bin/ast-grep");
-		assert.equal(await search(), 1, "looks again when the one it knew is gone");
-		assert.match(await read("calls"), /\.cargo\/bin\/ast-grep/);
-		await rm(join(folder, ".cargo"), { recursive: true });
+		for (const place of [".cargo/bin", "shared"]) {
+			await program(place, "ast-grep", logged);
+			if (place === "shared") SHARED_FOLDERS.push(join(folder, place));
+			assert.equal(await search(), 1, "looks again when the one it knew is gone");
+			assert.ok((await read("calls")).includes(`${place}/ast-grep`));
+			await rm(join(folder, place), { recursive: true });
+		}
+		SHARED_FOLDERS.splice(0);
 		await assert.rejects(search(), /not installed on this machine/);
-	} finally {
-		Object.assign(process.env, before);
-	}
+	}, "odd");
 });
 
 it("asks for an update of an ast-grep that is too old", posix, async () => {
-	await withProgram(
-		"ast-grep",
-		"echo ast-grep 0.29.0",
-		async () => {
-			// The one known until now answers once more, as the old one: forget it.
-			process.env.PATH = join(folder, "none");
-			await assert.rejects(find(env, run(["--pattern=a"]), 10, context), /not installed/);
-			process.env.PATH = join(folder, "bin");
-			await assert.rejects(find(env, run(["--pattern=a"]), 10, context), /is 0\.29\.0; update it to 0\.30 or newer/);
-		},
-		true,
-	);
+	await onBareMachine(async () => {
+		// The program an earlier test found is not here: this forgets it.
+		await assert.rejects(find(env, run(["--pattern=a"]), 10, context), /not installed/);
+		await program("bin", "ast-grep", "echo ast-grep 0.29.0");
+		await assert.rejects(find(env, run(["--pattern=a"]), 10, context), /is 0\.29\.0; update it to 0\.30 or newer/);
+	});
 });
 
 it("names a rule's own captures only", async () => {
@@ -329,11 +335,20 @@ it("doubts a pattern, not a path it can't read or a project's own parsers", asyn
 });
 
 it("says how to install ast-grep where there is none, and never takes another `sg` for it", posix, async () => {
-	await withProgram(
-		"sg",
-		`echo called >> "${folder}/calls"\necho "Usage: sg group"`,
-		() => assert.rejects(find(env, run(["--pattern=a"]), 10, context), /npm install --global @ast-grep\/cli/),
-		true,
+	await program("bin", "sg", `echo called >> "${folder}/calls"\necho "Usage: sg group"`);
+	await onBareMachine(() =>
+		assert.rejects(find(env, run(["--pattern=a"]), 10, context), /npm install --global @ast-grep\/cli/),
 	);
 	assert.equal(await read("calls"), "called\n", "only asked for its version");
+});
+
+it("answers nothing found beside a path it can't read", async () => {
+	await write("a.ts", "log(1);\n");
+	const beside = ["gone", "a.ts"];
+	const found = await find(env, run(["--pattern=nope($A)"], beside), 10, context);
+	assert.deepEqual([found.total, found.scannedFiles, found.doubts], [0, 1, []]);
+	assert.match(found.warnings.join(), /gone: No such file/);
+	const clean = await find(env, scan(rule("no-evil", "{pattern: evil()}"), beside), 10, context);
+	assert.deepEqual([clean.total, clean.warnings.length], [0, 1]);
+	assert.match((await find(env, run(["--pattern=nope($A"], beside), 10, context)).doubts.join(), /ERROR node/);
 });

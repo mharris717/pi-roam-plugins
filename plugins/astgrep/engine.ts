@@ -97,14 +97,16 @@ const PROGRAMS = ["ast-grep", "sg"] as const;
 /** The oldest ast-grep with every option used here (`--inspect` came last). */
 const OLDEST = [0, 30] as const;
 
+/** Where Homebrew and others install for everyone; a list of its own so that tests can leave this machine's out. */
+export const SHARED_FOLDERS = ["/opt/homebrew/bin", "/usr/local/bin", "/home/linuxbrew/.linuxbrew/bin"];
+
 /**
- * Prints where else ast-grep may be, a path per line: the folders its installers use, then what the person's login shell
+ * Prints where else ast-grep may be, a path per line: the folders its installers use (the shared ones as arguments), then what the person's login shell
  * finds (last: a profile can be slow). Pi's helper on a remote machine has only the plain SSH PATH, without what a
  * profile adds.
  */
 const ELSEWHERE = `for file in "$HOME/.cargo/bin/ast-grep" "$HOME/.local/bin/ast-grep" "$HOME/bin/ast-grep" \\
-	/opt/homebrew/bin/ast-grep /usr/local/bin/ast-grep /home/linuxbrew/.linuxbrew/bin/ast-grep \\
-	"$HOME"/.nvm/versions/node/*/bin/ast-grep; do
+	"$@" "$HOME"/.nvm/versions/node/*/bin/ast-grep; do
 	[ -x "$file" ] && echo "$file"
 done
 "\${SHELL:-/bin/sh}" -lc 'command -v ast-grep' </dev/null 2>/dev/null
@@ -132,7 +134,9 @@ async function program(env: ExecutionEnv, context: Context): Promise<string> {
 		if (name === "ast-grep") programs.set(env.id, name);
 		return name;
 	}
-	const elsewhere = (await asked(env, ["sh", "-c", ELSEWHERE], context)).split("\n").map((line) => line.trim());
+	const shared = SHARED_FOLDERS.map((folder) => `${folder}/ast-grep`);
+	const printed = await asked(env, ["sh", "-c", ELSEWHERE, "sh", ...shared], context);
+	const elsewhere = printed.split("\n").map((line) => line.trim());
 	// A profile may print more than the path.
 	for (const path of new Set(elsewhere.filter((line) => /^\/.*\/ast-grep$/.test(line)))) {
 		if (!(await usable(path))) continue;
@@ -240,8 +244,9 @@ export async function find(env: ExecutionEnv, command: Command, limit: number, c
 	}
 	reader.end();
 	const { errors, warnings, doubts } = judged(output, command.verb);
-	// ast-grep goes on past a path it can't read: with matches elsewhere that is a warning, alone it is the failure.
-	if (errors.length > 0 && reader.total === 0) throw invalid("args", `astgrep: ${errors.join("; ")}`);
+	// ast-grep goes on past a path it can't read: with other files read that is a warning, alone it is the failure.
+	if (errors.length > 0 && reader.total === 0 && !output.scannedFiles)
+		throw invalid("args", `astgrep: ${errors.join("; ")}`);
 	return reader.answer([...errors, ...warnings], doubts, output.scannedFiles);
 }
 
