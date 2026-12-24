@@ -38,7 +38,7 @@ import {
 } from "@earendil-works/pi-roam/v1/testing";
 import { TelegramBot, type TelegramBotId } from "../contract.ts";
 import type { LinkKey } from "../store.ts";
-import { Askers, answerOf, type Entry, FromChat, type Message } from "../transcript.ts";
+import { Askers, answerOf, askersAt, type Entry, FromChat, type Message } from "../transcript.ts";
 import { type Call, type FakeTelegram, fakeTelegram, TOKEN } from "./fake-telegram.ts";
 
 const ROOT = fileURLToPath(new URL("../", import.meta.url));
@@ -415,6 +415,94 @@ describe("a linked chat", () => {
 			await until(ref.links!, ([link]) => link?.problem === null, within("no problem", ctx));
 		});
 		assert.equal(telegram.sent().filter(({ body }) => body.text === "Lost.").length, 1);
+	});
+});
+
+describe("a run stopped before it answered", () => {
+	const stoppedThenAsked = async (
+		first: NonNullable<Parameters<typeof sessionSaying>[0]>[number],
+		running: () => Promise<unknown>,
+	) => {
+		const session = await sessionSaying([first, "For Ann alone."]);
+		await listening();
+		await linked(session);
+		await linked(session, FORUM, 7);
+		telegram.write({ chat: FORUM, from: ANN, message_thread_id: 7, is_topic_message: true, text: "ours" });
+		await running();
+		telegram.write({ chat: FORUM, from: ANN, message_thread_id: 7, is_topic_message: true, text: "/stop" });
+		await soon("stopped", textIs("Stopped."));
+		await idle(session);
+		const before = telegram.calls.length;
+		telegram.write({ chat: PRIVATE, from: ANN, text: "mine" });
+		await soon("the answer", textIs("For Ann alone."));
+		await idle(session);
+		await handled(telegram.write({ chat: FORUM, from: ANN, text: "/id" }));
+		const toTeam = telegram.calls
+			.slice(before)
+			.filter(
+				({ method, body }) => /^send/.test(method) && body.chat_id === FORUM.id && body.message_thread_id === 7,
+			);
+		assert.deepEqual(toTeam, [], "neither an answer nor a sign of one");
+	};
+	const typing = () =>
+		soon("a run", () =>
+			telegram.calls.find(({ method, body }) => method === "sendChatAction" && body.chat_id === FORUM.id),
+		);
+
+	it("in a tool's call, is over for who asked", async () => {
+		await stoppedThenAsked(callAnswer("bash", { command: "sleep 60" }), typing);
+	});
+
+	it("before it wrote anything, by the end the link keeps", async () => {
+		const from = (id: number, chat: number): Entry => ({
+			id,
+			kind: FromChat.kind,
+			data: {
+				harness: "drawn",
+				author: { kind: "plugin", plugin: "rcarmo.telegram", name: "Ann" },
+				drawn: { bot: "bot", chat, topic: 0 },
+			},
+		});
+		const read = {
+			entries: async () => ({ items: [from(8, 1), from(9, 2)], more: false }),
+		} as unknown as Parameters<typeof askersAt>[0];
+		const both = [1, 2].map((chat) => ({ bot: "bot" as LinkKey["bot"], chat, topic: 0 }));
+		await asServer(async (ctx) => {
+			const steered = await askersAt(read, { over: 0 }, ctx);
+			assert.deepEqual(
+				both.map((key) => steered.include(key)),
+				[true, true],
+			);
+			const asked = await askersAt(read, { over: 8 }, ctx);
+			assert.deepEqual(
+				both.map((key) => asked.include(key)),
+				[false, true],
+			);
+		});
+	});
+
+	it("by a call's end, but not when a restart cut the call off", () => {
+		const key = (chat: number) => ({ bot: "bot" as LinkKey["bot"], chat, topic: 0 });
+		const asked = (chat: number): Entry => ({
+			id: 1,
+			kind: FromChat.kind,
+			data: {
+				harness: "drawn",
+				author: { kind: "plugin", plugin: "rcarmo.telegram", name: "Ann" },
+				drawn: key(chat),
+			},
+		});
+		for (const [code, first] of [
+			["aborted", false],
+			["interrupted", true],
+		] as const) {
+			const askers = new Askers();
+			askers.add(asked(1));
+			askers.add({ id: 2, kind: "pi.tool-result", data: { diagnostics: [{ code }] } });
+			assert.equal(askers.waiting, first);
+			askers.add(asked(2));
+			assert.deepEqual([askers.include(key(1)), askers.include(key(2))], [first, true]);
+		}
 	});
 });
 

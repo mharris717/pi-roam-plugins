@@ -174,6 +174,7 @@ describe("the bot's settings", () => {
 
 	it("links a chat to a session found by name, in a new topic when asked", async () => {
 		const { page, calls } = await opened({
+			allowed: [{ id: 501, label: "Ann" }],
 			seen: [{ chat: -200, topic: 0, title: "Team", forum: true }],
 			links: [
 				{ chat: 501, topic: 0, title: "Ann Lee", session: other as unknown as SessionId, problem: "chat-refused" },
@@ -199,6 +200,19 @@ describe("the bot's settings", () => {
 		await waitFor(() => assert.ok(at("[data-telegram-link-sheet]") === null, "closed once linked"));
 		await page.user.click(await page.screen.findByRole("button", { name: "Unlink Ann Lee" }));
 		await waitFor(() => assert.deepEqual(calls.at(-1), { name: "unlink", args: { chat: 501, topic: 0 } }));
+	});
+
+	it("says which linked chats get no answers, because nobody there is allowed", async () => {
+		const link = { topic: 0, session: other as unknown as SessionId, problem: null };
+		const { page } = await opened({
+			allowed: [{ id: 502, label: "Bob" }],
+			links: [
+				{ ...link, chat: 501, title: "Ann Lee" },
+				{ ...link, chat: -200, title: "Team" },
+			],
+		});
+		await page.screen.findByText("Bills · Nobody here may write, and no answers are sent.");
+		assert.equal(page.screen.getAllByText(/Nobody here may write/).length, 1);
 	});
 
 	it("shows a refused link's reason in the sheet, which stays", async () => {

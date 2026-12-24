@@ -78,6 +78,7 @@ export const messages = telegramPlugin.messages({
 		problemArchived: "The bot's workspace is archived.",
 		problemFailed: "Telegram answered with an error. Pi keeps trying.",
 		linkChatRefused: "Telegram won't let the bot write here.",
+		linkNotAllowed: "Nobody here may write, and no answers are sent.",
 		linkNoAccess: "Whoever linked it may no longer use the session.",
 		linkSessionUnavailable: "The session can't be reached. It may be archived.",
 		linkFailed: "The last answer couldn't be sent.",

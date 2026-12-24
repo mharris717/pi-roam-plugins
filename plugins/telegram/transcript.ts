@@ -63,8 +63,15 @@ export function answerOf({ kind, model }: Entry): Answer | undefined {
 	return { text: text.trim() === "" ? "" : text, cut: stopReason === "length" };
 }
 
-/** Whether `entry` says that its run failed or was stopped. */
-function brokeOff({ kind, model }: Entry): boolean {
+/**
+ * Whether `entry` says that its run failed or was stopped. A call stopped with its run says `aborted`; one a restart cut
+ * off says otherwise, and its run goes on.
+ */
+function brokeOff({ kind, data, model }: Entry): boolean {
+	if (kind === "pi.tool-result") {
+		const { diagnostics } = (data ?? {}) as { readonly diagnostics?: readonly { readonly code?: string }[] };
+		return diagnostics?.at(-1)?.code === "aborted";
+	}
 	const reason = kind === "pi.assistant" ? model?.[0]?.stopReason : undefined;
 	return reason === "error" || reason === "aborted";
 }
@@ -77,8 +84,7 @@ export class Askers {
 
 	/** Takes in what `entry`, the one after the last taken in, says of them. */
 	add(entry: Entry): void {
-		// A run that broke off may be tried again: who asked waits until something else is asked.
-		if (brokeOff(entry)) this.#over = true;
+		if (brokeOff(entry)) this.end();
 		if (inputAuthor(entry) === undefined) return;
 		if (this.#over) {
 			this.#chats.clear();
@@ -90,8 +96,17 @@ export class Askers {
 		else this.#chats.add(linkName(from));
 	}
 
-	/** Whether anyone is known to have asked. */
-	get known(): boolean {
+	/** Their run broke off. It may be tried again: they wait until something else is asked. */
+	end(): void {
+		this.#over = true;
+	}
+
+	/** Whether someone is known to have asked, and nothing broke off since. */
+	get waiting(): boolean {
+		return !this.#over && this.#known;
+	}
+
+	get #known(): boolean {
 		return this.#others || this.#chats.size > 0;
 	}
 
@@ -102,7 +117,7 @@ export class Askers {
 
 	/** Whether the answer goes to the chat of link `key`. */
 	include(key: LinkKey): boolean {
-		return !this.known || this.#others || this.asked(key);
+		return !this.#known || this.#others || this.asked(key);
 	}
 }
 
@@ -110,8 +125,16 @@ export class Askers {
 const PAGES = 10;
 const PAGE = 50;
 
-/** Who waits for an answer at entry `at` (the newest one when left out): the inputs since the last answer before it. */
-export async function askersAt(read: Reading, at: number | undefined, ctx: Ctx<PiRoamPrincipal>): Promise<Askers> {
+/**
+ * Who waits for an answer at entry `at` (the newest one when left out): the inputs since the last answer before it. A
+ * run stopped before it wrote anything leaves no entry, so `over`, the last entry of a run known to have broken off, is
+ * told too.
+ */
+export async function askersAt(
+	read: Reading,
+	{ at, over }: { readonly at?: number; readonly over: number },
+	ctx: Ctx<PiRoamPrincipal>,
+): Promise<Askers> {
 	const since: Entry[] = [];
 	let before = at;
 	pages: for (let page = 0; page < PAGES && before !== 0; page++) {
@@ -128,6 +151,9 @@ export async function askersAt(read: Reading, at: number | undefined, ctx: Ctx<P
 		if (!more || items.length === 0) break;
 	}
 	const askers = new Askers();
-	for (const entry of since.toReversed()) askers.add(entry);
+	for (const entry of since.toReversed()) {
+		askers.add(entry);
+		if (entry.id === over) askers.end();
+	}
 	return askers;
 }

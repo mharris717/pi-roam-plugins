@@ -45,7 +45,7 @@ export function BotSettings({ held, readOnly }: ThingSettingsProps<typeof Telegr
 			{edit === undefined ? null : <Token edit={edit} status={status} />}
 			<WhoMayWrite allowed={allowed} edit={edit} />
 			{refused.length === 0 ? null : <RefusedLately edit={edit} refused={refused} />}
-			<Links edit={edit} links={links} seen={seen} status={status} />
+			<Links allowed={allowed} edit={edit} links={links} seen={seen} status={status} />
 		</Stack>
 	);
 }
@@ -381,11 +381,13 @@ const EVERYWHERE = {} as const;
 
 /** The linked chats, and those an allowed person wrote in that aren't. */
 function Links({
+	allowed,
 	links,
 	seen,
 	status,
 	edit,
 }: {
+	readonly allowed: readonly Allowed[];
 	readonly links: readonly Link[];
 	readonly seen: readonly SeenChat[];
 	readonly status: BotStatus;
@@ -394,6 +396,8 @@ function Links({
 	const { t } = useMessages(messages);
 	const sessions = useSessions();
 	const [linking, setLinking] = useState<SeenChat>();
+	// As `hears` in `store.ts` has it.
+	const heard = (chat: number) => (chat < 0 ? allowed.length > 0 : allowed.some(({ id }) => id === chat));
 	return (
 		<>
 			<section data-telegram-links="">
@@ -405,6 +409,7 @@ function Links({
 							act={(ctx) => edit?.unlink({ chat, topic }, ctx)}
 							description={[
 								sessions.get(session) ?? t("sessionUnknown"),
+								...(heard(chat) ? [] : [t("linkNotAllowed")]),
 								...(problem === null ? [] : [t(LINK_WORDS[problem])]),
 							].join(" · ")}
 							edit={edit}

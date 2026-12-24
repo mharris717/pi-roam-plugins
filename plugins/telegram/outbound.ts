@@ -162,11 +162,8 @@ async function deliver(
 	const { conversation, lastActivityAt } = info;
 	const { session } = link;
 	const place: Place = { chat: key.chat, topic: key.topic };
-	const moved = (entry: number, at: number, ok?: true) =>
-		store.advance(
-			{ ...key, session, conversation, entry, at: at as LinkRow["at"], ...(ok === undefined ? {} : { ok }) },
-			ctx,
-		);
+	const moved = (entry: number, at: number, more: { readonly ok?: true; readonly over?: number } = {}) =>
+		store.advance({ ...key, session, conversation, entry, at: at as LinkRow["at"], ...more }, ctx);
 	// Another conversation became the main one: it is followed from here on, what it said before stays in Pi Roam.
 	if (link.conversation !== conversation) {
 		await moved(await newestEntry(session, conversation, ctx), lastActivityAt);
@@ -180,7 +177,7 @@ async function deliver(
 		// What is said while the chat isn't heard never goes there, not even once it is again.
 		const heard = row !== null && hears(row, key.chat);
 		// An input may have been read already, by a look that came before its run began.
-		let askers = await askersAt(read, link.entry, ctx);
+		let askers = await askersAt(read, { at: link.entry, over: link.over }, ctx);
 		let images: ImageReference[] = [];
 		let cursor = link.entry;
 		for (;;) {
@@ -212,7 +209,7 @@ async function deliver(
 					const sent = await attempt(() => send(api, place, answer, files, ctx));
 					if (sent === "refused") await store.setLinkProblem({ ...key, problem: "chat-refused" }, ctx);
 					// Its time stays the last look's until the whole read went through.
-					await moved(entry.id, link.at, sent === "sent" ? true : undefined);
+					await moved(entry.id, link.at, sent === "sent" ? { ok: true } : {});
 				}
 				askers = new Askers();
 				images = [];
@@ -230,7 +227,9 @@ async function deliver(
 			if (info.run.kind === "failed" || !bridge.stopped.delete(linkName(key)))
 				await attempt(() => api.sendMessage(place, text, false, ctx.abortSignal));
 		}
-		await moved(cursor, lastActivityAt);
+		// Stopped or failed, the run answers nobody any more: what is asked next is its asker's alone.
+		const broke = info.run.kind === "failed" || info.run.kind === "stopped";
+		await moved(cursor, lastActivityAt, broke ? { over: cursor } : {});
 	} finally {
 		feed.release();
 	}

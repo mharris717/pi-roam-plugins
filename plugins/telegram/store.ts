@@ -7,6 +7,7 @@ import {
 	bool,
 	EpochMs,
 	eq,
+	evolveTable,
 	type FacetHost,
 	int,
 	invalid,
@@ -81,8 +82,8 @@ const LINK_COLUMNS = {
 	at: EpochMs,
 };
 
-/** A linked chat's or topic's row. */
-export const LinkRow = obj({ ...LINK_COLUMNS, problem: union([LinkProblem, nul()]) });
+/** A linked chat's or topic's row; `over`: the entry after which a run last failed or was stopped, 0: none. */
+export const LinkRow = obj({ ...LINK_COLUMNS, over: int(), problem: union([LinkProblem, nul()]) });
 export type LinkRow = Static<typeof LinkRow>;
 
 /**
@@ -142,6 +143,7 @@ export const TelegramStore = telegramPlugin.local("store", {
 				conversation: ConversationKey,
 				entry: int(),
 				at: EpochMs,
+				over: opt(int()),
 				ok: opt(bool()),
 			}),
 		),
@@ -166,12 +168,15 @@ const Bots = telegramPlugin.table("bots", {
 });
 
 /** Index `by_session`: what a removed session takes with it. */
-const Links = telegramPlugin.table("links", {
+export const LinksV1 = telegramPlugin.table("links", {
 	version: 1,
 	columns: { ...LINK_COLUMNS, problem: opt(str<LinkProblem>()) },
 	key: ["bot", "chat", "topic"],
 	indexes: { by_session: ["session"] },
 });
+
+/** Version 2: the entry after which a run last failed or was stopped. */
+const Links = evolveTable(LinksV1, (t) => t.add("over", int({ default: 0 })));
 
 /** Serves `TelegramStore` on `host`. */
 export function serveStore(host: FacetHost<PiRoamPrincipal>): void {
@@ -398,7 +403,7 @@ export function serveStore(host: FacetHost<PiRoamPrincipal>): void {
 						);
 					return null;
 				}, ctx),
-			advance: ({ bot, chat, topic, session, conversation, entry, at, ok }, ctx) =>
+			advance: ({ bot, chat, topic, session, conversation, entry, at, over, ok }, ctx) =>
 				self.tx(async (tx) => {
 					const row = await tx.get(links, { bot, chat, topic });
 					if (row?.session !== session) return null;
@@ -409,6 +414,7 @@ export function serveStore(host: FacetHost<PiRoamPrincipal>): void {
 							conversation,
 							entry,
 							at,
+							...(over === undefined ? {} : { over }),
 							...(ok === true ? { problem: undefined } : {}),
 						},
 					);

@@ -77,10 +77,11 @@ async function awaited(shown: Shown, ctx: Ctx<PiRoamPrincipal>): Promise<boolean
 		// The server has every tick there.
 		const read = readingOf(feed)!;
 		while (await maySee(shown, ctx)) {
-			const askers = await askersAt(read, undefined, ctx);
-			if (askers.known && askers.include(key)) return true;
+			const over = (await shown.bridge.store.linkAt(key, ctx))?.over ?? 0;
+			const askers = await askersAt(read, { over }, ctx);
+			if (askers.waiting && askers.include(key)) return true;
 			// A run may be seen before what it was asked is.
-			await sleep(askers.known ? TYPING_MS : DRAFT_MS, ctx);
+			await sleep(askers.waiting ? TYPING_MS : DRAFT_MS, ctx);
 		}
 		return false;
 	} finally {

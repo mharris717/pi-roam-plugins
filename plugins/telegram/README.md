@@ -24,7 +24,7 @@ Bridges a Telegram bot to Pi Roam sessions, so the people you allow can talk to 
 
 [![The Telegram bot's settings: its state, token, allowed people, refused people and linked chats](https://rcarmo.github.io/pi-roam-plugins/assets/screenshots/telegram-settings.png)](https://rcarmo.github.io/pi-roam-plugins/assets/screenshots/telegram-settings.png)
 
-In a group, Telegram only shows a bot the commands meant for it and the replies to its messages; a plain mention doesn't reach it. To have it read everything, make it a group admin, or turn off its privacy mode with @BotFather's `/setprivacy` and then remove it from the group and add it again. To make topics, it must be an admin who may manage them.
+In a group, Telegram only shows a bot the commands meant for it and the replies to its messages; a plain mention doesn't reach it. To have it read everything, make it a group admin, or turn off its privacy mode with @BotFather's `/setprivacy` and then remove it from the group and add it again. To make topics, it must be an admin who may manage them. Let it delete messages too, and it takes a new topic away again when linking it fails.
 
 Allowing a group's id lets in everyone who can write in that group. Allow people's own ids instead to keep the others out.
 
