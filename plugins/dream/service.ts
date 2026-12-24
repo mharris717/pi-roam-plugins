@@ -500,7 +500,7 @@ export class DreamService {
 		let left = SESSIONS_CHARS;
 		// What no Dream has read goes first, so that Dreams by hand reach every session too.
 		for (const [at, candidate] of [...unread, ...known].entries()) {
-			const { session, name } = candidate;
+			const { session } = candidate;
 			const max = Math.min(left, SESSION_CHARS);
 			const said = left < 1_000 ? undefined : await saidIn(candidate, candidate.since, max);
 			// Cut only because the others took the room: whole in the next Dream.
@@ -509,7 +509,7 @@ export class DreamService {
 				continue;
 			}
 			if (said === undefined || said.text === "") continue;
-			signals.push({ name, text: said.text, cut: said.cut });
+			signals.push({ text: said.text, cut: said.cut });
 			through.push({ session, through: said.through });
 			left -= said.text.length;
 		}

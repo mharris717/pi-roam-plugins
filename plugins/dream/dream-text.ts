@@ -3,9 +3,11 @@
 
 import { INDEX_FILE, isNotePath, JOURNAL_FOLDER, linesOf } from "./notes.ts";
 
-/** Text a session's people and agent said, for the Signal phase. */
+/**
+ * Text a session's people and agent said, for the Signal phase. It has no name: a session without a title goes by its
+ * first message, and a model that names its sources would copy a secret in it into the notes.
+ */
 export interface SessionSignal {
-	readonly name: string;
 	readonly text: string;
 	/** Whether older messages were left out to fit. */
 	readonly cut: boolean;
@@ -79,8 +81,8 @@ goes below it, so tell only what it doesn't.`,
 					...journals.map(({ path, text }) => quoted("journal", `path=${JSON.stringify(path)}`, text)),
 				]),
 		"## The sessions",
-		...sessions.map(({ name, text, cut }) =>
-			quoted("session", `name=${JSON.stringify(name)}${cut ? ' older-messages="left out"' : ""}`, text),
+		...sessions.map(({ text, cut }, at) =>
+			quoted("session", `number="${at + 1}"${cut ? ' older-messages="left out"' : ""}`, text),
 		),
 		`## Your answer
 

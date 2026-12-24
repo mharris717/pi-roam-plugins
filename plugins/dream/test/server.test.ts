@@ -354,6 +354,7 @@ describe("a Dream", () => {
 		);
 		assert.doesNotMatch(entries, /xylophone/, "a Private session is left out, also for its maker");
 		assert.match(entries, /has no tools/);
+		assert.doesNotMatch(entries, /Pick a database/, "a session's name may be a first message with a secret");
 		assert.doesNotMatch(entries, /<dream-notes/, "it can't look anything up");
 		assert.deepEqual(await readdir(w.folder), ["MEMORY.md"]);
 	});

@@ -76,7 +76,6 @@ export async function everyNotes(
 
 export interface SessionBelow {
 	readonly session: SessionId;
-	readonly name: string;
 	readonly touchedAt: EpochMs;
 	readonly main: Main;
 }
@@ -116,7 +115,7 @@ export async function readableSessions(
 		const session = sessionOf(place);
 		const access = await ctx.get(SessionAccess, { session, callerKey: callerKeyOf({ kind: "person", person }) });
 		if (access.answer.value?.ticks.includes("read") !== true) continue;
-		readable.push({ session, name: row.name, touchedAt: row.touchedAt, main });
+		readable.push({ session, touchedAt: row.touchedAt, main });
 	}
 	return readable;
 }
