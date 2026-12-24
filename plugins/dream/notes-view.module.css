@@ -1,0 +1,108 @@
+.page {
+	display: flex;
+	flex-direction: column;
+	gap: var(--semantic-dimension-space-gap-x-large);
+	inline-size: 100%;
+	max-inline-size: 44rem;
+	margin-inline: auto;
+	padding: var(--semantic-dimension-space-padding-large);
+	box-sizing: border-box;
+}
+
+.section {
+	display: flex;
+	flex-direction: column;
+	gap: var(--semantic-dimension-space-gap-small);
+	min-inline-size: 0;
+}
+
+.head {
+	display: flex;
+	flex-wrap: wrap;
+	align-items: center;
+	justify-content: space-between;
+	gap: var(--semantic-dimension-space-gap-small);
+}
+
+.actions {
+	display: flex;
+	gap: var(--semantic-dimension-space-gap-small);
+}
+
+.progress {
+	display: flex;
+	flex-direction: column;
+	gap: var(--semantic-dimension-space-gap-small);
+}
+
+.phases {
+	display: flex;
+	flex-direction: column;
+	gap: var(--semantic-dimension-space-gap-xx-small);
+	margin: 0;
+	padding-inline-start: 1.5em;
+	color: var(--semantic-color-text-secondary);
+	font: var(--semantic-typography-ui-primary);
+}
+
+.phases li[data-state="now"] {
+	color: var(--semantic-color-text-primary);
+	font-weight: 600;
+}
+
+.link {
+	color: var(--semantic-color-text-link);
+	font: var(--semantic-typography-ui-primary);
+}
+
+/* In line with the rows below. */
+.state,
+.link,
+.cite {
+	padding-inline: var(--semantic-dimension-space-padding-small);
+}
+
+.failed {
+	color: var(--semantic-color-text-negative);
+}
+
+.paths {
+	display: flex;
+	flex-direction: column;
+	overflow-wrap: anywhere;
+}
+
+.search {
+	display: flex;
+	gap: var(--semantic-dimension-space-gap-small);
+}
+
+.field {
+	flex: 1;
+	min-inline-size: 0;
+}
+
+.results {
+	display: flex;
+	flex-direction: column;
+	gap: var(--semantic-dimension-space-gap-medium);
+	margin: 0;
+	padding: 0;
+	list-style: none;
+}
+
+.cite {
+	color: var(--semantic-color-text-secondary);
+	font: var(--semantic-typography-ui-secondary);
+	overflow-wrap: anywhere;
+}
+
+.passage {
+	margin: 0;
+	padding: var(--semantic-dimension-space-padding-small);
+	border: var(--semantic-dimension-border-width-default) solid var(--semantic-color-border-secondary);
+	border-radius: var(--semantic-dimension-radius-small);
+	font: var(--semantic-typography-ui-secondary);
+	overflow-wrap: anywhere;
+	white-space: pre-wrap;
+}
