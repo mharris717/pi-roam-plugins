@@ -442,7 +442,7 @@ it("says why a file can't be opened", async () => {
 	await waitFor(() =>
 		assert.deepEqual(statuses.at(-1), {
 			kind: "failed",
-			text: "This file is too large to edit here (1 MiB at most).",
+			text: "This file is too large to edit here (1 MiB at most). The menu below may offer another view of it.",
 		}),
 	);
 	assert.ok(!find("text")?.shadowRoot);

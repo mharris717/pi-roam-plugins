@@ -1,6 +1,6 @@
 {
 	"name": "@rcarmo/pi-roam-plugin-office",
-	"version": "0.1.0",
+	"version": "0.1.1",
 	"description": "DOCX, XLSX, ODS, PPTX, and CSV viewers in the File pane, plus agent tools that read Office documents and PDFs and write Excel and Word files.",
 	"type": "module",
 	"license": "MIT",

@@ -1,3 +1,9 @@
+## [0.1.1]
+
+### Changed
+
+- A file that can't be edited (not UTF-8, or over 1 MiB) says that the menu at the pane's foot may offer another view of it, such as the Office plugin's table of a CSV file.
+
 ## [0.1.0]
 
 ### Added

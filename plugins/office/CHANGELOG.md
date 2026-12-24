@@ -1,5 +1,11 @@
 # Changelog
 
+## [0.1.1]
+
+### Fixed
+
+- An open document, workbook, deck or table shows what an agent or another program writes to its file, within about two seconds. The chosen sheet and a table's search, filters and order stay.
+
 ## [0.1.0]
 
 ### Added

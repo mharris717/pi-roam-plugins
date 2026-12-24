@@ -59,7 +59,7 @@ Agents call these from Code Mode. `help` prints every step and option.
 | `rcarmo__images__tools__process` | One image, a list of images or a sprite sheet, through a list of steps into one file; without `output`, only what the image is |
 | `rcarmo__images__tools__inpaint` | Redraws what a mask marks white, with an image model |
 
-A file read is at most 64 MiB, 50 megapixels over all its frames, 16384 pixels a side and 500 frames. SVG is read, never written, and its text is drawn in DejaVu Sans, Serif or Sans Mono; scripts those lack, such as Chinese or Japanese, show as boxes. A call that computes for over 2 minutes is stopped with nothing written. A 50 megapixel image takes about 1.1 GB of memory while it is worked on, and two calls can run at once.
+A file read is at most 64 MiB, 50 megapixels over all its frames, 16384 pixels a side and 500 frames. SVG is read, never written, and drawn in its light colours, its text in DejaVu Sans, Serif or Sans Mono; scripts those lack, such as Chinese or Japanese, show as boxes. A call that computes for over 2 minutes is stopped with nothing written. A 50 megapixel image takes about 1.1 GB of memory while it is worked on, and two calls can run at once.
 
 ## Installation
 

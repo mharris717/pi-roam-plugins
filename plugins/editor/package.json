@@ -1,6 +1,6 @@
 {
 	"name": "@rcarmo/pi-roam-plugin-editor",
-	"version": "0.1.0",
+	"version": "0.1.1",
 	"description": "CodeMirror 6 code and Markdown editor for the File pane, with conflict-safe saves on local and remote machines.",
 	"type": "module",
 	"license": "MIT",

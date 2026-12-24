@@ -6,6 +6,7 @@ import { useAction, useMessages } from "@earendil-works/pi-roam/v1/web";
 import type { FileViewerProps, ViewedFile } from "@earendil-works/pi-roam/v1/web/files";
 import { useCallback, useEffect, useEffectEvent, useState } from "react";
 import { DocumentFailure, type FailureCode, failureOf } from "./failure.ts";
+import { useFollowed } from "./follow.ts";
 import { FILE_MAX } from "./formats.ts";
 import { messages } from "./messages.ts";
 import { openPackage, type PackageFile, type Picture } from "./package-file.ts";
@@ -36,23 +37,24 @@ export function useDocument<T>(props: FileViewerProps, read: (file: PackageFile)
 }
 
 /**
- * The bytes of viewed file `file` read by `read` (a function that stays the same), `undefined` while they load or after
- * that failed; how it stands goes to `onStatus`.
+ * The bytes of viewed file `file` read by `read` (a function that stays the same), `undefined` while they first load or
+ * after that failed; how it stands goes to `onStatus`. A file written again is read again, what was read before staying
+ * until then, so that the viewer keeps its place in it.
  */
 export function useBytes<T>({ file, onStatus }: FileViewerProps, read: (bytes: Uint8Array) => T): T | undefined {
 	const { t } = useMessages(messages);
 	const action = useAction();
-	const [loaded, setLoaded] = useState<{ readonly file: ViewedFile; readonly outcome: Outcome<T> }>();
+	useFollowed(file);
+	const [outcome, setOutcome] = useState<Outcome<T>>();
 	const run = useEffectEvent(action.overlap);
 	useEffect(() => {
 		const aborted = new AbortController();
 		void run((ctx) => opened(file, read, withAbortSignal(aborted.signal, ctx))).then((result) => {
 			if (aborted.signal.aborted) return;
-			setLoaded({ file, outcome: result.kind === "done" ? result.value : { failure: "load" } });
+			setOutcome(result.kind === "done" ? result.value : { failure: "load" });
 		});
 		return () => aborted.abort();
 	}, [file, read]);
-	const outcome = loaded?.file === file ? loaded.outcome : undefined;
 	const failure = outcome !== undefined && "failure" in outcome ? outcome.failure : undefined;
 	const shown = outcome !== undefined && failure === undefined;
 	useEffect(() => {

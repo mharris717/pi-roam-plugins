@@ -1,6 +1,6 @@
 # Editor
 
-Edit code, configuration and Markdown files right in the File pane, on this device or any machine Pi Roam reaches. Open a file from the Files pane or from a path in an answer: it shows in **Edit**, a [CodeMirror 6](https://codemirror.net/) editor coloured by Pi Roam's own code theme. **Source**, and **Rendered** for Markdown, stay one step away in the menu at the pane's foot.
+Edit code, configuration and Markdown files right in the File pane, on this device or any machine Pi Roam reaches. Open a file from the Files pane or from a path in an answer: it shows in **Edit**, a [CodeMirror 6](https://codemirror.net/) editor coloured by Pi Roam's own code theme. Markdown and HTML files open rendered, with **Edit** one step away in the menu at the pane's foot.
 
 [![The Edit view of the File pane](https://rcarmo.github.io/pi-roam-plugins/assets/screenshots/editor.png)](https://rcarmo.github.io/pi-roam-plugins/assets/screenshots/editor.png)
 
@@ -12,7 +12,7 @@ Edit code, configuration and Markdown files right in the File pane, on this devi
 - Unsaved text is kept while you look at other files or panes, for as long as the page is open. A chip under the message field names each file whose unsaved text isn't on screen, also after you closed its tab, and opens it again. Closing the page asks first.
 - A file reopens at the cursor and scroll you left it at, for as long as the page is open. Pi Roam opens a link to a line in **Source**, with the line marked; choose **Edit** in the menu at the pane's foot and the cursor is on that line.
 
-Edit opens JavaScript, TypeScript, Python, Go, Rust, JSON, YAML, TOML, SQL, HTML, CSS, Markdown, XML, shell, C, C++, C#, Java, Kotlin, Swift, Ruby, Lua, PowerShell, diff, INI and plain text files of up to 1 MiB, in UTF-8. Pi Roam picks a file's views by its extension, so files without one, such as `Dockerfile` or `.gitignore`, show in Source only. While the plugin is on, Edit is the first view of every file it opens, Markdown and HTML included.
+Edit opens JavaScript, TypeScript, Python, Go, Rust, JSON, YAML, TOML, SQL, HTML, CSS, Markdown, XML, shell, C, C++, C#, Java, Kotlin, Swift, Ruby, Lua, PowerShell, diff, INI and plain text files of up to 1 MiB, in UTF-8. Pi Roam picks a file's views by its extension, so files without one, such as `Dockerfile` or `.gitignore`, show in Source only. Pi Roam orders a file's views by the plugins' names and shows the first: Markdown and HTML open rendered, SVG files in the Draw.io plugin's **Drawing** if that is on, and everything else, CSV included, in Edit. The menu at the pane's foot has the other views.
 
 ## When an agent edits the same file
 

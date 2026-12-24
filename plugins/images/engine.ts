@@ -23,6 +23,7 @@ import { applyPalette, GIFEncoder, quantize } from "gifenc/dist/gifenc.esm.js";
 import { type Frame, flattened, hasAlpha, type Rgba } from "./frame.ts";
 import { type InputFormat, MAX_BYTES, MAX_FRAMES, MAX_PIXELS, MAX_SIDE, type OutputFormat } from "./limits.ts";
 import { ImageRefusal } from "./refusal.ts";
+import { settledSvg } from "./svg-values.ts";
 import { bundledFamilies } from "./text.ts";
 
 /** A decoded image: its frames (one unless animated), all of one size, and its colour profile when it carries one. */
@@ -172,7 +173,7 @@ export class ImageEngine {
 						? ({ mode: "height", value: height } as const)
 						: ({ mode: "original" } as const);
 			// resvg's WebAssembly build takes a default family but no serif or monospace one: those are named in the SVG.
-			const drawing = new Resvg(bundledFamilies(new TextDecoder().decode(bytes)), {
+			const drawing = new Resvg(bundledFamilies(settledSvg(new TextDecoder().decode(bytes))), {
 				fitTo,
 				font: { fontBuffers, defaultFontFamily: "DejaVu Sans" },
 			});

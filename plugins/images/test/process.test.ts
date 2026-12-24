@@ -19,6 +19,7 @@ import { doJob, type MadeBy } from "../jobs.ts";
 import { MAX_SIDE, type OutputFormat } from "../limits.ts";
 import { processImage } from "../process.ts";
 import { feathered, markedBox, regionAround } from "../region.ts";
+import { settledSvg } from "../svg-values.ts";
 import { bundledFamilies } from "../text.ts";
 
 const engine = new ImageEngine(createRequire(import.meta.url).resolve);
@@ -374,6 +375,34 @@ describe("formats", () => {
 		]) {
 			assert.equal(bundledFamilies(same), same);
 		}
+	});
+
+	it("draws an SVG's CSS variables and its light colours, as draw.io writes them", async () => {
+		const colour = async (attributes: string, sheet = "") => {
+			const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="4" height="4"><style>${sheet}</style><rect width="4" height="4" ${attributes}/></svg>`;
+			return pixel((await engine.decode(new TextEncoder().encode(svg), "drawing")).frames[0]!, 2, 2);
+		};
+		assert.deepEqual(await colour('fill="#ff0000" style="fill: var(--none, #0000ff);"'), BLUE);
+		assert.deepEqual(await colour('fill="light-dark(rgb(255, 0, 0), #00f)"'), RED);
+		const adaptive =
+			"@supports (color: light-dark(#000, #fff)) { #a { --bg: light-dark(#ff0000, var(--dark, #121212)); } }";
+		assert.deepEqual(await colour('style="fill: var(--bg, #0000ff)"', adaptive), RED);
+		assert.deepEqual(await colour('class="b"', ":root{--c:#00f} .b{fill:var(--c)}"), BLUE);
+	});
+
+	it("leaves out draw.io's notice, and what names nothing, itself or words alone", () => {
+		const label = '<switch><foreignObject/><text style="fill: #000000">Order</text></switch>';
+		const notice =
+			'<switch><g requiredFeatures="http://www.w3.org/TR/SVG11/feature#Extensibility"/><a><text>Text is not SVG</text></a></switch>';
+		assert.equal(settledSvg(`<svg>${label}${notice}</svg>`), `<svg>${label}</svg>`);
+		for (const same of [
+			'<svg><path fill="var(--none)"/></svg>',
+			'<svg><path fill="var(--none"/></svg>',
+			"<svg><text>var(--a, b)</text></svg>",
+		]) {
+			assert.equal(settledSvg(same), same);
+		}
+		assert.match(settledSvg('<svg style="--a: var(--a)"><path fill="var(--a)"/></svg>'), /fill="var\(--a\)"/);
 	});
 
 	it("refuses a name and a format that disagree", async () => {
