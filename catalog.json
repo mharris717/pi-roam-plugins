@@ -3,6 +3,49 @@
   "source": "git:github.com/rcarmo/pi-roam-plugins",
   "plugins": [
     {
+      "slug": "keepass",
+      "pluginName": "rcarmo.keepass",
+      "packageName": "@rcarmo/pi-roam-plugin-keepass",
+      "title": "KeePass",
+      "version": "0.1.0",
+      "description": "Looks up, creates and rotates credentials, live TOTP codes and SSH keys in a KeePass .kdbx vault through keepass-mcp.",
+      "icon": "key",
+      "iconSvg": "plugins/keepass/icon.svg",
+      "default": "off",
+      "path": "plugins/keepass",
+      "facets": [
+        "server",
+        "worker",
+        "web"
+      ],
+      "requires": [
+        "pi.environments",
+        "pi.harness",
+        "pi.secrets",
+        "pi.things"
+      ],
+      "tags": [
+        "credentials",
+        "kdbx",
+        "keepass",
+        "otp",
+        "ssh",
+        "vault"
+      ],
+      "compatibleVersions": "^1.10.0",
+      "homepage": "https://rcarmo.github.io/pi-roam-plugins/plugins/keepass/",
+      "install": {
+        "source": "git:github.com/rcarmo/pi-roam-plugins",
+        "enable": "pi-roam plugin on rcarmo.keepass"
+      },
+      "updatedAt": "2026-12-23",
+      "owner": {
+        "login": "rcarmo",
+        "url": "https://github.com/rcarmo"
+      },
+      "contributors": []
+    },
+    {
       "slug": "powertoys",
       "pluginName": "rcarmo.powertoys",
       "packageName": "@rcarmo/pi-roam-plugin-powertoys",
