@@ -2,11 +2,11 @@
 
 export const HELP = `# Image tools
 
-Paths are relative to the conversation's folder, or absolute. Reads JPEG, PNG, WebP, GIF, AVIF and SVG, by content and not by name. Writes PNG, JPEG, WebP, GIF and AVIF. An existing file is never replaced without \`overwrite: true\`. Limits: 64 MiB a file, 50 megapixels over all frames, 16384 pixels a side, 500 frames.
+Paths are relative to the conversation's folder, or absolute. Reads JPEG, PNG, WebP, GIF, AVIF and SVG, by content and not by name. Writes PNG, JPEG, WebP, GIF and AVIF. An existing file is never replaced without \`overwrite: true\`. Limits: 64 MiB a file, 50 megapixels over all frames, 16384 pixels a side, 500 frames, 256 MiB for all files of a call. A call that computes over 2 minutes is stopped with nothing written; two compute at once and others wait.
 
 ## process({ input, output?, overwrite?, format?, steps?, quality?, background?, svg?, sheet?, frame?, delay?, loop? })
 
-Answers \`{ path, format, width, height, frames, duration?, alpha, bytes }\` (\`duration\` in milliseconds, for an animation). The format is \`output\`'s extension, or \`format\`. With no steps it only converts. Without \`output\` it writes nothing and answers what the one \`input\` is.
+Answers \`{ path, format, width, height, frames, duration?, alpha, bytes }\` (\`duration\` in milliseconds, for an animation). The format is \`output\`'s extension; pass \`format\` only for a name without one (a \`format\` that contradicts the extension is refused). With no steps it only converts. Without \`output\` it writes nothing and answers what the one \`input\` is.
 
 \`steps\` run in order, on every frame. Size and place:
 
@@ -39,8 +39,8 @@ Colours: \`#rgb\`, \`#rrggbb\`, \`#rrggbbaa\`, \`white\`, \`black\`, \`transpare
 
 - \`quality\` (1 to 100): JPEG, WebP and AVIF. WebP at 100 is lossless.
 - \`background\`: what a JPEG shows for transparency (white by default).
-- \`svg: { width?, height? }\`: the size an SVG is drawn at. Set it here rather than resizing: it stays sharp. Text uses the bundled DejaVu fonts. Pictures an SVG links to are not loaded.
-- GIF: \`input\` may be a list, each image a frame (all one size), or a sprite sheet cut by \`sheet: { columns?, rows?, count? }\`, row by row. \`delay\` is milliseconds a frame, or a list with one for each; \`loop\` how often it plays (0: forever). An animated input keeps its frames in a GIF; any other format takes one, \`frame\` (0 by default).
+- \`svg: { width?, height? }\`: the size an SVG is drawn at. Set it here rather than resizing: it stays sharp. Text uses the bundled DejaVu fonts: \`font-family\` \`sans-serif\`, \`serif\` or \`monospace\`, each also bold and italic (not the \`font\` shorthand). Scripts they lack, such as Chinese or Japanese, draw as boxes. Pictures an SVG links to are not loaded.
+- GIF: \`input\` may be a list, each image a frame (all one size), or a sprite sheet cut by \`sheet: { columns?, rows?, count? }\`, row by row. \`delay\` is milliseconds a frame, or a list with one for each; \`loop\` how often it plays (0: forever; a GIF read keeps its own). An animated input keeps its frames in a GIF; any other format takes one, \`frame\` (0 by default). An animated PNG is read as its first frame.
 - An \`output\` with \`{n}\` in it, as \`frames/{n}.png\`, writes every frame to a file of its own and answers \`paths\`.
 - Metadata such as location is removed; orientation is applied; a colour profile is kept, except in a GIF.
 

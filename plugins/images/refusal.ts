@@ -1,10 +1,10 @@
-// What the image tools refuse, in words the agent can act on.
-import { PluginError } from "@earendil-works/pi-roam/v1";
-import { imagesPlugin } from "./plugin.ts";
+// What the image tools refuse, in words the agent can act on. No imports: the image thread throws it too.
 
-/** A refused call: `rcarmo.images.refused` with why. */
-export class ImageRefusal extends PluginError {
+/** A refused call and why; the tools answer it as `rcarmo.images.refused` (`tools.ts`). */
+export class ImageRefusal extends Error {
+	readonly why: string;
 	constructor(why: string) {
-		super(imagesPlugin.id("refused"), `images: ${why}`);
+		super(`images: ${why}`);
+		this.why = why;
 	}
 }

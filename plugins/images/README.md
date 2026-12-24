@@ -9,7 +9,7 @@ Lets agents convert, edit and inspect image files with built-in tools, and gives
 - **Gallery:** Shows the PNG, JPEG, WebP, GIF, AVIF and SVG files in the folder the conversation works in, or under **Uploads and generated**. It reads the folder again when Pi finishes a turn. Files over 64 MiB show without a preview.
 - **Comparison loupe:** Pick two images and select **Compare**. Drag the slider to wipe between them, and move over the picture to see the same spot of both, enlarged 1× to 8×.
 - **Mask and edit:** Pick one image and select **Mask and edit**. Paint the part to change, draw a box over it, or invert the mask, then say what should be there and select **Send to Pi**. The edited copy lands next to the original. Shortcuts on the picture: `B` paint, `R` box, `E` erase, `[` and `]` brush size, `Ctrl+Z` / `Cmd+Z` undo.
-- **Image processing for agents:** Resize, crop, trim, rotate, composite, label, recolour, blur, sharpen and convert files, draw SVG with bundled fonts, turn images or a sprite sheet into an animated GIF, and split one into frames. It runs in WebAssembly, so the result doesn't depend on what the machine has installed.
+- **Image processing for agents:** Resize, crop, trim, rotate, composite, label, recolour, blur, sharpen and convert files, draw SVG with bundled fonts, turn images or a sprite sheet into an animated GIF, and split one into frames. It runs in WebAssembly, so the result doesn't depend on what the machine has installed, and in a thread of its own, so the session stays responsive and **Stop** ends it at once.
 - **Originals stay:** No tool replaces an existing file unless the call says `overwrite: true`. Location and camera data are left out of every file written.
 - **Switches:** Turn each tool off for a workspace under **Settings -> Agent tools -> Image tools**.
 
@@ -59,7 +59,7 @@ Agents call these from Code Mode. `help` prints every step and option.
 | `rcarmo__images__tools__process` | One image, a list of images or a sprite sheet, through a list of steps into one file; without `output`, only what the image is |
 | `rcarmo__images__tools__inpaint` | Redraws what a mask marks white, with an image model |
 
-A file read is at most 64 MiB, 50 megapixels over all its frames, 16384 pixels a side and 500 frames. SVG is read, never written.
+A file read is at most 64 MiB, 50 megapixels over all its frames, 16384 pixels a side and 500 frames. SVG is read, never written, and its text is drawn in DejaVu Sans, Serif or Sans Mono; scripts those lack, such as Chinese or Japanese, show as boxes. A call that computes for over 2 minutes is stopped with nothing written.
 
 ## Installation
 

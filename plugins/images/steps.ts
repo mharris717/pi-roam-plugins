@@ -1,21 +1,6 @@
-// The steps of `process`: what each takes and what it does to every frame.
-import {
-	bool,
-	type Context,
-	int,
-	lit,
-	num,
-	obj,
-	oneOf,
-	opt,
-	type Static,
-	str,
-	tuple,
-	union,
-} from "@earendil-works/pi-roam/v1";
+// The steps of `process`: what each does to every frame.
 import {
 	adjusted,
-	CHANNELS,
 	channelOf,
 	cleared,
 	contentBox,
@@ -29,7 +14,8 @@ import {
 	transformedSize,
 	turn,
 } from "./adjust.ts";
-import { checkSize, type ImageEngine, MAX_SIDE, type Picture } from "./engine.ts";
+import type { Step } from "./args.ts";
+import { checkSize, type ImageEngine, type Picture } from "./engine.ts";
 import {
 	composited,
 	cropped,
@@ -43,89 +29,7 @@ import {
 	solid,
 } from "./frame.ts";
 import { ImageRefusal } from "./refusal.ts";
-import { GRAVITIES, gravityPlace, textSvg } from "./text.ts";
-
-export const PathText = str({ min: 1, max: 4096 });
-export const Side = int({ min: 1, max: MAX_SIDE });
-export const Color = str({ min: 1, max: 20 });
-const Place = int({ min: -MAX_SIDE, max: MAX_SIDE });
-const Border = int({ min: 0, max: MAX_SIDE });
-const Tolerance = int({ min: 0, max: 255 });
-const Gravity = oneOf(...GRAVITIES);
-const Factor = num({ min: 0, max: 100 });
-
-/** One step, by its `op`. */
-export const Step = union([
-	obj({
-		op: lit("resize"),
-		width: opt(Side),
-		height: opt(Side),
-		fit: opt(oneOf("inside", "outside", "cover", "contain", "fill")),
-		background: opt(Color),
-		enlarge: opt(bool()),
-	}),
-	obj({
-		op: lit("crop"),
-		x: Border,
-		y: Border,
-		width: Side,
-		height: Side,
-	}),
-	obj({ op: lit("trim"), tolerance: opt(Tolerance) }),
-	obj({
-		op: lit("extend"),
-		top: opt(Border),
-		right: opt(Border),
-		bottom: opt(Border),
-		left: opt(Border),
-		background: opt(Color),
-	}),
-	obj({ op: lit("rotate"), degrees: num({ min: -360, max: 360 }), background: opt(Color) }),
-	obj({ op: lit("flip"), axis: oneOf("horizontal", "vertical") }),
-	obj({ op: lit("affine"), matrix: tuple([num(), num(), num(), num()]), background: opt(Color) }),
-	obj({
-		op: lit("composite"),
-		image: PathText,
-		gravity: opt(Gravity),
-		x: opt(Place),
-		y: opt(Place),
-		width: opt(Side),
-		height: opt(Side),
-		opacity: opt(num({ min: 0, max: 1 })),
-	}),
-	obj({
-		op: lit("text"),
-		text: str({ min: 1, max: 2000 }),
-		size: opt(int({ min: 4, max: 2000 })),
-		color: opt(Color),
-		outline: opt(Color),
-		bold: opt(bool()),
-		gravity: opt(Gravity),
-		margin: opt(Border),
-	}),
-	obj({ op: lit("mask"), mask: PathText, invert: opt(bool()) }),
-	obj({ op: lit("flatten"), background: opt(Color) }),
-	obj({ op: lit("clear"), color: opt(Color), tolerance: opt(Tolerance) }),
-	obj({ op: lit("channel"), channel: oneOf(...CHANNELS) }),
-	obj({
-		op: lit("adjust"),
-		brightness: opt(Factor),
-		contrast: opt(Factor),
-		saturation: opt(Factor),
-		hue: opt(num({ min: -360, max: 360 })),
-		gamma: opt(num({ min: 0.1, max: 10 })),
-	}),
-	obj({ op: lit("greyscale") }),
-	obj({ op: lit("negate") }),
-	obj({ op: lit("normalize") }),
-	obj({ op: lit("tint"), color: Color }),
-	obj({ op: lit("threshold"), value: opt(Tolerance) }),
-	obj({ op: lit("clahe"), tiles: opt(int({ min: 2, max: 64 })) }),
-	obj({ op: lit("blur"), sigma: opt(num({ min: 0.1, max: 200 })) }),
-	obj({ op: lit("sharpen"), sigma: opt(num({ min: 0.1, max: 20 })) }),
-	obj({ op: lit("median"), radius: opt(int({ min: 1, max: 20 })) }),
-]);
-export type Step = Static<typeof Step>;
+import { gravityPlace, textSvg } from "./text.ts";
 
 /** `frames` after one step. */
 export async function stepped(
@@ -133,12 +37,10 @@ export async function stepped(
 	frames: readonly Frame[],
 	step: Step,
 	load: (path: string, svg?: { width?: number; height?: number }) => Promise<Picture>,
-	context: Context,
 ): Promise<Frame[]> {
 	const each = async (change: (frame: Frame) => Frame | Promise<Frame>) => {
 		const changed: Frame[] = [];
 		for (const frame of frames) {
-			context.abortSignal?.throwIfAborted();
 			changed.push(await change(frame));
 		}
 		const [size] = changed;
@@ -185,11 +87,12 @@ export async function stepped(
 				return composited(frame, over, left + (step.x ?? 0), top + (step.y ?? 0), step.opacity ?? 1);
 			});
 		}
-		case "text":
-			return each(async (frame) => {
-				const svg = new TextEncoder().encode(textSvg(frame, step));
-				return composited(frame, frameAt((await engine.decode(svg, "the text")).frames, 0), 0, 0, 1);
-			});
+		case "text": {
+			// The frames have one size, so one drawing serves them all.
+			const svg = new TextEncoder().encode(textSvg(frameAt(frames, 0), step));
+			const label = frameAt((await engine.decode(svg, "the text")).frames, 0);
+			return each((frame) => composited(frame, label, 0, 0, 1));
+		}
 		case "mask": {
 			const mask = frameAt((await load(step.mask)).frames, 0);
 			return each((frame) => masked(frame, mask, step.invert ?? false));

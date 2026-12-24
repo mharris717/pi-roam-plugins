@@ -4,22 +4,24 @@ import { agentTool, type JsonObject, obj, PluginError, str } from "@earendil-wor
 import type { ExecutionEnv } from "@earendil-works/pi-roam/v1/worker";
 import { answered, type CodeModeTool, defineTool } from "@earendil-works/pi-roam/v1/worker/harness";
 import type { TypedModelAccess } from "@earendil-works/pi-roam/v1/worker/providers";
+import { InpaintArgs, Inpainted, ProcessArgs, Processed } from "./args.ts";
 import { ImageToolsKind } from "./contract.ts";
-import type { ImageEngine } from "./engine.ts";
 import { HELP } from "./help.ts";
-import { InpaintArgs, Inpainted, inpaintImage } from "./inpaint.ts";
+import type { RunImageJob } from "./image-threads.ts";
+import { inpaintImage } from "./inpaint.ts";
 import { imagesPlugin } from "./plugin.ts";
-import { ProcessArgs, Processed, processImage } from "./process.ts";
+import { processImage } from "./process.ts";
+import { ImageRefusal } from "./refusal.ts";
 
-/** What the tools read of the session: the engine, and its image models (`undefined` until the providers are up). */
+/** What the tools read of the session: what does the image work, and its image models (`undefined` until the providers are up). */
 export type ImageToolsSource = {
-	readonly engine: ImageEngine;
+	readonly run: RunImageJob;
 	readonly typed: () => TypedModelAccess | undefined;
 };
 
 const HELP_TOOL = agentTool(ImageToolsKind.name, "help");
 
-export function imageTools({ engine, typed }: ImageToolsSource): readonly CodeModeTool[] {
+export function imageTools({ run, typed }: ImageToolsSource): readonly CodeModeTool[] {
 	return [
 		defineTool({
 			name: HELP_TOOL,
@@ -43,7 +45,8 @@ export function imageTools({ engine, typed }: ImageToolsSource): readonly CodeMo
 			structuredOutputSchema: Processed,
 			// The transcript's line names the image: a list of frames has no single one.
 			subject: ({ input }): JsonObject => (typeof input === "string" ? { path: input } : {}),
-			execute: async (args, api, context) => answered(await processImage(engine, machine(api.env), args, context)),
+			execute: async (args, api, context) =>
+				answered(await refusing(processImage(run, machine(api.env), args, context))),
 		}),
 		defineTool({
 			name: agentTool(ImageToolsKind.name, "inpaint"),
@@ -62,17 +65,22 @@ export function imageTools({ engine, typed }: ImageToolsSource): readonly CodeMo
 				if (models === undefined) {
 					throw new PluginError(imagesPlugin.id("no-models"), "images: the session's models are not loaded here");
 				}
-				const { answer, usage } = await inpaintImage(
-					engine,
-					env,
-					{ typed: models, models: api.models },
-					args,
-					context,
+				const { answer, usage } = await refusing(
+					inpaintImage(run, env, { typed: models, models: api.models }, args, context),
 				);
 				return { ...answered(answer), ...(usage === undefined ? {} : { usage }) };
 			},
 		}),
 	];
+}
+
+/** `call`'s answer; a refusal as the error a script reads, `rcarmo.images.refused`. */
+async function refusing<T>(call: Promise<T>): Promise<T> {
+	try {
+		return await call;
+	} catch (error) {
+		throw error instanceof ImageRefusal ? new PluginError(imagesPlugin.id("refused"), error.message) : error;
+	}
 }
 
 /** The call's machine; refused where the conversation works on none. */

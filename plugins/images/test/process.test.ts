@@ -10,13 +10,19 @@ import { BACKGROUND_CONTEXT as context } from "@earendil-works/pi-roam/v1";
 import { ids } from "@earendil-works/pi-roam/v1/testing";
 import { type ImageContent, type Models, NodeExecutionEnv } from "@earendil-works/pi-roam/v1/worker";
 import type { TypedModelAccess } from "@earendil-works/pi-roam/v1/worker/providers";
-import { formatOf, framesIn, ImageEngine, MAX_SIDE, type OutputFormat } from "../engine.ts";
+import type { ProcessArgs } from "../args.ts";
+import { formatOf, framesIn, ImageEngine } from "../engine.ts";
 import { type Frame, parseColor, type Rgba, solid } from "../frame.ts";
+import type { RunImageJob } from "../image-threads.ts";
 import { inpaintImage } from "../inpaint.ts";
-import { type ProcessArgs, processImage } from "../process.ts";
+import { doJob, type MadeBy } from "../jobs.ts";
+import { MAX_SIDE, type OutputFormat } from "../limits.ts";
+import { processImage } from "../process.ts";
 import { feathered, markedBox, regionAround } from "../region.ts";
 
 const engine = new ImageEngine(createRequire(import.meta.url).resolve);
+/** The thread's work done here, for speed; `threads.test.ts` runs real threads. */
+const here: RunImageJob = async (job) => (await doJob(engine, job)) as MadeBy<typeof job>;
 const RED: Rgba = [255, 0, 0, 255];
 const BLUE: Rgba = [0, 0, 255, 255];
 const CLEAR: Rgba = [0, 0, 0, 0];
@@ -44,7 +50,7 @@ async function put(name: string, frames: Frame | readonly Frame[], format: Outpu
 
 const bytesOf = async (name: string) => new Uint8Array(await readFile(join(folder, name)));
 const pictureIn = async (name: string) => engine.decode(await bytesOf(name), name);
-const run = (args: ProcessArgs) => processImage(engine, env, args, context);
+const run = (args: ProcessArgs) => processImage(here, env, args, context);
 const pixel = ({ rgba, width }: Frame, x: number, y: number) => [...rgba.subarray((y * width + x) * 4).subarray(0, 4)];
 
 /** Red left half, blue right half, one green pixel at the top left. */
@@ -334,9 +340,36 @@ describe("formats", () => {
 		assert.ok(black > 200, `${black} black pixels of text`);
 	});
 
+	it("draws serif and monospace text in the bundled fonts, bold and slanted too", async () => {
+		const drawn = async (style: string) => {
+			const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="200" height="40"><text x="2" y="30" font-size="24" ${style}>Will iiii</text></svg>`;
+			return (await engine.decode(new TextEncoder().encode(svg), "text")).frames[0]!.rgba;
+		};
+		const sans = await drawn('font-family="sans-serif"');
+		const serif = await drawn('font-family="DejaVu Serif"');
+		const mono = await drawn('font-family="DejaVu Sans Mono"');
+		assert.deepEqual(await drawn('font-family="Georgia, serif"'), serif);
+		assert.deepEqual(await drawn(`style="fill:black;font-family:'Fira Code', monospace"`), mono);
+		assert.equal(new Set([sans, serif, mono].map((rgba) => Buffer.from(rgba).toString("base64"))).size, 3);
+		for (const more of ['font-weight="bold"', 'font-style="italic"']) {
+			assert.notDeepEqual(await drawn(`font-family="serif" ${more}`), serif);
+			assert.notDeepEqual(
+				await drawn(`font-family="serif" ${more}`),
+				await drawn(`font-family="sans-serif" ${more}`),
+			);
+		}
+	});
+
+	it("refuses a name and a format that disagree", async () => {
+		await put("in.png", flag());
+		await assert.rejects(run({ input: "in.png", output: "x.png", format: "jpeg" }), /named as png .* says jpeg/);
+		assert.equal((await run({ input: "in.png", output: "x.tmp", format: "jpeg" })).format, "jpeg");
+	});
+
 	it("puts a JPEG's transparency on the background", async () => {
 		await put("in.png", solid(16, 16, CLEAR));
-		await run({ input: "in.png", output: "out.jpg", background: "#0000ff" });
+		const { alpha } = await run({ input: "in.png", output: "out.jpg", background: "#0000ff" });
+		assert.equal(alpha, false);
 		const [frame] = (await pictureIn("out.jpg")).frames;
 		assert.ok(pixel(frame!, 8, 8)[2]! > 240);
 	});
@@ -364,6 +397,18 @@ describe("GIFs", () => {
 		await run({ input: "ab.gif", output: "second.png", frame: 1 });
 		assert.deepEqual(pixel((await pictureIn("second.png")).frames[0]!, 2, 2), BLUE);
 		await assert.rejects(run({ input: "ab.gif", output: "x.png", frame: 2 }), /no frame 2: the image has 2/);
+	});
+
+	it("keeps how often an animation plays, unless told", async () => {
+		await put("a.png", solid(6, 6, RED));
+		await put("b.png", solid(6, 6, BLUE));
+		for (const loop of [0, 1, 3]) {
+			await run({ input: ["a.png", "b.png"], output: "in.gif", loop, overwrite: true });
+			await run({ input: "in.gif", output: "out.gif", overwrite: true });
+			assert.equal((await pictureIn("out.gif")).loop, loop);
+		}
+		await run({ input: "in.gif", output: "out.gif", loop: 0, overwrite: true });
+		assert.equal((await pictureIn("out.gif")).loop, 0);
 	});
 
 	it("keeps an animation's holes, each frame alone", async () => {
@@ -490,7 +535,7 @@ describe("inpaint", () => {
 	it("changes the marked pixels and keeps every other one exactly", async () => {
 		const { photo, marked } = await files();
 		const { source, calls } = model(solid(64, 64, RED));
-		const { answer } = await inpaintImage(engine, env, source, args, context);
+		const { answer } = await inpaintImage(here, env, source, args, context);
 		assert.equal(answer.stopReason, "stop");
 		const [out] = (await pictureIn("out.png")).frames;
 		for (let y = 0; y < 80; y++) {
@@ -508,9 +553,22 @@ describe("inpaint", () => {
 		}
 	});
 
+	it("keeps an opaque photo opaque when the answer is transparent", async () => {
+		const { photo } = await files();
+		await inpaintImage(here, env, model(solid(4, 4, CLEAR)).source, args, context);
+		assert.deepEqual((await pictureIn("out.png")).frames[0]!.rgba, photo.rgba);
+	});
+
+	it("takes the mask of a very long picture, its short side rounded", async () => {
+		await put("photo.png", solid(6000, 30, BLUE));
+		await put("mask.png", solid(2048, 10, [255, 255, 255, 255]));
+		const { answer } = await inpaintImage(here, env, model(solid(64, 64, RED)).source, args, context);
+		assert.deepEqual([answer.width, answer.height], [6000, 30]);
+	});
+
 	it("answers a provider's failure and writes nothing", async () => {
 		await files();
-		const { answer } = await inpaintImage(engine, env, model(undefined).source, args, context);
+		const { answer } = await inpaintImage(here, env, model(undefined).source, args, context);
 		assert.deepEqual(answer, { stopReason: "error", errorMessage: "No credit" });
 		assert.deepEqual((await readdir(folder)).sort(), ["mask.png", "photo.png"]);
 	});
@@ -521,7 +579,7 @@ describe("inpaint", () => {
 		await put("square.png", solid(50, 50, [255, 255, 255, 255]));
 		const { source, calls } = model(solid(8, 8, RED));
 		const inpaint = (more: Partial<typeof args>, from = source) =>
-			inpaintImage(engine, env, from, { ...args, ...more }, context);
+			inpaintImage(here, env, from, { ...args, ...more }, context);
 		await assert.rejects(inpaint({ output: "photo.png" }), /already exists/);
 		await assert.rejects(inpaint({ mask: "black.png" }), /marks nothing/);
 		await assert.rejects(inpaint({ mask: "square.png" }), /same shape/);

@@ -88,3 +88,31 @@ function paint(name: "fill" | "stroke", color: string): string {
 	const [red, green, blue, alpha] = parseColor(color);
 	return `${name}="rgb(${red},${green},${blue})" ${name}-opacity="${alpha / 255}"`;
 }
+
+/** The generic font families as the bundled fonts' own names; any other draws in the default, DejaVu Sans. */
+const FAMILIES: Readonly<Record<string, string>> = {
+	serif: "DejaVu Serif",
+	"ui-serif": "DejaVu Serif",
+	monospace: "DejaVu Sans Mono",
+	"ui-monospace": "DejaVu Sans Mono",
+};
+
+/**
+ * An SVG whose `serif` and `monospace` text names the bundled fonts, in attributes, `style` attributes and sheets (resvg
+ * reads no `font` shorthand). */
+export function bundledFamilies(svg: string): string {
+	const named = (value: string) =>
+		value.replace(/(^|[\s,"'])(ui-serif|serif|ui-monospace|monospace)(?=["'\s]*(?:,|!|$))/g, (_, before, family) => {
+			return `${before}${FAMILIES[family]}`;
+		});
+	const declared = (css: string) =>
+		css.replace(/(font-family\s*:)([^;}]*)/g, (_, property, value) => `${property}${named(value)}`);
+	return svg
+		.replace(/(\sfont-family\s*=\s*)("[^"]*"|'[^']*')/g, (_, name, value) => `${name}${quoted(value, named)}`)
+		.replace(/(\sstyle\s*=\s*)("[^"]*"|'[^']*')/g, (_, name, value) => `${name}${quoted(value, declared)}`)
+		.replace(/(<style[^>]*>)([\s\S]*?)(<\/style>)/g, (_, open, css, close) => `${open}${declared(css)}${close}`);
+}
+
+/** An attribute's `value`, quotes and all, with what they hold changed. */
+const quoted = (value: string, change: (inner: string) => string) =>
+	`${value[0]}${change(value.slice(1, -1))}${value[0]}`;

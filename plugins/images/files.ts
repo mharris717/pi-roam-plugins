@@ -4,7 +4,7 @@
 import { randomBytes } from "node:crypto";
 import { BACKGROUND_CONTEXT, type Context, parentPath } from "@earendil-works/pi-roam/v1";
 import type { ExecutionEnv } from "@earendil-works/pi-roam/v1/worker";
-import { MAX_BYTES, OUTPUT_FORMATS, type OutputFormat } from "./engine.ts";
+import { MAX_BYTES, OUTPUT_FORMATS, type OutputFormat } from "./limits.ts";
 import { ImageRefusal } from "./refusal.ts";
 
 type Read<T> = { readonly ok: true; readonly value: T } | { readonly ok: false; readonly error: Error };
@@ -40,7 +40,7 @@ export async function targetAt(
 	context: Context,
 ): Promise<Target> {
 	const path = must(await env.absolutePath(output, context), output);
-	const target = { path, format: format ?? formatNamed(output), overwrite };
+	const target = { path, format: formatFor(output, format), overwrite };
 	await free(env, target, context);
 	return target;
 }
@@ -58,12 +58,16 @@ async function free(env: ExecutionEnv, { path, overwrite }: Target, context: Con
 	}
 }
 
-/** The format a file name's extension says. */
-function formatNamed(output: string): OutputFormat {
+/** The format `output` is written in: its extension's, or `asked` where that names none. */
+function formatFor(output: string, asked: OutputFormat | undefined): OutputFormat {
 	const extension = /\.([a-z0-9]+)$/i.exec(output)?.[1]?.toLowerCase();
 	const format = extension === "jpg" ? "jpeg" : extension;
 	const known = OUTPUT_FORMATS.find((one) => one === format);
-	if (known !== undefined) return known;
+	if (known !== undefined && asked !== undefined && known !== asked) {
+		throw new ImageRefusal(`${output} is named as ${known} and format says ${asked}: make them agree`);
+	}
+	const chosen = asked ?? known;
+	if (chosen !== undefined) return chosen;
 	throw new ImageRefusal(
 		extension === "svg"
 			? "SVG is read, never written: write PNG, JPEG, WebP, GIF or AVIF"

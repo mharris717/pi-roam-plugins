@@ -21,28 +21,17 @@ import {
 import { initWasm, Resvg } from "@resvg/resvg-wasm";
 import { applyPalette, GIFEncoder, quantize } from "gifenc/dist/gifenc.esm.js";
 import { type Frame, flattened, hasAlpha, type Rgba } from "./frame.ts";
+import { type InputFormat, MAX_BYTES, MAX_FRAMES, MAX_PIXELS, MAX_SIDE, type OutputFormat } from "./limits.ts";
 import { ImageRefusal } from "./refusal.ts";
-
-/** The formats an image is written in. */
-export const OUTPUT_FORMATS = ["png", "jpeg", "webp", "gif", "avif"] as const;
-export type OutputFormat = (typeof OUTPUT_FORMATS)[number];
-/** The formats an image is read from. */
-export type InputFormat = OutputFormat | "svg";
-
-/** The largest file read. */
-export const MAX_BYTES = 64 * 1024 * 1024;
-/** The most pixels a picture has, over all its frames (a 50 megapixel photo; 200 MB decoded). */
-export const MAX_PIXELS = 50_000_000;
-/** The longest side of a picture. */
-export const MAX_SIDE = 16_384;
-/** The most frames an animation has. */
-export const MAX_FRAMES = 500;
+import { bundledFamilies } from "./text.ts";
 
 /** A decoded image: its frames (one unless animated), all of one size, and its colour profile when it carries one. */
 export type Picture = {
 	readonly format: InputFormat;
 	readonly frames: readonly Frame[];
 	readonly icc?: Uint8Array;
+	/** How often an animation plays, 0 forever. */
+	readonly loop?: number;
 };
 
 /** How large an SVG is drawn: its own size, or the given side(s), its shape kept. */
@@ -58,11 +47,23 @@ export type Filter =
 const FILES = {
 	magick: "@imagemagick/magick-wasm/magick.wasm",
 	resvg: "@resvg/resvg-wasm/index_bg.wasm",
-	sans: "dejavu-fonts-ttf/ttf/DejaVuSans.ttf",
-	sansBold: "dejavu-fonts-ttf/ttf/DejaVuSans-Bold.ttf",
-	serif: "dejavu-fonts-ttf/ttf/DejaVuSerif.ttf",
-	mono: "dejavu-fonts-ttf/ttf/DejaVuSansMono.ttf",
 } as const;
+
+/** The bundled fonts: DejaVu's three families, each regular, bold, slanted and both. */
+const FONTS = [
+	"DejaVuSans",
+	"DejaVuSans-Bold",
+	"DejaVuSans-Oblique",
+	"DejaVuSans-BoldOblique",
+	"DejaVuSerif",
+	"DejaVuSerif-Bold",
+	"DejaVuSerif-Italic",
+	"DejaVuSerif-BoldItalic",
+	"DejaVuSansMono",
+	"DejaVuSansMono-Bold",
+	"DejaVuSansMono-Oblique",
+	"DejaVuSansMono-BoldOblique",
+].map((face) => `dejavu-fonts-ttf/ttf/${face}.ttf`);
 
 /** Finds the file a package path names on this host (`createRequire(...).resolve`). */
 export type ResolveFile = (path: string) => string;
@@ -151,6 +152,10 @@ export class ImageEngine {
 			// Lossless formats take no quality; WebP and AVIF at 100 are written lossless, as people expect of it.
 			if (format === "webp") image.settings.setDefine(MagickFormat.WebP, "lossless", options.quality === 100);
 			return image.write(MAGICK_FORMATS[format], (data) => data.slice());
+		} catch (error) {
+			throw new ImageRefusal(
+				`the ${format} can't be written: ${error instanceof Error ? error.message : String(error)}`,
+			);
 		} finally {
 			image.dispose();
 		}
@@ -166,17 +171,10 @@ export class ImageEngine {
 					: height !== undefined
 						? ({ mode: "height", value: height } as const)
 						: ({ mode: "original" } as const);
-			const drawing = new Resvg(bytes, {
+			// resvg's WebAssembly build takes a default family but no serif or monospace one: those are named in the SVG.
+			const drawing = new Resvg(bundledFamilies(new TextDecoder().decode(bytes)), {
 				fitTo,
-				font: {
-					fontBuffers,
-					defaultFontFamily: "DejaVu Sans",
-					sansSerifFamily: "DejaVu Sans",
-					serifFamily: "DejaVu Serif",
-					monospaceFamily: "DejaVu Sans Mono",
-					cursiveFamily: "DejaVu Sans",
-					fantasyFamily: "DejaVu Sans",
-				},
+				font: { fontBuffers, defaultFontFamily: "DejaVu Sans" },
 			});
 			try {
 				const scale =
@@ -205,7 +203,7 @@ export class ImageEngine {
 	#svgReady(): Promise<Uint8Array[]> {
 		this.#fonts ??= (async () => {
 			await resvgStarted(() => this.#load(FILES.resvg));
-			return Promise.all([FILES.sans, FILES.sansBold, FILES.serif, FILES.mono].map((file) => this.#load(file)));
+			return Promise.all(FONTS.map((file) => this.#load(file)));
 		})();
 		this.#fonts.catch(() => {
 			this.#fonts = undefined;
@@ -284,9 +282,17 @@ function decodedRaster(bytes: Uint8Array, format: OutputFormat, name: string): P
 	if (format === "gif" || format === "webp") checkSize(info.width, info.height, framesIn(bytes, format), name);
 	const images = MagickImageCollection.create();
 	try {
+		if (format === "avif") {
+			// A sequence's frames are counted from its header alone.
+			images.ping(bytes, settings);
+			checkSize(info.width, info.height, images.length, name);
+		}
 		images.read(bytes, settings);
 		if (images.length > 1) images.coalesce();
-		const icc = images[0]?.colorSpace === ColorSpace.CMYK ? undefined : images[0]?.getProfile("icc")?.data;
+		// Copied at once: `data` is a view into the image's own memory, which turning it or reading its pixels frees.
+		const icc = images[0]?.colorSpace === ColorSpace.CMYK ? undefined : images[0]?.getProfile("icc")?.data.slice();
+		// How often it plays, 0 forever.
+		const loop = images[0]?.animationIterations ?? 0;
 		const frames = images.map((image) => {
 			if (image.colorSpace !== ColorSpace.sRGB) image.colorSpace = ColorSpace.sRGB;
 			image.autoOrient();
@@ -298,7 +304,12 @@ function decodedRaster(bytes: Uint8Array, format: OutputFormat, name: string): P
 				delayMs: Math.round((image.animationDelay * 1000) / ticks),
 			};
 		});
-		return { format, frames, ...(icc === undefined ? {} : { icc: icc.slice() }) };
+		return {
+			format,
+			frames,
+			...(icc === undefined ? {} : { icc }),
+			...(frames.length === 1 ? {} : { loop }),
+		};
 	} finally {
 		images.dispose();
 	}
