@@ -1,0 +1,10 @@
+{
+	"$schema": "https://pi.dev/schemas/pi-roam-plugin.schema.json",
+	"name": "rcarmo.autoresearch",
+	"version": "0.1.0",
+	"title": "Autoresearch",
+	"description": "Hypothesis-driven benchmark loops: an agent tries changes in an isolated git worktree, keeps improvements, and reverts regressions.",
+	"icon": "auto_awesome",
+	"requires": ["pi.environments", "pi.harness", "pi.sessions", "pi.subagents", "pi.tools"],
+	"default": "off"
+}

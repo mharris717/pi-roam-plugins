@@ -1,0 +1,258 @@
+.page {
+	display: flex;
+	flex-direction: column;
+	gap: var(--semantic-dimension-space-gap-large);
+	padding: var(--semantic-dimension-space-padding-medium);
+	container-type: inline-size;
+}
+
+.head {
+	display: flex;
+	flex-wrap: wrap;
+	align-items: flex-start;
+	justify-content: space-between;
+	gap: var(--semantic-dimension-space-gap-small);
+}
+
+.objective {
+	flex: 1 1 16rem;
+	min-inline-size: 0;
+	margin: 0;
+	overflow-wrap: anywhere;
+	color: var(--semantic-color-text-primary);
+	font: var(--semantic-typography-ui-primary);
+}
+
+.state {
+	display: flex;
+	align-items: center;
+	gap: var(--semantic-dimension-space-gap-small);
+}
+
+.tiles {
+	display: grid;
+	grid-template-columns: repeat(auto-fit, minmax(9rem, 1fr));
+	gap: var(--semantic-dimension-space-gap-small);
+	margin: 0;
+}
+
+.tile {
+	display: flex;
+	flex-direction: column;
+	gap: var(--semantic-dimension-space-gap-xx-small);
+	min-inline-size: 0;
+	padding: var(--semantic-dimension-space-padding-small);
+	border: var(--semantic-dimension-border-width-default) solid var(--semantic-color-border-secondary);
+	border-radius: var(--semantic-dimension-radius-medium);
+	background: var(--semantic-color-background-surface);
+}
+
+.tile dt,
+.tile .aside,
+.setup dt {
+	color: var(--semantic-color-text-secondary);
+	font: var(--semantic-typography-ui-secondary);
+}
+
+.tile dd {
+	margin: 0;
+	overflow-wrap: anywhere;
+}
+
+.figure {
+	color: var(--semantic-color-text-primary);
+	font: var(--semantic-typography-ui-lead);
+	font-size: 1.375rem;
+	font-weight: 600;
+	line-height: 1.3;
+}
+
+.running,
+.summary {
+	display: block;
+	margin: 0;
+	overflow-wrap: anywhere;
+	color: var(--semantic-color-text-secondary);
+	font: var(--semantic-typography-ui-primary);
+	white-space: pre-line;
+}
+
+.sectionTitle {
+	margin: 0 0 var(--semantic-dimension-space-gap-small);
+	color: var(--semantic-color-text-primary);
+	font: var(--semantic-typography-ui-label);
+}
+
+.sectionTitle small {
+	color: var(--semantic-color-text-secondary);
+	font: var(--semantic-typography-ui-secondary);
+}
+
+.plot {
+	position: relative;
+}
+
+.plot svg {
+	display: block;
+	inline-size: 100%;
+	overflow: visible;
+}
+
+.plot:focus-visible {
+	border-radius: var(--semantic-dimension-radius-small);
+	outline: var(--semantic-dimension-border-width-focus-ring) solid var(--semantic-color-focus-ring);
+	outline-offset: 2px;
+}
+
+.grid {
+	stroke: var(--semantic-color-border-secondary);
+	stroke-width: 1;
+}
+
+.axisText,
+.referenceText {
+	fill: var(--semantic-color-text-secondary);
+	font: var(--semantic-typography-ui-secondary);
+	font-size: 0.75rem;
+	font-variant-numeric: tabular-nums;
+}
+
+/* A trial's mark or the best line may lie behind the words. */
+.referenceText {
+	paint-order: stroke;
+	stroke: var(--semantic-color-background-canvas);
+	stroke-linejoin: round;
+	stroke-width: 4;
+}
+
+.reference {
+	stroke: var(--semantic-color-text-secondary);
+	stroke-dasharray: 6 4;
+	stroke-width: 1.5;
+}
+
+.crosshair {
+	stroke: var(--semantic-color-border-primary);
+	stroke-width: 1;
+}
+
+.best {
+	fill: none;
+	stroke: var(--semantic-color-icon-information);
+	stroke-linecap: round;
+	stroke-linejoin: round;
+	stroke-width: 2;
+}
+
+.beyond {
+	fill: none;
+	stroke: var(--semantic-color-icon-secondary);
+	stroke-linecap: round;
+	stroke-linejoin: round;
+	stroke-width: 2;
+}
+
+.kept {
+	fill: var(--semantic-color-icon-information);
+	stroke: var(--semantic-color-background-canvas);
+	stroke-width: 2;
+}
+
+.reverted {
+	fill: var(--semantic-color-background-canvas);
+	stroke: var(--semantic-color-icon-secondary);
+	stroke-width: 2;
+}
+
+.failed {
+	stroke: var(--semantic-color-icon-negative);
+	stroke-linecap: round;
+	stroke-width: 2;
+}
+
+.legend {
+	display: flex;
+	flex-wrap: wrap;
+	gap: var(--semantic-dimension-space-gap-medium);
+	margin: var(--semantic-dimension-space-gap-small) 0 0;
+	padding: 0;
+	color: var(--semantic-color-text-secondary);
+	font: var(--semantic-typography-ui-secondary);
+	list-style: none;
+}
+
+.legend li {
+	display: flex;
+	align-items: center;
+	gap: var(--semantic-dimension-space-gap-x-small);
+}
+
+.tooltip {
+	position: absolute;
+	inset-block-start: 0;
+	max-inline-size: 15rem;
+	padding: var(--semantic-dimension-space-padding-small);
+	border: var(--semantic-dimension-border-width-default) solid var(--semantic-color-border-primary);
+	border-radius: var(--semantic-dimension-radius-small);
+	background: var(--semantic-color-background-surface);
+	color: var(--semantic-color-text-secondary);
+	font: var(--semantic-typography-ui-secondary);
+	overflow-wrap: anywhere;
+	pointer-events: none;
+}
+
+.tooltip strong {
+	display: block;
+	color: var(--semantic-color-text-primary);
+	font: var(--semantic-typography-ui-label);
+}
+
+.number {
+	font-variant-numeric: tabular-nums;
+	white-space: nowrap;
+}
+
+.entry {
+	display: flex;
+	flex-direction: column;
+	align-items: flex-start;
+	gap: var(--semantic-dimension-space-gap-xx-small);
+	overflow-wrap: anywhere;
+}
+
+.entry small {
+	color: var(--semantic-color-text-secondary);
+	font: var(--semantic-typography-ui-secondary);
+	white-space: pre-line;
+}
+
+.setup {
+	display: grid;
+	grid-template-columns: max-content minmax(0, 1fr);
+	gap: var(--semantic-dimension-space-gap-x-small) var(--semantic-dimension-space-gap-medium);
+	margin: 0;
+	color: var(--semantic-color-text-primary);
+	font: var(--semantic-typography-ui-primary);
+}
+
+.setup dd {
+	min-inline-size: 0;
+	margin: 0;
+	overflow-wrap: anywhere;
+}
+
+.setup code {
+	font-family: var(--semantic-typography-font-family-monospace, ui-monospace, monospace);
+	font-size: 0.85em;
+	white-space: pre-wrap;
+}
+
+@container (max-width: 30rem) {
+	.setup {
+		grid-template-columns: minmax(0, 1fr);
+	}
+
+	.setup dd {
+		margin-block-end: var(--semantic-dimension-space-gap-x-small);
+	}
+}

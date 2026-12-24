@@ -28,6 +28,16 @@
         "@earendil-works/pi-roam": "^1.10.0",
       },
     },
+    "plugins/autoresearch": {
+      "name": "@rcarmo/pi-roam-plugin-autoresearch",
+      "version": "0.1.0",
+      "devDependencies": {
+        "@earendil-works/pi-roam": "^1.11.0",
+      },
+      "peerDependencies": {
+        "@earendil-works/pi-roam": "^1.10.0",
+      },
+    },
     "plugins/browser": {
       "name": "@rcarmo/pi-roam-plugin-browser",
       "version": "0.1.0",
@@ -569,6 +579,8 @@
     "@protobufjs/utf8": ["@protobufjs/utf8@1.1.2", "", {}, "sha512-b1UQwcEZ4yCnMCD8DAL1VlbvBJE9/IX4FTIp7BG1xYpf29SLazLSrqUkj4w7Y5y7cCVP6E5tcqqcI0xemPkHug=="],
 
     "@rcarmo/pi-roam-plugin-astgrep": ["@rcarmo/pi-roam-plugin-astgrep@workspace:plugins/astgrep"],
+
+    "@rcarmo/pi-roam-plugin-autoresearch": ["@rcarmo/pi-roam-plugin-autoresearch@workspace:plugins/autoresearch"],
 
     "@rcarmo/pi-roam-plugin-browser": ["@rcarmo/pi-roam-plugin-browser@workspace:plugins/browser"],
 
