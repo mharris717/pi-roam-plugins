@@ -3,6 +3,48 @@
   "source": "git:github.com/rcarmo/pi-roam-plugins",
   "plugins": [
     {
+      "slug": "editor",
+      "pluginName": "rcarmo.editor",
+      "packageName": "@rcarmo/pi-roam-plugin-editor",
+      "title": "Editor",
+      "version": "0.1.0",
+      "description": "CodeMirror 6 code and Markdown editor for the File pane, with conflict-safe saves on local and remote machines.",
+      "icon": "code",
+      "iconSvg": "plugins/editor/icon.svg",
+      "default": "off",
+      "path": "plugins/editor",
+      "facets": [
+        "server",
+        "web"
+      ],
+      "requires": [
+        "pi.chrome",
+        "pi.commands",
+        "pi.environments",
+        "pi.files",
+        "pi.preferences",
+        "pi.transcript"
+      ],
+      "tags": [
+        "codemirror",
+        "editor",
+        "files",
+        "vim"
+      ],
+      "compatibleVersions": "^1.10.0",
+      "homepage": "https://rcarmo.github.io/pi-roam-plugins/plugins/editor/",
+      "install": {
+        "source": "git:github.com/rcarmo/pi-roam-plugins",
+        "enable": "pi-roam plugin on rcarmo.editor"
+      },
+      "updatedAt": "2026-12-24",
+      "owner": {
+        "login": "rcarmo",
+        "url": "https://github.com/rcarmo"
+      },
+      "contributors": []
+    },
+    {
       "slug": "images",
       "pluginName": "rcarmo.images",
       "packageName": "@rcarmo/pi-roam-plugin-images",
