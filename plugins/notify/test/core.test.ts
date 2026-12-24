@@ -3,7 +3,7 @@
 import assert from "node:assert/strict";
 import { createDecipheriv, createECDH, createHmac, createPublicKey, verify } from "node:crypto";
 import { it, mock } from "node:test";
-import { type ChannelSettings, DEFAULT_SETTINGS } from "../contract.ts";
+import { type ChannelSettings, DEFAULT_SETTINGS, type PushId } from "../contract.ts";
 import {
 	type Note,
 	PUSHOVER_URL,
@@ -13,7 +13,7 @@ import {
 	sendWebhook,
 	sendWebPush,
 } from "../deliver.ts";
-import { deviceLabel } from "../device.ts";
+import { deviceLabel, SUBSCRIBE_MS, subscribeDevice } from "../device.ts";
 import { clockAt, durationText, heldBack, isQuiet, knownTimeZone, Reminders, tooShort } from "../routing.ts";
 import { topicAddress, webhookAddress } from "../store.ts";
 import { type Moment, type SessionFacts, SessionTracker } from "../tracker.ts";
@@ -233,6 +233,9 @@ it("tells each moment once, and nothing that was so before it started", () => {
 		tracker.requests("s1", [{ request: "q1", raisedAt: 2000 }]);
 		see({ answeredAt: 2100 });
 		assert.deepEqual(taken(), ["needs-you One"], "the turn that ended by asking isn't told twice");
+		see({ attention: "working", run: "busy", answeredAt: 2100 });
+		see({ answeredAt: 2150 });
+		assert.deepEqual(taken(), ["completed One"], "the next run, with the question of the one before still open");
 		tracker.requests("s1", []);
 		see({ answeredAt: 2200 });
 		assert.deepEqual(taken(), ["completed One"]);
@@ -428,6 +431,33 @@ it("sends a device an encrypted push it can read, cut to a push's size, and know
 	assert.match(long.message, /^漢{500,}…$/);
 	assert.equal((await sendWebPush(answering(410).fetch, keys, subscription, NOTE)).gone, true);
 	assert.equal((await sendWebPush(answering(500).fetch, keys, subscription, NOTE)).gone, undefined);
+});
+
+it("gives up on a browser that never reaches its push service", async () => {
+	const pushManager = { getSubscription: async () => null, subscribe: () => new Promise(() => {}) };
+	const browser = {
+		window: { isSecureContext: true, PushManager: {} },
+		navigator: { serviceWorker: { register: async () => ({ active: { state: "activated" }, pushManager }) } },
+		Notification: { requestPermission: async () => "granted" },
+	};
+	const before = Object.keys(browser).map(
+		(name) => [name, Object.getOwnPropertyDescriptor(globalThis, name)] as const,
+	);
+	for (const [name, value] of Object.entries(browser))
+		Object.defineProperty(globalThis, name, { value, configurable: true });
+	mock.timers.enable({ apis: ["setTimeout"] });
+	try {
+		const answer = subscribeDevice("c1" as PushId, newVapidKeys().publicKey);
+		await new Promise(setImmediate);
+		mock.timers.tick(SUBSCRIBE_MS);
+		assert.deepEqual(await answer, { kind: "problem", problem: "pushFailed" });
+	} finally {
+		mock.timers.reset();
+		for (const [name, own] of before) {
+			if (own === undefined) Reflect.deleteProperty(globalThis, name);
+			else Object.defineProperty(globalThis, name, own);
+		}
+	}
 });
 
 it("names a browser by its own name, not the ones it also claims", () => {

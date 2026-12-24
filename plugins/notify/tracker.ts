@@ -34,6 +34,8 @@ type Known = {
 	began: number | undefined;
 	/** The requests still open. */
 	open: ReadonlySet<string>;
+	/** The requests raised since the last run that was told, or held back for them. */
+	raised: Set<string>;
 };
 
 /**
@@ -72,6 +74,7 @@ export class SessionTracker {
 		const known = this.#of(session, 0);
 		const fresh = open.filter(({ request, raisedAt }) => raisedAt >= this.#startedAt && !known.open.has(request));
 		known.open = new Set(open.map(({ request }) => request));
+		for (const { request } of fresh) known.raised.add(request);
 		// Several raised at once are one thing to come and look at.
 		if (fresh.length > 0) this.#tell({ event: "needs-you", session, name: known.name });
 	}
@@ -104,6 +107,7 @@ export class SessionTracker {
 			pending: undefined,
 			began: undefined,
 			open: new Set(),
+			raised: new Set(),
 		};
 		this.#known.set(session, known);
 		return known;
@@ -141,6 +145,7 @@ export class SessionTracker {
 					known.pending = undefined;
 					known.answered = known.latest;
 					known.began = undefined;
+					known.raised.clear();
 				} else if (before === "failed") {
 					clearTimeout(known.pending);
 					known.pending = undefined;
@@ -160,8 +165,10 @@ export class SessionTracker {
 			const tookMs = known.began === undefined ? 0 : ended - known.began;
 			known.began = undefined;
 			known.answered = known.latest;
-			// It ended its turn by asking: that was told, and is what matters.
-			if (event === "completed" && known.open.size > 0) return;
+			// It ended its turn by asking: that was told, and is what matters. A question from an earlier run is not its end.
+			const asked = [...known.raised].some((request) => known.open.has(request));
+			known.raised.clear();
+			if (event === "completed" && asked) return;
 			this.#tell({
 				event,
 				session: row.session,

@@ -6,6 +6,8 @@ import {
 	BACKGROUND_CONTEXT as context,
 	idOf,
 	type PiRoamPrincipal,
+	Request,
+	RequestInbox,
 	type SessionId,
 	sessionOf,
 	ThingsList,
@@ -132,6 +134,15 @@ export function say(server: TestServer, person: PagePerson, session: SessionId, 
 		const conversation = await ctx.get(AgentConversation, { session, conversation: main });
 		const submission = { parts: [text], whenBusy: "steer" as const, requestId: uuidv7() };
 		await withTicks(conversation, "send")!.submit(submission, ctx);
+	});
+}
+
+/** Declines the one open request `person` may answer, as they would from the Inbox. */
+export function declineFromInbox(server: TestServer, person: PagePerson): Promise<unknown> {
+	return as(server, person, async (ctx) => {
+		const inbox = await ctx.get(RequestInbox, {});
+		const [row] = (await inbox.page({ closed: false, limit: 10 }, ctx)).rows;
+		await withTicks(await ctx.get(Request, { request: row!.request }), "respond")!.decline({}, ctx);
 	});
 }
 

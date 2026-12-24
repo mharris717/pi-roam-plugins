@@ -83,7 +83,8 @@ async function report(
 	let wake = Promise.withResolvers<void>();
 	let observation: { detach(): void } | undefined;
 	let attached: OpenHarness | undefined;
-	let told = "";
+	/** The open requests the server was told of; `undefined`: it may hold another worker's, so even none is news. */
+	let told: string | undefined;
 	const attach = () => {
 		const open = harness.value;
 		if (open === attached) return;
@@ -110,7 +111,7 @@ async function report(
 		{
 			watch: await feed.state.watch(context),
 			call: () => {
-				told = "";
+				told = undefined;
 				wake.resolve();
 			},
 		},

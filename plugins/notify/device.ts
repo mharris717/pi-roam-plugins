@@ -20,26 +20,37 @@ export function pushSupported(): boolean {
 	);
 }
 
+/** How long a browser gets to register: one that can't reach its push service may never answer. */
+export const SUBSCRIBE_MS = 30_000;
+
 /** Subscribes this browser to channel `channel`, asking for permission: call it from a press. */
 export async function subscribeDevice(channel: PushId, vapidKey: string): Promise<DeviceAnswer> {
 	if (!pushSupported()) return { kind: "problem", problem: "pushUnsupported" };
 	if ((await Notification.requestPermission()) !== "granted") return { kind: "problem", problem: "pushDenied" };
+	const late = Promise.withResolvers<DeviceAnswer>();
+	const timer = setTimeout(() => late.resolve({ kind: "problem", problem: "pushFailed" }), SUBSCRIBE_MS);
 	try {
-		const registration = await navigator.serviceWorker.register(workerUrl(channel), { scope: workerScope(channel) });
-		await active(registration);
-		// One left from before may be another key's, or one the push service has ended: a new one replaces it.
-		await (await registration.pushManager.getSubscription())?.unsubscribe();
-		const subscription = await registration.pushManager.subscribe({
-			userVisibleOnly: true,
-			applicationServerKey: bytesOf(vapidKey),
-		});
-		const { endpoint, keys } = subscription.toJSON();
-		if (endpoint === undefined || keys?.p256dh === undefined || keys.auth === undefined)
-			return { kind: "problem", problem: "pushFailed" };
-		return { kind: "subscribed", subscription: { endpoint, p256dh: keys.p256dh, auth: keys.auth } };
+		return await Promise.race([subscribe(channel, vapidKey), late.promise]);
 	} catch {
 		return { kind: "problem", problem: "pushFailed" };
+	} finally {
+		clearTimeout(timer);
 	}
+}
+
+async function subscribe(channel: PushId, vapidKey: string): Promise<DeviceAnswer> {
+	const registration = await navigator.serviceWorker.register(workerUrl(channel), { scope: workerScope(channel) });
+	await active(registration);
+	// One left from before may be another key's, or one the push service has ended: a new one replaces it.
+	await (await registration.pushManager.getSubscription())?.unsubscribe();
+	const subscription = await registration.pushManager.subscribe({
+		userVisibleOnly: true,
+		applicationServerKey: bytesOf(vapidKey),
+	});
+	const { endpoint, keys } = subscription.toJSON();
+	if (endpoint === undefined || keys?.p256dh === undefined || keys.auth === undefined)
+		return { kind: "problem", problem: "pushFailed" };
+	return { kind: "subscribed", subscription: { endpoint, p256dh: keys.p256dh, auth: keys.auth } };
 }
 
 /** Waits until `registration` has an active worker, which a subscription needs. */

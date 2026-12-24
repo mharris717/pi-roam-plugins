@@ -24,6 +24,7 @@ import { Viewing, workerScope, workerUrl } from "../own.ts";
 import {
 	as,
 	channelIn,
+	declineFromInbox,
 	editing,
 	eventually,
 	quietFor,
@@ -115,6 +116,39 @@ it("says a session needs someone when its agent asks, and not also that it finis
 	assert.equal(hook.hooks[0]!.body.priority, "high");
 });
 
+/** A run that ends by asking for a channel, and what the agent says in the runs after it. */
+const ASKING = [
+	callAnswer("codemode", {
+		code: 'return await tools.pi__things__workspace__request({ kind: "rcarmo.notify.push", why: "To tell you." });',
+	}),
+	"I asked.",
+	"Understood.",
+	"Understood.",
+];
+
+it("notices an answer given once the session's worker has stopped", async () => {
+	await channelIn(t, pi, mike, webhook());
+	const session = await sessionWith(t, pi, mike, "Asker", ASKING);
+	await say(t, mike, session);
+	await eventually(() => hook.hooks.length > 0, "the question");
+	// Far longer than a test server's worker idles.
+	await quietFor(PAST_SETTLE_MS);
+	await declineFromInbox(t, mike);
+	await eventually(() => hook.hooks.length > 1, "the end of the run after the answer");
+	assert.deepEqual(events(), ["needs-you Asker", "completed Asker"]);
+});
+
+it("tells of a run that finishes while an earlier question is still open", async () => {
+	await channelIn(t, pi, mike, webhook());
+	const session = await sessionWith(t, pi, mike, "Asker", ASKING);
+	await say(t, mike, session);
+	await eventually(() => hook.hooks.length > 0, "the question");
+	await quietFor(PAST_SETTLE_MS);
+	await say(t, mike, session, "Never mind, go on.");
+	await eventually(() => hook.hooks.length > 1, "the end of the next run");
+	assert.deepEqual(events(), ["needs-you Asker", "completed Asker"]);
+});
+
 it("tells a webhook when a run fails, at high priority", async () => {
 	const channel = await channelIn(t, pi, mike, webhook());
 	await editing(t, mike, pi, channel, (edit, ctx) => edit.configure({ minPriority: "high" }, ctx));
@@ -167,7 +201,10 @@ it("skips what the person is looking at, until they look away", async () => {
 
 it("keeps quiet hours, lets a test through them, and says afterwards what was missed", async () => {
 	const channel = await channelIn(t, pi, mike, webhook());
-	const quiet = { on: true, start: "00:00", end: "23:59", timeZone: "UTC", highPasses: true, summary: true };
+	const clock = (at: number) => new Date(at).toISOString().slice(11, 16);
+	const hour = 60 * 60 * 1000;
+	const [start, end] = [clock(Date.now() - hour), clock(Date.now() + hour)];
+	const quiet = { on: true, start, end, timeZone: "UTC", highPasses: true, summary: true };
 	await editing(t, mike, pi, channel, async (edit, ctx) => {
 		await edit.configure({ quiet }, ctx);
 		await refused(edit.configure({ quiet: { ...quiet, timeZone: "Mars/Olympus" } }, ctx), "invalid", "badTimeZone");
