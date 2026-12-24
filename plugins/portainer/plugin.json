@@ -1,0 +1,10 @@
+{
+	"$schema": "https://pi.dev/schemas/pi-roam-plugin.schema.json",
+	"name": "rcarmo.portainer",
+	"version": "0.1.0",
+	"title": "Portainer",
+	"description": "Docker fleet overview, live container logs, Compose stack redeploys, and rollback-safe container upgrades through a Portainer server.",
+	"icon": "layers",
+	"requires": ["pi.harness", "pi.secrets"],
+	"default": "off"
+}

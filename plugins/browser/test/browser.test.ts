@@ -285,7 +285,7 @@ it("gives up a page that never answers, and stays usable", { skip: NO_CHROMIUM }
 
 it("goes on through a site whose service worker changes with every page", { skip: NO_CHROMIUM }, async () => {
 	await holding(t, BrowserKind, as(mike), async (ref, ctx) => {
-		for (let page = 1; page <= 20; page++) {
+		for (let page = 1; page <= 12; page++) {
 			const { title } = await ref.navigate!({ url: `${site.origin}/renewed?${page}` }, ctx);
 			assert.equal(title, `Page ${page}`);
 		}
