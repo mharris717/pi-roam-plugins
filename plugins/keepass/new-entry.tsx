@@ -12,7 +12,7 @@ import {
 	useMessages,
 } from "@earendil-works/pi-roam/v1/web";
 import { useMemo, useState } from "react";
-import { type CreateArgs, messages, type VaultKind } from "./contract.ts";
+import { type CreateArgs, FOLDERS, messages, type VaultKind } from "./contract.ts";
 
 type Kind = CreateArgs["kind"] | "ssh_key";
 
@@ -31,6 +31,10 @@ export function NewEntry({
 	const [path, setPath] = useState("");
 	const [username, setUsername] = useState("");
 	const [url, setUrl] = useState("");
+	// A refusal is about the path it was sent with: it goes once that changes.
+	const [sent, setSent] = useState("");
+	const folder = path.trim().split("/", 1)[0]!;
+	const isOther = path.includes("/") && !FOLDERS.some((name) => name === folder);
 	const kinds = useMemo(
 		() => [
 			{ value: "login" as const, label: t("kindLogin") },
@@ -44,6 +48,7 @@ export function NewEntry({
 	const create = async () => {
 		const at = path.trim();
 		if (action.pending || at === "") return;
+		setSent(path);
 		const result = await action.run(async (ctx) => {
 			if (kind === "ssh_key") return (await write.createKey({ path: at }, ctx)).path;
 			const made = await write.create(
@@ -93,6 +98,7 @@ export function NewEntry({
 						</>
 					)}
 				</RowList>
+				{isOther ? <RowNote>{t("otherFolder", FOLDERS.join(", "))}</RowNote> : null}
 				<RowNote>{t("newNote")}</RowNote>
 				<Stack direction="row" gap="small" wrap="wrap">
 					<Button disabled={path.trim() === ""} pending={action.pending} type="submit">
@@ -102,7 +108,7 @@ export function NewEntry({
 						{t("cancelAction")}
 					</Button>
 				</Stack>
-				<ErrorLine text={action.error} />
+				<ErrorLine text={sent === path ? action.error : undefined} />
 			</Stack>
 		</Form>
 	);

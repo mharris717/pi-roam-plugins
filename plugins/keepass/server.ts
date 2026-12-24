@@ -2,8 +2,8 @@
 // stays on this host: neither pages nor session workers can hold `Secrets`. A vault's source is its make's and never
 // changes, so a saved password only ever goes where the person who entered it saw, and device policy judges it once.
 
-import { type Ctx, defineFacet, type PiRoamPrincipal } from "@earendil-works/pi-roam/v1";
-import { callerOf, serveRequestTypes, thingServer } from "@earendil-works/pi-roam/v1/server";
+import { type Ctx, callerKeyOf, defineFacet, type PiRoamPrincipal, type RequestId } from "@earendil-works/pi-roam/v1";
+import { callerOf, RequestOutcomeOf, serveRequestTypes, Things, thingServer } from "@earendil-works/pi-roam/v1/server";
 import * as keepass from "./client.ts";
 import { messages, RotateApproval, type VaultId, VaultKind, VaultSource } from "./contract.ts";
 import { refusal } from "./problems.ts";
@@ -27,7 +27,9 @@ export default defineFacet((host, self) => {
 				},
 			},
 		},
-		implement: ({ thing, self }) => {
+		implement: ({ thing, workspace, caller, self }) => {
+			// Agents have `code` and `inspectKey`: a seed or a private key would outlive the task in their conversation.
+			const all = caller.kind === "person";
 			const store = self.get(VaultStore, {});
 			const stored = store.vaults.at(thing);
 			/** Runs `use` on the vault with its saved password. */
@@ -46,17 +48,29 @@ export default defineFacet((host, self) => {
 				overview: (ctx) => read((access, signal) => keepass.overview(access, signal), ctx),
 				health: (ctx) => keepass.health(source(), ctx.abortSignal),
 				search: (args, ctx) => read((access, signal) => keepass.search(access, args, signal), ctx),
-				entry: ({ target }, ctx) => read((access, signal) => keepass.entry(access, target, signal), ctx),
+				entry: ({ target }, ctx) => read((access, signal) => keepass.entry(access, target, { all }, signal), ctx),
 				inspectKey: ({ target }, ctx) => read((access, signal) => keepass.inspectKey(access, target, signal), ctx),
 				help: ({ goal }, ctx) => read((access, signal) => keepass.help(access, goal, signal), ctx),
 				guide: ({ topic }, ctx) => read((access, signal) => keepass.guide(access, topic, signal), ctx),
 				code: ({ target }, ctx) => read((access, signal) => keepass.code(access, target, signal), ctx),
 				secret: ({ target, field }, ctx) =>
-					read((access, signal) => keepass.secret(access, target, field, signal), ctx),
+					read((access, signal) => keepass.secret(access, target, field, { all }, signal), ctx),
 				audit: (ctx) => read((access, signal) => keepass.audit(access, signal), ctx),
 				create: (args, ctx) => write((access, signal) => keepass.create(access, args, signal), ctx),
 				createKey: (args, ctx) => write((access, signal) => keepass.createKey(access, args, signal), ctx),
 				rotate: (args, ctx) => write((access, signal) => keepass.rotate(access, args, signal), ctx),
+				approved: async ({ request }, ctx) => {
+					const { value } = (await ctx.get(RequestOutcomeOf, { request: request as RequestId })).outcome;
+					if (value.kind !== "resolved") return false;
+					const things = await ctx.get(Things, {});
+					for (const { person, answer } of value.answers) {
+						if (!isYes(answer)) continue;
+						const callerKey = callerKeyOf({ kind: "person", person });
+						const theirs = await things.answerOf({ workspace, thing, callerKey }, ctx);
+						if (theirs?.ticks.includes("write") === true) return true;
+					}
+					return false;
+				},
 				connect: async ({ password }, ctx) => {
 					keepass.checkPassword(password);
 					const found = await keepass.overview({ source: source(), password }, ctx.abortSignal);
@@ -75,6 +89,9 @@ export default defineFacet((host, self) => {
 		},
 	});
 });
+
+const isYes = (answer: unknown) =>
+	typeof answer === "object" && answer !== null && "allow" in answer && answer.allow === true;
 
 /** Runs each vault's writes one after another: a local keepass-mcp per call would save over another's change. */
 function writesInTurn() {

@@ -258,7 +258,6 @@ function Secrets({
 	const { t } = useMessages(messages);
 	const rows: ReactNode[] = [];
 	const may = held.can.use !== undefined;
-	const isKey = detail.entry.kind === "ssh_key" || detail.entry.kind === "tls_cert";
 	const add = (field: string, label: string) =>
 		rows.push(
 			<Secret
@@ -266,8 +265,7 @@ function Secrets({
 				held={held}
 				key={field}
 				label={label}
-				// A key's password opens its private key.
-				rotatable={!readOnly && !isKey && detail.rotatable.includes(field)}
+				rotatable={!readOnly && detail.rotatable && field === "Password"}
 				target={target}
 			/>,
 		);
@@ -309,7 +307,7 @@ function Secret({
 	const rotate = async () => {
 		if (write === undefined) return;
 		const generator = { kind: "password", length: 24 } as const;
-		const result = await action.run((ctx) => write.rotate({ target, field, generator }, ctx));
+		const result = await action.run((ctx) => write.rotate({ target, generator }, ctx));
 		if (result.kind !== "done") return;
 		setValue(undefined);
 		setStep("rotated");
@@ -352,7 +350,7 @@ function Secret({
 			{step === "asking" ? (
 				<li className={styles.revealed} data-keepass-rotate={field}>
 					<Stack align="stretch" gap="small">
-						<Text className={styles.muted}>{t("rotateAsk", label)}</Text>
+						<Text className={styles.muted}>{t("rotateAsk")}</Text>
 						<Stack direction="row" gap="small" wrap="wrap">
 							<Button
 								density="compact"

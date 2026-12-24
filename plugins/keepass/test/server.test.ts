@@ -219,6 +219,19 @@ describe("a session's agent", () => {
 		assert.doesNotMatch(text, /new-SECRET/);
 	});
 
+	it("gets no TOTP seed, which a person may read", async () => {
+		const vault = await connected("Seed");
+		const text = await script(
+			`return await tools.rcarmo__keepass__vault__reveal({ vault: ${JSON.stringify(vault)}, target: "${ENTRY}", field: " otp" });`,
+		);
+		assert.match(text, /TOTP seed/);
+		assert.doesNotMatch(text, /seed-SECRET/);
+		await holding(me, vault, async (held, ctx) => {
+			await until(held.state, () => held.secret !== undefined, within("Use", ctx));
+			assert.match((await held.secret!({ target: ENTRY, field: "otp" }, ctx)).value, /seed-SECRET/);
+		});
+	});
+
 	it("reveals nothing once a person makes it a Viewer of the vault", async () => {
 		const vault = await connected("Lowered");
 		await as(me, async (ctx) => {

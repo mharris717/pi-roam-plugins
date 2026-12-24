@@ -17,6 +17,7 @@ import {
 	entry,
 	guide,
 	health,
+	help,
 	inspectKey,
 	overview,
 	rotate,
@@ -84,9 +85,9 @@ describe("the password", () => {
 describe("the answers", () => {
 	it("name an entry's notes and fields without a value of theirs", async () => {
 		const { url } = await started({ password: PASSWORD });
-		const detail = await entry({ source: at(url), password: PASSWORD }, ENTRY);
-		assert.deepEqual(detail.fields, ["otp", "API token"]);
-		assert.deepEqual(detail.rotatable, ["Password", "API token"]);
+		const detail = await entry({ source: at(url), password: PASSWORD }, ENTRY, { all: false });
+		assert.deepEqual(detail.fields, ["API token"]);
+		assert.equal(detail.rotatable, true);
 		assert.equal(detail.entry.hasNotes, true);
 		assert.equal(detail.entry.username, "octocat");
 		const all = JSON.stringify([detail, await search({ source: at(url), password: PASSWORD }, { query: "" })]);
@@ -113,7 +114,22 @@ describe("the answers", () => {
 		});
 		const key = await inspectKey(access, KEY);
 		assert.deepEqual([key.fingerprint, key.hasPrivateKey, key.certificate], ["SHA256:abc", true, null]);
-		assert.deepEqual(await secret(access, ENTRY, "Password"), { field: "Password", value: "pw-SECRET" });
+		assert.deepEqual(await secret(access, ENTRY, "Password", { all: false }), {
+			field: "Password",
+			value: "pw-SECRET",
+		});
+	});
+});
+
+describe("a seed or a private key", () => {
+	it("is answered only when asked for all, however its field is asked for or named", async () => {
+		const { url } = await started({ password: PASSWORD });
+		const access = { source: at(url), password: PASSWORD };
+		for (const field of ["otp", " OTP ", "private_key", "Private_Key", "odd"]) {
+			await assert.rejects(secret(access, ENTRY, field, { all: false }), refusedAs("withheld"), field);
+		}
+		assert.match((await secret(access, ENTRY, "otp", { all: true })).value, /seed-SECRET/);
+		assert.deepEqual((await entry(access, ENTRY, { all: true })).fields, ["otp", "API token"]);
 	});
 });
 
@@ -126,22 +142,33 @@ describe("a write", () => {
 			kind: "login",
 			generator: { kind: "password", length: 32 },
 		});
-		assert.deepEqual(made, { uuid: "new", path: "logins/example.com/me", warnings: ["no expiry"] });
-		const turned = await rotate(access, { target: ENTRY, field: "Password", generator: { kind: "token" } });
+		assert.deepEqual(made, {
+			uuid: "new",
+			path: "logins/example.com/me",
+			warnings: ["Set expiresAt or rotationDays."],
+		});
+		const turned = await rotate(access, { target: ENTRY, generator: { kind: "token" } });
 		const key = await createKey(access, { path: "keys/ssh/new/me" });
 		assert.ok(!JSON.stringify([made, turned, key]).includes("new-SECRET"));
-		const [creating, rotating, rehearsing, storing] = server.calls.map(({ args }) => args);
+		const [creating, , rotating, rehearsing, storing] = server.calls.map(({ args }) => args);
 		assert.deepEqual([creating?.mode, creating?.generate_password], ["create_only", true]);
-		assert.equal(rotating?.generate, true);
+		assert.deepEqual([rotating?.field, rotating?.generate], ["Password", true]);
 		assert.deepEqual([rehearsing?.mode, storing?.mode, storing?.generate], ["dry_run", undefined, true]);
 	});
 
-	it("never replaces a TOTP seed", async () => {
+	it("never replaces the password of a key's entry, which may lock the key", async () => {
 		const server = await started({ password: PASSWORD });
 		const access = { source: at(server.url), password: PASSWORD };
-		const seed = { target: ENTRY, field: "otp", generator: { kind: "token" } } as const;
-		await assert.rejects(rotate(access, seed), refusedAs("not-rotatable"));
-		assert.equal(server.calls.length, 0);
+		const generator = { kind: "token" } as const;
+		await assert.rejects(rotate(access, { target: KEY, generator }), refusedAs("not-rotatable"));
+		assert.ok(server.calls.every(({ tool }) => tool !== "keepass_rotate_secret"));
+	});
+
+	it("refuses a path that isn't folders and a title", async () => {
+		const access = { source: at("http://127.0.0.1:1/"), password: PASSWORD };
+		for (const path of ["title", "logins//x", "logins/../x", "/logins/x"]) {
+			await assert.rejects(createKey(access, { path }), refusedAs("bad-entry-path"));
+		}
 	});
 
 	it("never replaces an entry that is there", async () => {
@@ -171,6 +198,8 @@ describe("the state", () => {
 		assert.deepEqual(server.health, { asked: 1, withPassword: false });
 		await server.close();
 		assert.equal(await health(at(server.url)), "down");
+		const deep = await started({ password: PASSWORD });
+		assert.equal(await health(at(deep.url.replace("/mcp", "/api/mcp"))), "answering");
 	});
 
 	it("says which entries need attention, the worst first, and not how long a password is", async () => {
@@ -183,6 +212,14 @@ describe("the state", () => {
 			],
 			more: false,
 		});
+	});
+
+	it("plans with the tools that are here, leaving out the steps that aren't", async () => {
+		const { url } = await started({ password: PASSWORD });
+		assert.equal(
+			await help({ source: at(url), password: PASSWORD }, "store a token"),
+			"Store it.\n1. search: Checks whether it exists.\n2. create: Creates it; set expiresAt.\n3. entry\n- Keep titles short.\n- Set rotationDays.",
+		);
 	});
 
 	it("reads a guide", async () => {
@@ -228,7 +265,7 @@ describe("a failed call", () => {
 		const server = await started({ password: PASSWORD });
 		const access = { source: at(server.url), password: PASSWORD };
 		await assert.rejects(overview({ ...access, password: "wrong" }), refusedAs("wrong-password"));
-		await assert.rejects(entry(access, "nowhere"), refusedAs("refused"));
+		await assert.rejects(entry(access, "nowhere", { all: true }), refusedAs("refused"));
 		await assert.rejects(code(access, KEY), refusedAs("refused"));
 		await server.close();
 		await assert.rejects(overview(access), refusedAs("unreachable"));
