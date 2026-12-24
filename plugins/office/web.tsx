@@ -52,9 +52,12 @@ export default defineFacet((_host, self) => {
 		});
 });
 
-/** The path a call was given (the model's: unchecked here). */
-function pathOf({ args }: CardCall): string | undefined {
-	const path = args.kind === "object" ? args.value.path : undefined;
+/**
+ * The path a call was given (the model's: unchecked here). A finished script's call keeps it apart, as its subject: a
+ * document's text makes the arguments too long to keep whole.
+ */
+function pathOf({ args, subject }: CardCall): string | undefined {
+	const path = subject?.path ?? (args.kind === "object" ? args.value.path : undefined);
 	return typeof path === "string" ? path : undefined;
 }
 

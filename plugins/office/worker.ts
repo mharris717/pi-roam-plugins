@@ -44,6 +44,7 @@ const inspectTool = defineTool({
 	parameters: obj({ path }),
 	structuredOutputSchema: Inspected,
 	replay: "safe",
+	subject: ({ path }) => ({ path }),
 	execute: async ({ path }, api, context) =>
 		answered(await inspect(await bytesAt(api.env, path, context), path).catch(refuse)),
 });
@@ -62,6 +63,7 @@ const readTool = defineTool({
 	}),
 	structuredOutputSchema: ReadText,
 	replay: "safe",
+	subject: ({ path }) => ({ path }),
 	execute: async ({ path, ...options }, api, context) =>
 		answered(await readText(await bytesAt(api.env, path, context), options, path).catch(refuse)),
 });
@@ -78,6 +80,7 @@ const cellsTool = defineTool({
 	}),
 	structuredOutputSchema: SheetCells,
 	replay: "safe",
+	subject: ({ path }) => ({ path }),
 	execute: async ({ path, ...options }, api, context) =>
 		answered(await readCells(await bytesAt(api.env, path, context), options, path).catch(refuse)),
 });
