@@ -432,11 +432,16 @@ async function findCode(by: ByPattern | undefined, ...search: Parameters<typeof 
 	} catch (error) {
 		if (!regular || !(error instanceof Error && error.message.includes("Cannot parse query"))) throw error;
 	}
-	throw invalid(
+	throw regularExpression("nothing matches, and `pattern`");
+}
+
+/** The refusal of a pattern written as a regular expression. A small model drops its backslashes only when told to. */
+function regularExpression(subject: string) {
+	return invalid(
 		"args",
-		"astgrep: nothing matches, and `pattern` looks like a regular expression. A pattern is code, where `$NAME` stands " +
-			"for any one node and `$$$NAME` for any number, such as `console.log($$$ARGS)`. If it is meant as code, call " +
-			"`inspect` to see how it is read",
+		`astgrep: ${subject} looks like a regular expression. A pattern is plain code without backslashes, where ` +
+			"`$NAME` stands for any one node and `$$$NAME` for any number: write `console.log($$$ARGS)`, not " +
+			"`console\\.log\\(.*\\)`. If it is meant as code, call `inspect` to see how it is read",
 	);
 }
 
@@ -455,6 +460,16 @@ function isRegularExpression({ pattern, language }: ByPattern): boolean {
 /** Code without its quoted texts. */
 function withoutTexts(code: string): string {
 	return code.replace(/"(?:\\.|[^"\\])*"|'(?:\\.|[^'\\])*'|`(?:\\.|[^`\\])*`/g, "");
+}
+
+/** Refuses new code that would be wrong. When the pattern is a regular expression, that is what to put right first. */
+function refuseLostCode(by: ByPattern, rewrite: string): void {
+	try {
+		refuseNumberedGroups(by.pattern, rewrite, by.language);
+		refuseUnknownNames(by.pattern, rewrite);
+	} catch (error) {
+		throw isRegularExpression(by) ? regularExpression("`pattern`") : error;
+	}
 }
 
 /**
@@ -555,8 +570,7 @@ function rewriteCommand(
 	const byRules = [rules, ruleFile, config].some((source) => source !== undefined);
 	if (pattern !== undefined && rewrite !== undefined && !byRules && filter === undefined) {
 		if (language === undefined) throw invalid("args", "astgrep: say the pattern's `language` (`ts`, `tsx`, `py`)");
-		refuseNumberedGroups(pattern, rewrite, language);
-		refuseUnknownNames(pattern, rewrite);
+		refuseLostCode({ pattern, language }, rewrite);
 		return { verb: "run", options: [...patternOptions(args), ...flag("rewrite", rewrite), ...common], paths };
 	}
 	if (byRules && [pattern, rewrite, language, selector, strictness].every((each) => each === undefined)) {

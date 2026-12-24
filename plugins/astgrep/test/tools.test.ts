@@ -172,6 +172,11 @@ it("refuses a regular expression instead of finding nothing, but not code that r
 			assert.match(await search(pattern), /looks like a regular expression/, pattern);
 		}
 		assert.match(await rewrite("console.log(.*)", "log()"), /looks like a regular expression/);
+		for (const rewritten of ["log($$$ARGS)", "log($1)"]) {
+			const answer = await rewrite("console\\.log\\(\\$\\$\\$ARGS\\)", rewritten);
+			assert.match(answer, /`pattern` looks like a regular expression.*without backslashes/, rewritten);
+			assert.doesNotMatch(answer, /captures|nothing matches/, rewritten);
+		}
 		for (const [pattern, language] of [
 			["/\\w+(.*)/.test($A)", "ts"],
 			['match("\\\\w(.*)")', "ts"],
