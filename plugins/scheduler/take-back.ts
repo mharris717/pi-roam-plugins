@@ -8,9 +8,11 @@ import {
 	type PiRoamPrincipal,
 	type Reference,
 	reportError,
+	type SessionId,
 	withAbortSignal,
 } from "@earendil-works/pi-roam/v1";
-import type { TaskId, TaskState } from "./contract.ts";
+import { placeNow } from "./access.ts";
+import type { RunId, TaskId, TaskState } from "./contract.ts";
 import type { SchedulerStore } from "./own.server.ts";
 import { WaitingPrompts } from "./own.ts";
 
@@ -36,14 +38,22 @@ export async function takeBack(
 ): Promise<void> {
 	for (const { run, session, cause } of await store.sent({ task }, root)) {
 		if (cause === "manual" && !removed) continue;
-		try {
-			const bounded = withAbortSignal(AbortSignal.timeout(TAKE_BACK_MS), root);
-			const waiting = await awaitWithContext(root.get(WaitingPrompts, { session }), bounded);
-			if (await waiting.takeBack({ run }, bounded)) await store.takenBack({ run, reason }, root);
-		} catch (error) {
-			// An archived or removed session runs nothing.
-			if (isChordError(error, "forbidden") || isChordError(error, "gone")) continue;
+		if (await promptBack(session, run, root)) await store.takenBack({ run, reason }, root);
+	}
+}
+
+/** Takes run `run`'s prompt back from session `session`; `false`: the agent has it, or it can't be reached (reported). */
+export async function promptBack(session: SessionId, run: RunId, root: Ctx<PiRoamPrincipal>): Promise<boolean> {
+	try {
+		// An archived or removed session runs nothing, and its worker never answers.
+		if ((await placeNow(session, root)) !== "live") return false;
+		const bounded = withAbortSignal(AbortSignal.timeout(TAKE_BACK_MS), root);
+		const waiting = await awaitWithContext(root.get(WaitingPrompts, { session }), bounded);
+		return await waiting.takeBack({ run }, bounded);
+	} catch (error) {
+		// Archived or removed meanwhile.
+		if (!isChordError(error, "forbidden") && !isChordError(error, "gone"))
 			reportError("scheduler: taking a waiting prompt back", error, BACKGROUND_CONTEXT);
-		}
+		return false;
 	}
 }

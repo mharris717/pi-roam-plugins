@@ -2,7 +2,15 @@
 
 import assert from "node:assert/strict";
 import { afterEach, describe, it } from "node:test";
-import { BACKGROUND_CONTEXT, idOf, type SessionId, sleep, ThingsList, until } from "@earendil-works/pi-roam/v1";
+import {
+	BACKGROUND_CONTEXT,
+	idOf,
+	type SessionId,
+	sleep,
+	ThingsList,
+	until,
+	Workspace,
+} from "@earendil-works/pi-roam/v1";
 import type { ModelChoice } from "@earendil-works/pi-roam/v1/harness";
 import { Things } from "@earendil-works/pi-roam/v1/server";
 import { AgentKind, SessionControl } from "@earendil-works/pi-roam/v1/sessions";
@@ -170,6 +178,23 @@ describe("a waiting prompt", () => {
 		await stop();
 		await sleep(1_000, BACKGROUND_CONTEXT);
 		assert.equal((await p.prompts(session)).length, 1);
+		assert.deepEqual(p.server.errors, []);
+	});
+
+	it("isn't asked for in a session that is archived or removed", async () => {
+		const { session, task } = await behind();
+		const move = (what: "archive" | "remove") =>
+			p.as(p.owner, async (ctx) => {
+				const home = await ctx.get(Workspace, { workspace: p.home });
+				if (what === "archive") await home.archiveWorkspace!({ workspace: session, archived: true }, ctx);
+				else await home.removeWorkspace!({ workspace: session }, ctx);
+			});
+		await move("archive");
+		const before = Date.now();
+		await p.held(p.owner, task, (ref, ctx) => ref.pause!(ctx));
+		await move("remove");
+		await p.asServer(async (ctx) => (await ctx.get(Things, {})).remove({ thing: task }, ctx));
+		assert.ok(Date.now() - before < 10_000, "nothing waited for its worker");
 		assert.deepEqual(p.server.errors, []);
 	});
 });

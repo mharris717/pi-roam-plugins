@@ -44,6 +44,8 @@ type Known = {
 	began: number | undefined;
 	/** The requests still open. */
 	open: ReadonlySet<string>;
+	/** Those of them that nobody is waited for any more: a question someone has written to the agent since. */
+	passed: ReadonlySet<string>;
 	/** The things that wait now, each with its name. */
 	things: ReadonlyMap<string, string>;
 	/** The requests and things raised since the last run that was told, or held back for them. */
@@ -86,9 +88,18 @@ export class SessionTracker {
 	}
 
 	/** Session `session`'s open requests as they are now, each with when it was raised. */
-	requests(session: string, open: readonly { readonly request: string; readonly raisedAt: number }[]): void {
+	requests(
+		session: string,
+		open: readonly { readonly request: string; readonly raisedAt: number; readonly passed?: boolean }[],
+	): void {
 		const known = this.#of(session, 0);
 		const fresh = open.filter(({ request, raisedAt }) => raisedAt >= this.#startedAt && !known.open.has(request));
+		// Once passed it stays so: a worker started since hasn't seen what was written.
+		known.passed = new Set(
+			open
+				.filter(({ request, passed }) => passed === true || known.passed.has(request))
+				.map(({ request }) => request),
+		);
 		known.open = new Set(open.map(({ request }) => request));
 		for (const { request } of fresh) known.raised.add(request);
 		// Several raised at once are one thing to come and look at.
@@ -130,13 +141,15 @@ export class SessionTracker {
 	/** Whether session `session` still waits for someone. */
 	waiting(session: string): boolean {
 		const known = this.#known.get(session);
-		return known !== undefined && (known.open.size > 0 || known.things.size > 0 || known.phase === "needs-you");
+		if (known === undefined) return false;
+		return known.open.size > known.passed.size || known.things.size > 0 || known.phase === "needs-you";
 	}
 
 	/** The name of the thing session `session` waits with, unless an agent asks there too. */
 	thingOf(session: string): string | undefined {
 		const known = this.#known.get(session);
-		return known === undefined || known.open.size > 0 ? undefined : known.things.values().next().value;
+		if (known === undefined || known.open.size > known.passed.size) return undefined;
+		return known.things.values().next().value;
 	}
 
 	/** What session `session` is called, as far as its row said. */
@@ -161,6 +174,7 @@ export class SessionTracker {
 			pending: undefined,
 			began: undefined,
 			open: new Set(),
+			passed: new Set(),
 			things: new Map(),
 			raised: new Set(),
 		};
@@ -220,8 +234,11 @@ export class SessionTracker {
 			const tookMs = known.began === undefined ? 0 : ended - known.began;
 			known.began = undefined;
 			known.answered = known.latest;
-			// It ended its turn by asking: that was told, and is what matters. A question from an earlier run is not its end.
-			const asked = [...known.raised].some((id) => known.open.has(id) || known.things.has(id));
+			// It ended its turn by asking: that was told, and is what matters. A question from an earlier run is not its end,
+			// nor is one someone wrote to the agent after.
+			const asked = [...known.raised].some(
+				(id) => (known.open.has(id) && !known.passed.has(id)) || known.things.has(id),
+			);
 			known.raised.clear();
 			if (event === "completed" && asked) return;
 			this.#tell({

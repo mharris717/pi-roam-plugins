@@ -145,7 +145,7 @@
     },
     "plugins/notify": {
       "name": "@rcarmo/pi-roam-plugin-notify",
-      "version": "0.1.1",
+      "version": "0.1.2",
       "devDependencies": {
         "@earendil-works/pi-roam": "^1.11.0",
       },
@@ -252,7 +252,7 @@
     },
     "plugins/telegram": {
       "name": "@rcarmo/pi-roam-plugin-telegram",
-      "version": "0.1.0",
+      "version": "0.1.1",
       "devDependencies": {
         "@earendil-works/pi-roam": "^1.11.0",
       },

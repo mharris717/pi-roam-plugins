@@ -4,6 +4,8 @@ import assert from "node:assert/strict";
 import { createDecipheriv, createECDH, createHmac, createPublicKey, verify } from "node:crypto";
 import { it, mock } from "node:test";
 import { runInNewContext } from "node:vm";
+import { INPUT_ENTRY } from "@earendil-works/pi-roam/v1/harness";
+import type { CommitChange } from "@earendil-works/pi-roam/v1/worker";
 import { type ChannelSettings, DEFAULT_SETTINGS, type PushId } from "../contract.ts";
 import {
 	type Note,
@@ -27,6 +29,7 @@ import {
 	newVapidKeys,
 	vapidAuthorization,
 } from "../webpush.ts";
+import { saidTimes } from "../worker.ts";
 
 const NOTE: Note = {
 	event: "failed",
@@ -241,6 +244,26 @@ it("tells each moment once, and nothing that was so before it started", () => {
 		see({ attention: "working", run: "busy", answeredAt: 2100 });
 		see({ answeredAt: 2150 });
 		assert.deepEqual(taken(), ["completed One"], "the next run, with the question of the one before still open");
+		assert.ok(tracker.waiting("s1"));
+		tracker.requests("s1", [{ request: "q1", raisedAt: 2000, passed: true }]);
+		assert.ok(!tracker.waiting("s1"), "someone wrote to the agent instead of answering in the form");
+		tracker.requests("s1", [{ request: "q1", raisedAt: 2000, passed: false }]);
+		assert.ok(!tracker.waiting("s1"), "nor after its worker started anew");
+		tracker.requests("s1", [
+			{ request: "q1", raisedAt: 2000, passed: false },
+			{ request: "approval", raisedAt: 2160, passed: false },
+		]);
+		assert.ok(tracker.waiting("s1"), "an approval still waits");
+		assert.deepEqual(taken(), ["needs-you One"]);
+		tracker.requests("s1", [{ request: "q2", raisedAt: 2170 }]);
+		tracker.requests("s1", [{ request: "q2", raisedAt: 2170, passed: true }]);
+		see({ attention: "working", run: "busy", answeredAt: 2160 });
+		see({ answeredAt: 2180 });
+		assert.deepEqual(
+			taken(),
+			["needs-you One", "completed One"],
+			"a question someone wrote after doesn't hold it back",
+		);
 		tracker.requests("s1", []);
 		see({ answeredAt: 2200 });
 		assert.deepEqual(taken(), ["completed One"]);
@@ -437,6 +460,14 @@ it("tells once of a thing in a session that needs someone, in place of the end o
 		see("stopped", 14_000);
 		tracker.things([{ ...goal, touchedAt: 14_000 }]);
 		assert.deepEqual(taken(), ["needs-you s1 Ship it"], "its run was cut off");
+
+		const asked = { request: "r1", raisedAt: 14_500 };
+		tracker.requests("s1", [asked]);
+		assert.equal(tracker.thingOf("s1"), undefined, "an agent asks there too");
+		tracker.requests("s1", [{ ...asked, passed: true }]);
+		assert.deepEqual([tracker.waiting("s1"), tracker.thingOf("s1")], [true, "Ship it"], "someone wrote past it");
+		tracker.things([]);
+		assert.equal(tracker.waiting("s1"), false);
 	} finally {
 		mock.timers.reset();
 	}
@@ -563,4 +594,21 @@ it("names a browser by its own name, not the ones it also claims", () => {
 	const android = "Mozilla/5.0 (Linux; Android 15) AppleWebKit/537.36 Chrome/140.0 Mobile Safari/537.36";
 	assert.equal(deviceLabel(android), "Chrome on Android");
 	assert.equal(deviceLabel("curl/8"), "Browser");
+});
+
+it("knows when someone wrote to the agent, and that plugins' own messages are nobody's", () => {
+	const queued = new Map<string, number>();
+	const entry = (id: number, kind: string, author: object) =>
+		({ type: "entry", value: { id, kind, data: { harness: "drawn", author } } }) as unknown as CommitChange;
+	const input = (id: number, status: string, more: object = {}) =>
+		({ type: "submission", value: { type: "input", id, status, ...more } }) as unknown as CommitChange;
+	const person = { kind: "person", person: "p", name: "Pat" };
+	const plugin = (name: string) => ({ kind: "plugin", plugin: name, name: "Someone" });
+	assert.deepEqual(saidTimes([entry(1, INPUT_ENTRY, person)], queued, 10), [10]);
+	assert.deepEqual(saidTimes([entry(2, "rcarmo.telegram.message", plugin("rcarmo.telegram"))], queued, 20), [20]);
+	assert.deepEqual(saidTimes([entry(3, INPUT_ENTRY, plugin("rcarmo.scheduler"))], queued, 30), []);
+	// Written while the agent worked, and taken in after it asked something.
+	assert.deepEqual(saidTimes([input(7, "queued")], queued, 40), []);
+	assert.deepEqual(saidTimes([entry(4, INPUT_ENTRY, person), input(7, "placed", { entry: 4 })], queued, 60), [40]);
+	assert.equal(queued.size, 0);
 });

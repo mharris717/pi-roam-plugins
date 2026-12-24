@@ -15,13 +15,16 @@ import { AgentConversation } from "@earendil-works/pi-roam/v1/sessions";
 import { type BotApi, type Place, TelegramError } from "./bot-api.ts";
 import { chunksOf, htmlOf } from "./format.ts";
 import { type Bridge, linkName } from "./own.ts";
-import { accessOf } from "./session.ts";
+import { accessOf, newestEntry } from "./session.ts";
 import { hears, type LinkKey, type LinkRow } from "./store.ts";
-import { askersAt, readingOf } from "./transcript.ts";
+import { AskerSearch, Askers, answerOf, type Entry, type EntryId, readingOf } from "./transcript.ts";
 
 /** How often a draft follows the answer, how long one stands unchanged (Telegram takes it away after 30 s). */
 const DRAFT_MS = 1_500;
 const DRAFT_STANDS_MS = 20_000;
+
+/** How many entries one look at the transcript takes. */
+const PAGE = 100;
 
 /** How often "typing…" is said again: Telegram shows it for five seconds. */
 const TYPING_MS = 4_500;
@@ -76,9 +79,21 @@ async function awaited(shown: Shown, ctx: Ctx<PiRoamPrincipal>): Promise<boolean
 	try {
 		// The server has every tick there.
 		const read = readingOf(feed)!;
+		const link = await shown.bridge.store.linkAt(key, ctx);
+		const search = new AskerSearch(read, link?.overs ?? []);
+		let cursor = await newestEntry(session, conversation, ctx);
+		let askers = await search.at(cursor, ctx);
 		while (await maySee(shown, ctx)) {
-			const over = (await shown.bridge.store.linkAt(key, ctx))?.over ?? 0;
-			const askers = await askersAt(read, { over }, ctx);
+			const { items, more } = await read.entries(
+				{ minEntry: (cursor + 1) as EntryId, order: "ascending", limit: PAGE },
+				ctx,
+			);
+			for (const entry of items as readonly Entry[]) {
+				cursor = Math.max(cursor, entry.id);
+				if (answerOf(entry) === undefined) await search.takeIn(askers, entry, ctx);
+				else askers = new Askers();
+			}
+			if (more && items.length > 0) continue;
 			if (askers.waiting && askers.include(key)) return true;
 			// A run may be seen before what it was asked is.
 			await sleep(askers.waiting ? TYPING_MS : DRAFT_MS, ctx);
