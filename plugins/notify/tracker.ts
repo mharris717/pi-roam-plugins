@@ -255,8 +255,9 @@ export class SessionTracker {
 		if (this.#known.size <= MAX_KNOWN) return;
 		for (const [session, known] of this.#known) {
 			if (this.#known.size <= MAX_KNOWN) return;
-			if (known.phase === "rest" && known.pending === undefined && !this.waiting(session))
-				this.#known.delete(session);
+			if (known.phase !== "rest" || known.pending !== undefined) continue;
+			// Also a question someone has written past: forgotten, it would be told again.
+			if (known.open.size === 0 && known.things.size === 0) this.#known.delete(session);
 		}
 	}
 }
