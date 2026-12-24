@@ -139,7 +139,12 @@ export const RetentionGroup = obj({
 });
 export type RetentionGroup = Static<typeof RetentionGroup>;
 
-export const RetentionReport = obj({ checkedAt: str(), groups: arr(RetentionGroup) });
+export const RetentionReport = obj({
+	checkedAt: str(),
+	groups: arr(RetentionGroup),
+	/** Stands for exactly the snapshots due for removal: `forget` takes it, and refuses once others are due. */
+	due: str(),
+});
 export type RetentionReport = Static<typeof RetentionReport>;
 
 export const DrillScope = union([
@@ -335,8 +340,8 @@ export const RepositoryKind = resticPlugin.thing("repository", {
 		drill: method(DrillRequest, str()),
 		/** Writes to the machine: for a caller who may use it. */
 		restoreTo: method(RestoreRequest, str()),
-		/** Removes the snapshots the policy doesn't keep, and their data. */
-		forget: method(obj({}), str()),
+		/** Removes the snapshots a report says are due, and their data; refused when that has changed since. */
+		forget: method(obj({ due: str() }), str()),
 		/** Removes locks that no living Restic process holds. */
 		unlock: method(obj({}), str()),
 		cancelRun: method(obj({})),

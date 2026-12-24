@@ -167,6 +167,7 @@ beforeEach(async () => {
 					},
 					checkRetention: async () => ({
 						checkedAt: NEWER.time,
+						due: "d0e",
 						groups: [
 							{
 								host: "nas",
@@ -202,8 +203,8 @@ beforeEach(async () => {
 						calls.push(`check ${percent}`);
 						return "c1";
 					},
-					forget: async () => {
-						calls.push("forget");
+					forget: async ({ due }) => {
+						calls.push(`forget ${due}`);
 						return "f1";
 					},
 					unlock: async () => "u1",
@@ -286,7 +287,7 @@ describe("the repository's page", () => {
 		await waitFor(() => assert.ok($("[data-restic-forget-confirm]") !== null));
 		assert.deepEqual(calls, []);
 		await page.user.click(await page.screen.findByRole("button", { name: "Clean up" }));
-		await waitFor(() => assert.deepEqual(calls, ["forget"]));
+		await waitFor(() => assert.deepEqual(calls, ["forget d0e"]));
 	});
 
 	it("compares the two newest snapshots, the older one first", async () => {

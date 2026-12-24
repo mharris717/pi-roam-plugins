@@ -34,7 +34,7 @@ Select a file, or **Restore this folder…**, and name a folder on the machine t
 
 Set what to keep under **Retention policy**. **Check now** reports, for each host and path, how many snapshots the policy would keep and which are due for removal, and marks a group **Stale** when its newest snapshot is older than the limit you set. It removes nothing.
 
-**Clean up…** then removes the snapshots that are due and the data only they used, after you confirm. This can't be undone. It isn't offered when the policy would leave a group with no snapshot.
+**Clean up…** then removes the snapshots in that report and the data only they used, after you confirm. This can't be undone. If the policy or the snapshots changed since the report, Pi removes nothing and asks you to check again. It isn't offered when the policy would leave a group with no snapshot.
 
 ## Check a repository, and prove that it restores
 

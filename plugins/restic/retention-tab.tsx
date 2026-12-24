@@ -53,13 +53,13 @@ export function RetentionTab({ held, read }: { readonly held: HeldRepository; re
 					</Button>
 				)}
 			</div>
-			{asking && edit !== undefined ? (
+			{asking && edit !== undefined && report !== undefined ? (
 				<ConfirmSheet
 					act={t("forgetAct")}
 					data={{ "data-restic-forget-confirm": "" }}
 					onClose={() => setAsking(false)}
-					onConfirm={(ctx) => edit.forget({}, ctx)}
-					text={t("forgetText")}
+					onConfirm={(ctx) => edit.forget({ due: report.due }, ctx)}
+					text={t("forgetText", due)}
 					title={t("forgetTitle")}
 				/>
 			) : null}

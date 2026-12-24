@@ -20,7 +20,7 @@ import {
 	scratchRootOf,
 } from "@earendil-works/pi-roam/v1/server/environments";
 import { Secrets, withSecret } from "@earendil-works/pi-roam/v1/server/secrets";
-import type { DrillRequest, Progress, RepositoryId, RestoreRequest, Run } from "./contract.ts";
+import type { DrillRequest, Policy, Progress, RepositoryId, RestoreRequest, Run } from "./contract.ts";
 import { clearDrill, runDrill } from "./drill.ts";
 import { messages } from "./messages.ts";
 import { type Access, checkVersion, ResticError, type RunOptions } from "./restic.ts";
@@ -38,7 +38,9 @@ const TICK_MS = 20_000;
 
 /** What a run does. */
 export type Job =
-	| { readonly kind: "backup" | "forget" | "unlock" }
+	| { readonly kind: "backup" | "unlock" }
+	/** The policy it was started with: one saved while it waits its turn could remove more. */
+	| { readonly kind: "forget"; readonly policy: Policy }
 	| { readonly kind: "check"; readonly percent: number }
 	| ({ readonly kind: "drill" } & DrillRequest)
 	| ({ readonly kind: "restore" } & RestoreRequest);
@@ -308,7 +310,12 @@ export class ResticService {
 					return at !== undefined && at <= now;
 				});
 				if (due === undefined) continue;
-				const job: Job = due === "check" ? { kind: due, percent: stored.schedules.checkPercent } : { kind: due };
+				const job: Job =
+					due === "check"
+						? { kind: due, percent: stored.schedules.checkPercent }
+						: due === "forget"
+							? { kind: due, policy: stored.policy }
+							: { kind: due };
 				// One repository's failure keeps no other one waiting. Its mark comes first: a run that can't start is not
 				// started again at every tick.
 				await store
@@ -323,7 +330,7 @@ export class ResticService {
 	async #carryOut(
 		repository: RepositoryId,
 		job: Job,
-		{ plan, policy }: StoredRepository,
+		{ plan }: StoredRepository,
 		connection: StoredConnection,
 		context: Context,
 		onProgress: (progress: Partial<Progress>) => void,
@@ -343,7 +350,7 @@ export class ResticService {
 						case "check":
 							return await runCheck(job.percent, options, onProgress);
 						case "forget":
-							return await runForget(policy, options, onProgress);
+							return await runForget(job.policy, options, onProgress);
 						case "restore":
 							return await runRestore(job, options, onProgress);
 						case "unlock":

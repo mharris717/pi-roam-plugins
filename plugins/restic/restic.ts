@@ -1,6 +1,7 @@
 // Runs `restic` on a machine against one repository and reads its JSON. Commands that only read take no lock, so they
 // work beside a backup and on storage that can't be written; the others lock the repository as Restic does by itself.
 
+import { createHash } from "node:crypto";
 import { posix } from "node:path";
 import { type Context, invalid, type MessageData, withCancel } from "@earendil-works/pi-roam/v1";
 import type { ExecutionEnv } from "@earendil-works/pi-roam/v1/server";
@@ -419,6 +420,7 @@ export async function checkRetention(policy: Policy, options: RunOptions, now = 
 		padded = true;
 		return ask(["--keep-last", "1"]);
 	});
+	const due: string[] = [];
 	const groups = raw.map((group) => {
 		const spared = new Set(
 			padded
@@ -433,6 +435,7 @@ export async function checkRetention(policy: Policy, options: RunOptions, now = 
 		const remove = [...((group.remove as Json[] | null) ?? []).map(snapshotOf), ...kept.filter(isSpared)].sort(
 			newestFirst,
 		);
+		due.push(...remove.map(({ id }) => id));
 		const newest = [...keep, ...remove].sort(newestFirst)[0]?.time ?? "";
 		const age = now - Date.parse(newest);
 		return {
@@ -446,5 +449,9 @@ export async function checkRetention(policy: Policy, options: RunOptions, now = 
 			removable: remove.slice(0, 100),
 		};
 	});
-	return { checkedAt: new Date(now).toISOString(), groups };
+	return {
+		checkedAt: new Date(now).toISOString(),
+		groups,
+		due: createHash("sha256").update(due.sort().join("\n")).digest("hex"),
+	};
 }

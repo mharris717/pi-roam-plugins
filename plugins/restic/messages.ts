@@ -97,8 +97,9 @@ export const messages = resticPlugin.messages({
 		retentionEmpties: "The policy would keep nothing here. Restic refuses that, so a cleanup would stop.",
 		forgetAction: "Clean up…",
 		forgetTitle: "Remove old snapshots?",
-		forgetText:
-			"Every snapshot the policy doesn't keep is removed from the repository, with the data only it uses. This can't be undone.",
+		forgetText: (count: number) =>
+			`This removes ${some(count, "snapshot")} from the repository, with the data nothing else uses. It can't be undone.`,
+		dueChanged: "What is due for removal has changed since this report, so nothing was removed. Check again.",
 		forgetAct: "Clean up",
 		retentionOk: "Every group has a recent snapshot and nothing is due for removal.",
 		retentionStale: (count: number) => `${count} without a recent snapshot`,

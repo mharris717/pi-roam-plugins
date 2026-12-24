@@ -213,12 +213,14 @@ export default defineFacet((host) => {
 					const target = await restoreTarget(await service().reach(connection, ctx), request.target, ctx);
 					return start({ kind: "restore", ...request, path, target }, ctx);
 				},
-				forget: (_args, ctx) => {
-					if (!hasKeepRule(stored.value.policy))
-						throw invalid("args", "restic: the policy has no keep rule", {
-							message: messages.message("noPolicy"),
+				forget: async ({ due }, ctx) => {
+					const { policy } = stored.value;
+					const report = await reading(ctx, (options) => checkRetention(policy, options));
+					if (report.due !== due)
+						throw invalid("args", "restic: other snapshots are due than the report says", {
+							message: messages.message("dueChanged"),
 						});
-					return start({ kind: "forget" }, ctx);
+					return start({ kind: "forget", policy }, ctx);
 				},
 				unlock: (_args, ctx) => start({ kind: "unlock" }, ctx),
 				cancelRun: async () => {

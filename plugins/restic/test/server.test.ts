@@ -475,6 +475,10 @@ describe("a real repository", REAL, () => {
 		const tagged = { ...none, tags: ["none"] };
 		assert.deepEqual((await checkRetention(tagged, options)).groups[0]?.keep, 0);
 		assert.equal((await runForget(tagged, options, noProgress)).outcome, "failed");
+		// A stricter policy is another cleanup than the one a person has seen; the same one stays the same.
+		const [one, two] = await Promise.all([1, 2].map((last) => checkRetention({ ...none, last }, options)));
+		assert.notEqual(one?.due, two?.due);
+		assert.equal((await checkRetention({ ...none, last: 1 }, options)).due, one?.due);
 		const cleaned = await runForget({ ...none, last: 1 }, options, noProgress);
 		assert.deepEqual([cleaned.outcome, cleaned.removed], ["succeeded", 1]);
 		assert.equal((await stats(options)).snapshots, 1);
@@ -617,7 +621,10 @@ describe("the repository kind", () => {
 			const id = await ref.backup!({}, ctx);
 			const backup = await ended(ref, ctx);
 			assert.deepEqual([backup.id, backup.kind, backup.cause, backup.files], [id, "backup", "person", 4]);
-			await ref.forget!({}, ctx);
+			// A report from before a change to the policy, or a new snapshot, doesn't stand for what would go now.
+			await refused(ref.forget!({ due: "" }, ctx), "invalid", "dueChanged");
+			const { due } = await ref.checkRetention!({}, ctx);
+			await ref.forget!({ due }, ctx);
 			await until(ref.runs!, ([last]) => last?.kind === "forget", within("the cleanup", ctx));
 			assert.equal((await ended(ref, ctx)).removed, 1);
 			await ref.unlock!({}, ctx);
