@@ -138,6 +138,50 @@
       "contributors": []
     },
     {
+      "slug": "office",
+      "pluginName": "rcarmo.office",
+      "packageName": "@rcarmo/pi-roam-plugin-office",
+      "title": "Office",
+      "version": "0.1.0",
+      "description": "DOCX, XLSX, ODS, PPTX, and CSV viewers in the File pane, plus agent tools that read Office documents and PDFs and write Excel and Word files.",
+      "icon": "description",
+      "iconSvg": "plugins/office/icon.svg",
+      "default": "off",
+      "path": "plugins/office",
+      "facets": [
+        "server",
+        "worker",
+        "web"
+      ],
+      "requires": [
+        "pi.files",
+        "pi.harness",
+        "pi.transcript"
+      ],
+      "tags": [
+        "csv",
+        "documents",
+        "docx",
+        "ods",
+        "office",
+        "pdf",
+        "pptx",
+        "xlsx"
+      ],
+      "compatibleVersions": "^1.10.0",
+      "homepage": "https://rcarmo.github.io/pi-roam-plugins/plugins/office/",
+      "install": {
+        "source": "git:github.com/rcarmo/pi-roam-plugins",
+        "enable": "pi-roam plugin on rcarmo.office"
+      },
+      "updatedAt": "2026-12-24",
+      "owner": {
+        "login": "rcarmo",
+        "url": "https://github.com/rcarmo"
+      },
+      "contributors": []
+    },
+    {
       "slug": "portainer",
       "pluginName": "rcarmo.portainer",
       "packageName": "@rcarmo/pi-roam-plugin-portainer",
