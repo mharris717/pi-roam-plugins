@@ -1,7 +1,7 @@
 {
 	"$schema": "https://pi.dev/schemas/pi-roam-plugin.schema.json",
 	"name": "rcarmo.drawio",
-	"version": "0.1.0",
+	"version": "0.1.1",
 	"title": "Draw.io",
 	"description": "Opens .drawio, .dio and .drawio.svg files in a live diagram editor in the File pane, and gives agents tools to check and outline diagram XML.",
 	"icon": "draw",

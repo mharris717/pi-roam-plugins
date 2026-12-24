@@ -34,11 +34,18 @@ function openSheets(file: PackageFile): Workbook {
 function SheetViewer(props: FileViewerProps) {
 	const { t } = useMessages(messages);
 	const open = useDocument(props, openSheets);
-	const [chosen, setChosen] = useState<string>();
+	const [chosen, setChosen] = useState<Pick<Sheet, "name" | "part">>();
 	if (open === undefined) return null;
 	const { sheets } = open.value;
-	const sheet = sheets.find(({ part }) => part === chosen) ?? sheets.find(({ hidden }) => !hidden) ?? sheets[0];
+	// By name first: a file written again may number its parts anew.
+	const sheet =
+		sheets.find(({ name }) => name === chosen?.name) ??
+		sheets.find(({ part }) => part === chosen?.part) ??
+		sheets.find(({ hidden }) => !hidden) ??
+		sheets[0];
 	if (sheet === undefined) return <Text>{t("noSheets")}</Text>;
+	// The sheet shown at first is the person's too: one put before it later doesn't take its place.
+	if (chosen === undefined) setChosen(sheet);
 	return (
 		<div className={styles.workbook} data-office-workbook="">
 			{sheets.length < 2 ? null : (
@@ -48,7 +55,7 @@ function SheetViewer(props: FileViewerProps) {
 						density="compact"
 						onValueChange={([part]) => {
 							// A press on the pressed one leaves it chosen.
-							if (part !== undefined) setChosen(part);
+							if (part !== undefined) setChosen(sheets.find((one) => one.part === part));
 						}}
 						value={[sheet.part]}
 					>
@@ -60,7 +67,7 @@ function SheetViewer(props: FileViewerProps) {
 					</SegmentedControl.Root>
 				</div>
 			)}
-			<SheetView key={sheet.part} sheet={sheet} workbook={open.value} />
+			<SheetView key={sheet.name} sheet={sheet} workbook={open.value} />
 		</div>
 	);
 }

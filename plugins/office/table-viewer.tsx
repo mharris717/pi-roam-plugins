@@ -11,7 +11,15 @@ import { extensionsOf } from "./formats.ts";
 import { messages } from "./messages.ts";
 import styles from "./office.module.css";
 import { officePlugin } from "./plugin.ts";
-import { filteredRows, hasHead, type PlacedRow, readNumber, type Sorting, sortedRows } from "./table-order.ts";
+import {
+	filteredRows,
+	hasHead,
+	movedColumns,
+	type PlacedRow,
+	readNumber,
+	type Sorting,
+	sortedRows,
+} from "./table-order.ts";
 import { useBytes } from "./viewer-load.ts";
 
 export const TABLE_VIEWER: FileViewer = {
@@ -41,6 +49,22 @@ function TableGrid({ table: { rows } }: { readonly table: TextTable }) {
 	const [filters, setFilters] = useState<ReadonlyMap<number, string>>(new Map());
 	const [most, setMost] = useState(ROWS);
 	const [mostColumns, setMostColumns] = useState(COLUMNS);
+	const [before, setBefore] = useState(rows);
+	if (before !== rows) {
+		// Written again: the filters and the order go with their columns.
+		setBefore(rows);
+		const to = movedColumns(before, rows, headed);
+		setFilters(
+			new Map(
+				[...filters].flatMap(([column, asked]) => {
+					const now = to(column);
+					return now === undefined ? [] : [[now, asked] as const];
+				}),
+			),
+		);
+		const sorted = sorting === undefined ? undefined : to(sorting.column);
+		setSorting(sorting === undefined || sorted === undefined ? undefined : { ...sorting, column: sorted });
+	}
 
 	const width = useMemo(() => rows.reduce((widest, row) => Math.max(widest, row.length), 0), [rows]);
 	const placed = useMemo(

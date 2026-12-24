@@ -6,11 +6,11 @@ Opens Word, Excel, OpenDocument, PowerPoint and CSV files in Pi Roam's File pane
 
 ## View documents
 
-Open a file from **Files** or from a link in a conversation. Viewing never changes a file.
+Open a file from **Files** or from a link in a conversation. Viewing never changes a file, and a file that an agent writes again while it is open shows anew within about two seconds.
 
 - **Word** (`.docx`, `.docm`, `.dotx`, `.dotm`): one continuous page with headings, lists, tables, pictures, footnotes and reviewers' comments. Tracked changes show as if accepted.
 - **Excel and OpenDocument** (`.xlsx`, `.xlsm`, `.xltx`, `.xltm`, `.ods`, `.ots`): each sheet as a grid, with numbers and dates in their own formats. Point at a cell to see its formula. Long sheets start with 200 rows and 50 columns; **Show more rows** and **Show more columns** add to them.
-- **CSV** (`.csv`, `.tsv`, `.tab`): a table to search, sort and filter. Press a column's name to sort by it. A column's filter finds text, or compares: `>300`, `<=2026-06-30`, `=North`, `!=paid`. The separator and the text encoding are found by themselves.
+- **CSV** (`.csv`, `.tsv`, `.tab`): a table to search, sort and filter. Press a column's name to sort by it. A column's filter finds text, or compares: `>300`, `<=2026-06-30`, `=North`, `!=paid`. The separator and the text encoding are found by themselves. With the Editor plugin on too, a CSV or TSV file opens in **Edit** first: choose **Table** in the menu at the pane's foot.
 - **PowerPoint** (`.pptx`, `.pptm`, `.ppsx`, `.ppsm`, `.potx`, `.potm`): the slides below each other, with **Speaker notes** under those that have them. Bar, line, area, scatter, pie and doughnut charts are drawn; other kinds show as tables of their data.
 
 Pi Roam already shows PDFs itself, so this plugin leaves their viewing alone.

@@ -1,3 +1,10 @@
+## [0.1.1]
+
+### Fixed
+
+- A diagram no longer moves out of sight when you show another view of its file, such as **Source** or the Editor plugin's **Edit**, and come back.
+- An SVG shown as a plain picture is drawn again when its file changes.
+
 ## [0.1.0]
 
 ### Added

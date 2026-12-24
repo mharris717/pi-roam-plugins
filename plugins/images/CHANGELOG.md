@@ -1,5 +1,13 @@
 # Changelog
 
+## [0.1.1]
+
+### Fixed
+
+- SVG files that use CSS variables or `light-dark()` colours, such as those draw.io writes, are drawn in their light colours instead of black.
+- draw.io's "Text is not SVG - cannot display" line is left out of the pictures made from its files.
+- The gallery shows large SVG files with HTML labels, such as draw.io's, instead of "No preview".
+
 ## [0.1.0] - 2026-12-23
 
 - Initial release of `rcarmo.images` (`Images`): image tools for agents and an **Images** pane beside each session.

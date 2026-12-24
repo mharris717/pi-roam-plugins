@@ -93,6 +93,8 @@ function Diagram(props: {
 	const [chosen, setChosen] = useState<string>();
 	const sync = useRef<DiagramSync>(undefined);
 	const editor = useRef<EditorPort & FramePort>(undefined);
+	/** Whether the editor came up while another view showed: it gets the diagram once it has a size to lay it out in. */
+	const waits = useRef(false);
 	// The frame's address is chosen once: another width or language would load the editor anew.
 	const narrow = useNarrowViewport();
 	const dark = useDark();
@@ -141,7 +143,8 @@ function Diagram(props: {
 				setLate(false);
 				editor.current = up;
 				up.setDark(isDark());
-				sync.current?.attach(up);
+				if (displayed(frame.current)) sync.current?.attach(up);
+				else waits.current = true;
 			},
 			onEdit: (xml) => sync.current?.edited(xml),
 			noAnswer: () => text("noAnswer"),
@@ -156,15 +159,33 @@ function Diagram(props: {
 	useEffect(() => {
 		const timer = setInterval(
 			() => {
-				if (document.visibilityState === "visible") void sync.current?.look();
+				if (document.visibilityState === "visible" && displayed(frame.current)) void sync.current?.look();
 			},
 			failed ? RETRY_EVERY : LOOK_EVERY,
 		);
 		return () => clearInterval(timer);
 	}, [failed]);
 	useEffect(() => {
-		if (file.path === path) void sync.current?.look();
+		if (file.path === path && displayed(frame.current)) void sync.current?.look();
 	}, [file, path]);
+	// Behind another view of the file nothing new is shown (draw.io can't place a diagram in no size): it is caught up on
+	// as the editor shows again.
+	const comeBack = useEffectEvent(() => {
+		if (waits.current && editor.current !== undefined) sync.current?.attach(editor.current);
+		else void sync.current?.look();
+		waits.current = false;
+	});
+	useEffect(() => {
+		if (plain) return;
+		let before = displayed(frame.current);
+		const sized = new ResizeObserver(() => {
+			const now = displayed(frame.current);
+			if (now && !before) comeBack();
+			before = now;
+		});
+		sized.observe(frame.current!);
+		return () => sized.disconnect();
+	}, [plain]);
 	useEffect(() => {
 		if (!plain) onStatus({ kind: "shown" });
 	}, [plain, onStatus]);
@@ -174,7 +195,7 @@ function Diagram(props: {
 		if (editor.current !== undefined) sync.current?.attach(editor.current);
 	};
 	const retry = useCallback(() => void sync.current?.look(), []);
-	if (plain) return <PlainPicture file={file} onStatus={onStatus} />;
+	if (plain) return <PlainPicture file={file} onStatus={onStatus} read={state} />;
 	const problem = problemOf(state, editable, t) ?? (late ? t("noEditor") : undefined);
 	const line = !editable
 		? t("viewOnly")
@@ -252,6 +273,11 @@ function Diagram(props: {
 	);
 }
 
+/** Whether `frame` is laid out: not while the File pane shows another view of the file. */
+function displayed(frame: HTMLIFrameElement | null): boolean {
+	return frame === null || (frame.checkVisibility?.() ?? true);
+}
+
 /** The scheme Pi Roam shows in: the person's Theme preference, else the system's. */
 const SYSTEM_DARK = "(prefers-color-scheme: dark)";
 
@@ -293,8 +319,8 @@ function problemOf(state: SyncState, editable: boolean, t: ReturnType<typeof use
 	return undefined;
 }
 
-/** SVG `file` that holds no diagram, as an image: its scripts never run. */
-function PlainPicture({ file, onStatus }: FileViewerProps) {
+/** SVG `file` that holds no diagram, as an image: its scripts never run. `read` is another at each new text of it. */
+function PlainPicture({ file, onStatus, read }: FileViewerProps & { readonly read: SyncState }) {
 	const { t } = useTexts();
 	const { overlap } = useAction();
 	const [src, setSrc] = useState<string>();
@@ -309,12 +335,13 @@ function PlainPicture({ file, onStatus }: FileViewerProps) {
 		setSrc(URL.createObjectURL(new Blob([answer.value], { type: "image/svg+xml" })));
 	});
 	useEffect(() => {
+		if (read.kind !== "plain") return;
 		let gone = false;
 		void show(file, () => gone);
 		return () => {
 			gone = true;
 		};
-	}, [file]);
+	}, [file, read]);
 	useEffect(() => (src === undefined ? undefined : () => URL.revokeObjectURL(src)), [src]);
 	if (src === undefined) return null;
 	return (
