@@ -59,8 +59,8 @@ const SCOPE = {
  */
 const Language = described(
 	str({ min: 1, max: 40 }),
-	"The pattern's language, whose files are read: `ts` (.ts), `tsx` (.tsx), `js`, `py`, `rust`, `go`, `java`, `css` and " +
-		"others; one call per language.",
+	"The pattern's language; only its files are read: `ts` (.ts, not .tsx), `tsx` (.tsx), `js`, `py`, `rust`, `go`, `java`, " +
+		"`css` and others; one call per language.",
 );
 
 /** How a pattern is read. */
@@ -110,11 +110,14 @@ function searchTool() {
 	return defineTool({
 		name: SEARCH_TOOL,
 		description:
-			"Finds code by syntax: every place `pattern` matches, whatever its formatting. Answers `{ total, matches, " +
-			"files, fileCount, scannedFiles, truncated, warnings, hint }`; lines and columns start at 1, `captures` holds " +
+			"Finds code by syntax: `console.log($$$ARGS)` as `pattern` finds every such call, whatever its formatting. " +
+			"Answers `{ total, matches, files, fileCount, scannedFiles, truncated, warnings, hint }`; lines and columns start at 1, `captures` holds " +
 			"what the pattern's `$NAME`s matched, `hint` says what to try when nothing did.",
 		parameters: obj({
-			pattern: described(Code, "Code to find, with `$NAME` for one node and `$$$NAME` for any number."),
+			pattern: described(
+				Code,
+				"Code to find, not a regular expression: `$NAME` is any one node, `$$$NAME` any number.",
+			),
 			language: Language,
 			...PATTERN,
 			...SCOPE,
@@ -133,7 +136,8 @@ function searchTool() {
 		}),
 		replay: "safe",
 		execute: async (args, api, context) => {
-			const found = await find(
+			const found = await findCode(
+				args,
 				workingEnv(api.env),
 				{
 					verb: "run",
@@ -166,8 +170,8 @@ function scanTool() {
 	return defineTool({
 		name: SCAN_TOOL,
 		description:
-			"Checks code against ast-grep lint rules: `rules` as YAML text, a `ruleFile`, or the project's own " +
-			"`sgconfig.yml` when neither is given. Answers `{ total, rules, findings, files, fileCount, truncated, " +
+			"Checks code against ast-grep lint rules, such as one with `rule: {pattern: console.log($$$ARGS)}`: `rules` as " +
+			"YAML text, a `ruleFile`, or the project's own `sgconfig.yml` when neither is given. Answers `{ total, rules, findings, files, fileCount, truncated, " +
 			"warnings }`; a finding has `fix` when its rule can repair it (rewrite applies fixes). Changes nothing.",
 		parameters: obj({ ...RULES, ...SCOPE }),
 		structuredOutputSchema: obj({
@@ -216,13 +220,19 @@ function rewriteTool() {
 	return defineTool({
 		name: REWRITE_TOOL,
 		description:
-			"Previews a rewrite of code across files, and writes it only with `dryRun: false`. Give `pattern`, " +
+			"Previews a rewrite of code across files, such as `console.log($$$ARGS)` to `logger.debug($$$ARGS)`, and writes it " +
+			"only with `dryRun: false`. Give `pattern`, " +
 			"`language` and `rewrite`, or rules that have a `fix` (`rules`, `ruleFile` or `config`). Answers `{ dryRun, changes, edits, " +
-			"files, fileCount, truncated, warnings }`: `changes` counts the replacements (previewed, or written), `edits` " +
+			"files, fileCount, truncated, warnings, hint }`: `changes` counts the replacements (previewed, or written), `edits` " +
 			"shows each one's code before and after. A match inside another match's replacement is shown but not counted: " +
 			"run it again to reach nested code.",
 		parameters: obj({
-			pattern: opt(described(Code, "Code to replace, with `$NAME` for one node and `$$$NAME` for any number.")),
+			pattern: opt(
+				described(
+					Code,
+					"Code to replace, not a regular expression: `$NAME` is any one node, `$$$NAME` any number.",
+				),
+			),
 			rewrite: opt(
 				described(str({ max: TEXT_MAX }), "What replaces a match, using the pattern's `$NAME`s; empty deletes it."),
 			),
@@ -244,13 +254,16 @@ function rewriteTool() {
 			edits: arr(obj({ ...Place, before: str(), after: str(), rule: opt(str()) })),
 			...Totals,
 			files: described(Files, "Replacements per file, at most 200 files."),
+			hint: opt(str()),
 		}),
 		execute: async (args, api, context) => {
 			const env = workingEnv(api.env);
 			const command = rewriteCommand(args);
 			const dryRun = args.dryRun ?? true;
+			const { pattern, language } = args;
+			const byPattern = pattern !== undefined && language !== undefined ? { pattern, language } : undefined;
 			// Also before writing: it says what is about to change, and refuses what can't be read or is too broad.
-			const found = await find(env, command, args.limit ?? DEFAULT_LIMIT, context);
+			const found = await findCode(byPattern, env, command, args.limit ?? DEFAULT_LIMIT, context);
 			if (found.total > 0 && found.changes === 0) {
 				throw invalid("args", "astgrep: the matching rules have no `fix`, so there is nothing to rewrite");
 			}
@@ -288,6 +301,7 @@ function rewriteTool() {
 				...(found.scannedFiles === undefined ? {} : { scannedFiles: found.scannedFiles }),
 				truncated: found.truncated,
 				warnings,
+				...(found.total > 0 ? {} : { hint: hintFor(byPattern, found.scannedFiles) }),
 			});
 		},
 	});
@@ -305,14 +319,15 @@ function inspectTool() {
 	return defineTool({
 		name: INSPECT_TOOL,
 		description:
-			"Shows how ast-grep reads a snippet of `code`, and tries a `pattern` or `rules` on it, touching no project file. " +
+			"Shows how ast-grep reads a snippet of `code`, and tries a `pattern` (such as `console.log($$$ARGS)`) or `rules` on " +
+			"it, touching no project file. " +
 			"Answers `{ tree, truncated, pattern, total, matches, warnings }`: `tree` names every node's kind, field and place " +
 			"(an `ERROR` node is code that doesn't parse), `pattern` how the pattern is read. Use it when a pattern matches " +
 			"nothing, or to test a rule before a scan.",
 		parameters: obj({
 			code: described(Code, "A few lines of code to read, as in the files to match."),
 			language: described(str({ min: 1, max: 40 }), "The code's language, which the rules must have too."),
-			pattern: opt(described(Code, "A pattern to try on the code.")),
+			pattern: opt(described(Code, "A pattern to try on the code: code itself, not a regular expression.")),
 			...PATTERN,
 			rules: opt(described(Code, "Rules as YAML text to try on the code instead of a pattern.")),
 		}),
@@ -376,11 +391,17 @@ function inspectTool() {
 	});
 }
 
-/** What to try when a search found nothing: the likeliest reason its pattern or files show, then `inspect`. */
-function hintFor(
-	{ pattern, language }: { readonly pattern: string; readonly language: string },
-	scannedFiles: number | undefined,
-): string {
+/**
+ * What to try when a pattern, or a rewrite's rules (without one), found nothing: the likeliest reason its pattern or
+ * files show, then `inspect`.
+ */
+function hintFor(by: ByPattern | undefined, scannedFiles: number | undefined): string {
+	if (by === undefined) {
+		return scannedFiles === 0
+			? "No file of the rules' languages was read: check `language` in the rules, `paths` and `globs`."
+			: "No rule matched. Call `inspect` with a few lines of the real code and the rules to see how the code is read.";
+	}
+	const { pattern, language } = by;
 	if (scannedFiles === 0) {
 		return `No \`${language}\` file was read: check \`language\`, \`paths\` and \`globs\` (hidden and git-ignored files are skipped).`;
 	}
@@ -394,6 +415,61 @@ function hintFor(
 		return `A written-out function matches only functions with the same parts, such as a return type; \`${start} $F\` alone matches any. ${inspecting}`;
 	}
 	return inspecting;
+}
+
+/** A pattern and the language it is read in. */
+type ByPattern = { readonly pattern: string; readonly language: string };
+
+/**
+ * Finds what a command matches, by a pattern or (without one) by rules. A pattern written as a regular expression that
+ * finds nothing, or that ast-grep can't read, is refused as one: an empty answer would read as "there is no such code".
+ */
+async function findCode(by: ByPattern | undefined, ...search: Parameters<typeof find>): Promise<Found> {
+	const regular = by !== undefined && isRegularExpression(by);
+	try {
+		const found = await find(...search);
+		if (!regular || found.total > 0) return found;
+	} catch (error) {
+		if (!regular || !(error instanceof Error && error.message.includes("Cannot parse query"))) throw error;
+	}
+	throw invalid(
+		"args",
+		"astgrep: nothing matches, and `pattern` looks like a regular expression. A pattern is code, where `$NAME` stands " +
+			"for any one node and `$$$NAME` for any number, such as `console.log($$$ARGS)`. If it is meant as code, call " +
+			"`inspect` to see how it is read",
+	);
+}
+
+/**
+ * Whether a pattern reads like a regular expression: by what stands outside its strings and regular expression literals,
+ * and only by marks that are rarely code (`import a.*` is).
+ */
+function isRegularExpression({ pattern, language }: ByPattern): boolean {
+	const code = withoutTexts(pattern).replace(/\/(?:\\.|[^/\\\n])+\//g, "");
+	const marks = [/\.[*+]\??\)/, /\\[wsdbWSDB](?!\w)/, /\(\?[:=!]/, /\[\^[^\]]*\][*+]/];
+	// A backslash starts a lambda in Haskell and a key path in Swift.
+	if (!/^(haskell|hs|swift)$/i.test(language)) marks.push(/\\[.()[\]]/);
+	return marks.some((mark) => mark.test(code));
+}
+
+/** Code without its quoted texts. */
+function withoutTexts(code: string): string {
+	return code.replace(/"(?:\\.|[^"\\])*"|'(?:\\.|[^'\\])*'|`(?:\\.|[^`\\])*`/g, "");
+}
+
+/**
+ * Refuses a rewrite with a regular expression's numbered group (`$1`, `\1`), which would be written into the code as it
+ * is. A `$1` in a shell or a Swift closure, one in a string and one the pattern has too are code.
+ */
+function refuseNumberedGroups(pattern: string, rewrite: string, language: string): void {
+	if (/^(bash|sh|swift)$/i.test(language)) return;
+	const group = /(?:\$|\\)\d/.exec(withoutTexts(rewrite))?.[0];
+	if (group === undefined || pattern.includes(group)) return;
+	throw invalid(
+		"args",
+		`astgrep: \`rewrite\` uses ${group}, a regular expression's group; patterns capture by name: ` +
+			"`console.log($$$ARGS)` becomes `logger.debug($$$ARGS)`",
+	);
 }
 
 /**
@@ -479,6 +555,7 @@ function rewriteCommand(
 	const byRules = [rules, ruleFile, config].some((source) => source !== undefined);
 	if (pattern !== undefined && rewrite !== undefined && !byRules && filter === undefined) {
 		if (language === undefined) throw invalid("args", "astgrep: say the pattern's `language` (`ts`, `tsx`, `py`)");
+		refuseNumberedGroups(pattern, rewrite, language);
 		refuseUnknownNames(pattern, rewrite);
 		return { verb: "run", options: [...patternOptions(args), ...flag("rewrite", rewrite), ...common], paths };
 	}

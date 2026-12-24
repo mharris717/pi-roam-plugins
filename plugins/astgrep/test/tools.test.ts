@@ -157,6 +157,43 @@ it("says why a search found nothing, and tries a pattern and a rule on a snippet
 	}
 });
 
+it("refuses a regular expression instead of finding nothing, but not code that resembles one", async () => {
+	await start();
+	try {
+		const search = (pattern: string, language = "ts") =>
+			script(
+				`const r = await tools.rcarmo__astgrep__code__search(${JSON.stringify({ pattern, language })}); return "total " + r.total;`,
+			);
+		const rewrite = (pattern: string, rewritten: string, language = "ts") =>
+			script(
+				`const r = await tools.rcarmo__astgrep__code__rewrite(${JSON.stringify({ pattern, rewrite: rewritten, language })}); return r.changes + " " + r.hint;`,
+			);
+		for (const pattern of ["console.log(.*?)", "console.log(.*)", "console\\.log\\(.+\\)", "log\\w+", "log([^)]*)"]) {
+			assert.match(await search(pattern), /looks like a regular expression/, pattern);
+		}
+		assert.match(await rewrite("console.log(.*)", "log()"), /looks like a regular expression/);
+		for (const [pattern, language] of [
+			["/\\w+(.*)/.test($A)", "ts"],
+			['match("\\\\w(.*)")', "ts"],
+			["import a.b.*;", "java"],
+			["gone(...$A)", "ts"],
+			["\\strlen($A)", "php"],
+			["$A[^1]", "csharp"],
+			["$A.map(\\.name)", "swift"],
+		] as const) {
+			assert.match(await search(pattern, language), /total 0/, pattern);
+		}
+		assert.match(await rewrite("console.log($A)", "log($1)"), /uses \$1, a regular expression's group/);
+		assert.match(await rewrite("console.log($A)", "log(\\1)"), /uses \\1, a regular/);
+		assert.match(await rewrite("console.log($A)", 'log($A, "$1")'), /2 undefined/);
+		assert.match(await rewrite("echo $A", "printf $1", "bash"), /0 No `bash` file was read/);
+		assert.match(await rewrite("$A.sort()", "$A.sort { $0 < $1 }", "swift"), /0 No `swift` file was read/);
+		assert.match(await rewrite("gone($A)", "log($A)"), /0 Call `inspect`/);
+	} finally {
+		await stop();
+	}
+});
+
 it("refuses in a conversation that works on no machine", async () => {
 	await start(false);
 	try {
