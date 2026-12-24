@@ -51,6 +51,7 @@ describe("static catalog site layout & copy hygiene", () => {
 		expect(css).toMatch(/\.prose > \.diagram-wrap,[^{]*\{[^}]*var\(--col-media\)/);
 		expect(css).toMatch(/\.diagram-wrap > svg\.pele\s*\{[^}]*width: 100%;[^}]*min-width: var\(--diagram-min\)/);
 		for (const slug of [
+			"browser",
 			"drawio",
 			"editor",
 			"images",
