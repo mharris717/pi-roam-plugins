@@ -198,6 +198,30 @@
 	margin: 0;
 }
 
+/* What a page asked, over the foot of its picture: moving the picture would move what a press is on. */
+.notices {
+	position: absolute;
+	inset-block-end: var(--semantic-dimension-space-gap-small);
+	inset-inline: var(--semantic-dimension-space-gap-small);
+	display: flex;
+	justify-content: center;
+	pointer-events: none;
+}
+
+.notice {
+	margin: 0;
+	padding: var(--semantic-dimension-space-gap-small) var(--semantic-dimension-space-padding-medium);
+	max-inline-size: 100%;
+	max-block-size: 6lh;
+	overflow: hidden;
+	overflow-wrap: anywhere;
+	border: 1px solid var(--semantic-color-border-secondary);
+	border-radius: var(--semantic-dimension-radius-small);
+	background: var(--semantic-color-background-surface);
+	color: var(--semantic-color-text-primary);
+	font: var(--semantic-typography-ui-secondary);
+}
+
 .watching {
 	flex: none;
 	margin: 0;

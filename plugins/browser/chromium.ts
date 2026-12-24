@@ -3,7 +3,7 @@
 
 import { type ChildProcess, spawn } from "node:child_process";
 import { accessSync, constants } from "node:fs";
-import { mkdir, mkdtemp, rm } from "node:fs/promises";
+import { mkdir, mkdtemp, rm, writeFile } from "node:fs/promises";
 import { delimiter, join } from "node:path";
 import type { Readable, Writable } from "node:stream";
 import { VIEWPORT } from "./contract.ts";
@@ -44,6 +44,22 @@ function runnable(path: string): boolean {
 	}
 }
 
+/** Chromium's features that are turned off. */
+const FEATURES_OFF = [
+	"Translate",
+	"MediaRouter",
+	"OptimizationHints",
+	"AutofillServerCommunication",
+	"DialMediaRouteProvider",
+	// Reports a page asks for are sent by the browser itself, where interception does not see their addresses.
+	"Reporting",
+	"NetworkErrorLogging",
+	"DocumentReporting",
+];
+
+/** A new profile's settings: 2 is "never load pages ahead", which interception would not see either. */
+const PREFERENCES = { net: { network_prediction_options: 2 } };
+
 /** Chromium's command line for a profile in `profile` whose connections all go through the gate at `port`. */
 export function chromiumArguments(
 	profile: string,
@@ -72,7 +88,7 @@ export function chromiumArguments(
 		"--disable-sync",
 		"--disable-breakpad",
 		"--disable-dev-shm-usage",
-		"--disable-features=Translate,MediaRouter,OptimizationHints,AutofillServerCommunication,DialMediaRouteProvider",
+		`--disable-features=${FEATURES_OFF.join(",")}`,
 		"--metrics-recording-only",
 		"--mute-audio",
 		"--password-store=basic",
@@ -102,6 +118,8 @@ const SAID_MAX = 4096;
 export async function startChromium(path: string, folder: string, port: number): Promise<Chromium> {
 	await mkdir(folder, { recursive: true, mode: 0o700 });
 	const profile = await mkdtemp(join(folder, "profile-"));
+	await mkdir(join(profile, "Default"), { mode: 0o700 });
+	await writeFile(join(profile, "Default", "Preferences"), JSON.stringify(PREFERENCES));
 	const child = spawn(path, chromiumArguments(profile, port), {
 		// A process group of its own (POSIX): `kill` ends its renderers and helpers with it.
 		detached: process.platform !== "win32",

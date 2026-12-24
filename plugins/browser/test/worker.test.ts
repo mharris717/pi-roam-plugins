@@ -43,8 +43,9 @@ it("makes a browser, finds its way through a page and pictures it", { skip: NO_C
 		const b = tools;
 		const { browser } = await b.rcarmo__browser__cdp__make({ name: "Shop", home: "${site.origin}/" });
 		const before = await b.rcarmo__browser__cdp__list_tabs({ browser });
+		const first = await b.rcarmo__browser__cdp__inspect({ browser });
 		const opened = await b.rcarmo__browser__cdp__open({ browser, url: "${site.origin}/" });
-		const refOf = (snapshot, text) => snapshot.split("\\n").find((line) => line.includes(text)).match(/ref=(e\\d+)/)[1];
+		const refOf = (snapshot, text) => snapshot.split("\\n").find((line) => line.includes(text) && line.includes("[ref=")).match(/ref=(e\\d+)/)[1];
 		const { snapshot } = await b.rcarmo__browser__cdp__inspect({ browser });
 		const found = await b.rcarmo__browser__cdp__type({
 			browser, ref: refOf(snapshot, '"Search"'), text: "tea", clear: true, submit: true,
@@ -59,11 +60,12 @@ it("makes a browser, finds its way through a page and pictures it", { skip: NO_C
 		const after = await b.rcarmo__browser__cdp__list_tabs({ browser });
 		await b.rcarmo__browser__cdp__stop({ browser });
 		const stopped = await b.rcarmo__browser__cdp__list_tabs({ browser });
-		return { before: before.status, found: found.url, back: back.title, two: two.title, met, picture: [image.mimeType, width],
+		return { before: before.status, first: first.title, found: found.url, back: back.title, two: two.title, met, picture: [image.mimeType, width],
 			tabs: after.tabs.length, stopped: stopped.status };`);
 	const answer = JSON.parse(said.slice(said.indexOf("{"), said.lastIndexOf("}") + 1));
 	assert.deepEqual(answer, {
 		before: "stopped",
+		first: "Shop",
 		found: `${site.origin}/found?q=tea&size=1`,
 		back: "Shop",
 		two: "/two",
@@ -79,7 +81,7 @@ it("tells the agent why a call was refused", async () => {
 		const { browser } = await tools.rcarmo__browser__cdp__make({ name: "Shop", home: "${site.origin}/" });
 		const why = (call) => call.then(() => "no refusal", (error) => String(error.message ?? error));
 		return [
-			await why(tools.rcarmo__browser__cdp__inspect({ browser })),
+			await why(tools.rcarmo__browser__cdp__close({ browser, tab: "gone" })),
 			await why(tools.rcarmo__browser__cdp__navigate({ browser, url: "file:///etc/passwd" })),
 		];`);
 	assert.match(said, /stopped/);

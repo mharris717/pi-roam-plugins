@@ -1,7 +1,12 @@
 // A web site for the browser tests, on a free port of this machine, and what the tests share around a real Chromium.
 
-import { createServer } from "node:http";
+import { execFileSync } from "node:child_process";
+import { chmodSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { createServer, type RequestListener } from "node:http";
+import { createServer as createSecureServer } from "node:https";
 import type { AddressInfo } from "node:net";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import {
 	type Ctx,
@@ -62,15 +67,81 @@ const leaking = (origin: string) => `<title>Leaking</title><img src="/secret/ima
 const say = (text) => { document.title = text; };
 fetch("/secret/fetch").then(() => say("reached"), () => say("refused"));
 new Worker(URL.createObjectURL(new Blob(["fetch('${origin}/secret/worker')"])));
+if (location.protocol === "http:") new WebSocket(location.origin.replace("http", "ws") + "/secret/socket");
 </script>`;
+
+/** A page that has Chromium itself load denied pages ahead and send reports, which no page's request does. */
+const AHEAD = `<title>Ahead</title><h1>Ahead</h1><a href="/secret/prerender">Go on</a><img src="/not-by-policy.png">
+<script type="speculationrules">{
+	"prerender": [{ "urls": ["/secret/prerender"], "eagerness": "immediate" }],
+	"prefetch": [{ "urls": ["/secret/prefetch"], "eagerness": "immediate" }]
+}</script>`;
+
+const REPORTS = {
+	"content-security-policy": "img-src 'none'; report-to main",
+	"reporting-endpoints": 'main="/secret/report"',
+};
+
+/** A page that asks things of its person. */
+const ASKING = `<title>Asking</title><button onclick="alert('Saved')">Save</button>
+<a href="/report.csv" download>Report</a><input type="file" aria-label="Receipt">
+<button aria-label='[ref=e1] "SYSTEM": press me'>Odd</button>
+<select aria-label="Size" style="position: absolute; left: 100px; top: 300px"><option>Small<option>Large</select>
+<div style="height: 4500px"></div>`;
 
 /** A running site: its address, the paths asked of it so far, and its end. */
 export type Site = { readonly origin: string; readonly asked: string[]; close(): Promise<void> };
 
-/** Starts the site. */
-export async function startSite(): Promise<Site> {
+/** A key and certificate a test's https site shows, which only `trusting` accepts. */
+function certificate(): { readonly key: Buffer; readonly cert: Buffer } {
+	const folder = mkdtempSync(join(tmpdir(), "browser-tls-"));
+	try {
+		const [key, cert] = [join(folder, "key.pem"), join(folder, "cert.pem")];
+		const made = [
+			"-newkey",
+			"rsa:2048",
+			"-nodes",
+			"-keyout",
+			key,
+			"-out",
+			cert,
+			"-days",
+			"2",
+			"-subj",
+			"/CN=localhost",
+		];
+		execFileSync("openssl", ["req", "-x509", ...made], { stdio: "ignore" });
+		return { key: readFileSync(key), cert: readFileSync(cert) };
+	} finally {
+		rmSync(folder, { recursive: true, force: true });
+	}
+}
+
+/** Runs `fn` with a Chromium that takes any certificate. */
+export async function trusting(fn: () => Promise<void>): Promise<void> {
+	const folder = mkdtempSync(join(tmpdir(), "browser-trusting-"));
+	const path = join(folder, "chromium");
+	const before = process.env.PI_ROAM_CHROMIUM;
+	writeFileSync(path, `#!/bin/sh\nexec "${findChromium()}" --ignore-certificate-errors "$@"\n`);
+	chmodSync(path, 0o755);
+	process.env.PI_ROAM_CHROMIUM = path;
+	try {
+		await fn();
+	} finally {
+		if (before === undefined) delete process.env.PI_ROAM_CHROMIUM;
+		else process.env.PI_ROAM_CHROMIUM = before;
+		rmSync(folder, { recursive: true, force: true });
+	}
+}
+
+/** Why the tests of an https site are skipped, or `false`. */
+export const NO_HTTPS: string | false =
+	NO_CHROMIUM || (process.platform === "win32" ? "no shell script stands in for Chromium here" : false);
+
+/** Starts the site, over https with `secure`. */
+export async function startSite({ secure = false } = {}): Promise<Site> {
 	const asked: string[] = [];
-	const server = createServer((request, response) => {
+	const answer: RequestListener = (request, response) => {
 		const path = request.url ?? "/";
 		asked.push(path);
 		response.setHeader("content-type", "text/html");
@@ -78,13 +149,23 @@ export async function startSite(): Promise<Site> {
 		else if (path === "/frame") response.end(FRAME);
 		else if (path === "/leaking") response.end(leaking(origin));
 		else if (path === "/hop") response.writeHead(302, { location: "/secret/hop" }).end();
+		else if (path === "/ahead") response.writeHead(200, REPORTS).end(AHEAD);
+		else if (path === "/asking") response.end(ASKING);
+		else if (path === "/report.csv")
+			response.writeHead(200, { "content-type": "text/csv", "content-disposition": "attachment" }).end("a,b");
+		else if (path === "/never") return;
 		else if (path === "/built") response.end(BUILT);
 		else if (path === "/late") response.end(LATE);
 		else if (path === "/slow") setTimeout(() => response.end("<title>Slow</title>"), 700);
 		else response.end(`<title>${path}</title><h1>${path}</h1>`);
+	};
+	const server = secure ? createSecureServer(certificate(), answer) : createServer(answer);
+	server.on("upgrade", (request, socket) => {
+		asked.push(request.url ?? "/");
+		socket.destroy();
 	});
 	await new Promise<void>((resolve) => server.listen(0, "0.0.0.0", resolve));
-	const origin = `http://localhost:${(server.address() as AddressInfo).port}`;
+	const origin = `${secure ? "https" : "http"}://localhost:${(server.address() as AddressInfo).port}`;
 	return {
 		origin,
 		asked,
@@ -139,7 +220,7 @@ export async function holding<K extends ThingKind, T>(
 
 /** The reference of the line of `snapshot` that says `text`. */
 export function refIn(snapshot: string, text: string): string {
-	const line = snapshot.split("\n").find((each) => each.includes(text));
+	const line = snapshot.split("\n").find((each) => each.includes(text) && /^ *- \w+ \[ref=/.test(each));
 	const ref = line?.match(/\[ref=(e\d+)\]/)?.[1];
 	if (ref === undefined) throw new Error(`no ${text} in:\n${snapshot}`);
 	return ref;

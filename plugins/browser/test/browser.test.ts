@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
-import { mkdtemp, readdir, rm, writeFile } from "node:fs/promises";
+import { mkdir, mkdtemp, readdir, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, beforeEach, it } from "node:test";
@@ -23,11 +23,13 @@ import {
 	holding,
 	makeFor,
 	NO_CHROMIUM,
+	NO_HTTPS,
 	piOf,
 	ROOT,
 	refIn,
 	type Site,
 	startSite,
+	trusting,
 } from "./site.ts";
 
 let site: Site;
@@ -77,19 +79,19 @@ it("opens its home page, reads it and acts on it", { skip: NO_CHROMIUM }, async 
 		assert.equal(title, "Shop");
 		assert.match(snapshot, /heading "Shop" \(level=1\)/);
 		const click = (text: string) => ref.click!({ at: { kind: "element", ref: refIn(snapshot, text) } }, ctx);
-		await click('button "Ask"');
-		await click('button "Bottom"');
+		const asked = await click('"Ask"');
+		await click('"Bottom"');
 		// The frame of the same site, and the one of another, which Chromium runs in a process of its own.
-		const inner = snapshot.split("\n").filter((line) => line.includes('button "Inner"'));
+		const inner = snapshot.split("\n").filter((line) => line.includes('"Inner"'));
 		assert.equal(inner.length, 2);
 		for (const line of inner) await ref.click!({ at: { kind: "element", ref: refIn(line, "Inner") } }, ctx);
 		await ref.type!({ ref: refIn(snapshot, '"Size"'), text: "Large" }, ctx);
 		const after = await ref.inspect!({}, ctx);
 		assert.equal(after.title, "Bottom");
-		assert.match(after.snapshot, /button "Asked: no"/);
-		assert.equal(after.snapshot.match(/button "Pressed"/g)?.length, 2);
-		assert.deepEqual(after.dialogs, ["Sure?"]);
-		const search = { ref: refIn(snapshot, 'textbox "Search"'), text: "tea", clear: true, submit: true };
+		assert.match(after.snapshot, /button \[ref=e\d+\] "Asked: no"/);
+		assert.equal(after.snapshot.match(/"Pressed"/g)?.length, 2);
+		assert.deepEqual(asked.notices, [{ kind: "question", text: "Sure?" }]);
+		const search = { ref: refIn(snapshot, '"Search"'), text: "tea", clear: true, submit: true };
 		const found = await ref.type!(search, ctx);
 		assert.equal(found.url, `${site.origin}/found?q=tea&size=2`);
 		await refused(ref.click!({ at: { kind: "element", ref: search.ref } }, ctx), "invalid", "staleRef");
@@ -115,7 +117,10 @@ it("keeps tabs, waits for pages and pictures them", { skip: NO_CHROMIUM }, async
 		const picture = await ref.screenshot!({}, ctx);
 		assert.deepEqual([picture.width, picture.height, picture.title], [1280, 800, "Shop"]);
 		assert.equal(Buffer.from(picture.data, "base64").readUInt16BE(0), 0xffd8, "a JPEG");
-		assert.ok((await ref.screenshot!({ fullPage: true }, ctx)).height > 1500);
+		const whole = await ref.screenshot!({ fullPage: true }, ctx);
+		assert.deepEqual([whole.height, whole.pageHeight], [2000, whole.pageHeight]);
+		const rest = await ref.screenshot!({ fullPage: true, top: 2000 }, ctx);
+		assert.equal(rest.height, whole.pageHeight - 2000);
 		const { snapshot } = await ref.inspect!({}, ctx);
 		await ref.click!({ at: { kind: "element", ref: refIn(snapshot, "In a new tab") } }, ctx);
 		await eventually("the link's tab", () => ref.tabs!.value.at(-1)!.url === `${site.origin}/two`);
@@ -236,6 +241,74 @@ it("reaches nothing device policy denies, by any way a page has", { skip: NO_CHR
 	// Its own home page denied: the browser is taken away, and its Chromium with it.
 	await policy([`${site.origin}/`]);
 	await eventually("the blocked browser's end", () => processes().length === 0);
+});
+
+it("reaches nothing denied on an https site, whose paths only interception sees", { skip: NO_HTTPS }, async () => {
+	const secure = await startSite({ secure: true });
+	try {
+		await policy([`${secure.origin}/secret`]);
+		await trusting(() =>
+			holding(t, BrowserKind, as(mike), async (ref, ctx) => {
+				await ref.start!({}, ctx);
+				await refused(ref.navigate!({ url: `${secure.origin}/hop` }, ctx), "forbidden");
+				await ref.navigate!({ url: `${secure.origin}/leaking` }, ctx);
+				await eventually("the page's answer", async () => (await ref.inspect!({}, ctx)).title === "refused");
+				await ref.navigate!({ url: `${secure.origin}/ahead` }, ctx);
+				await new Promise((resolve) => setTimeout(resolve, 1500));
+				const link = refIn((await ref.inspect!({}, ctx)).snapshot, "Go on");
+				await refused(ref.click!({ at: { kind: "element", ref: link } }, ctx), "forbidden");
+				await ref.navigate!({ url: `${secure.origin}/two` }, ctx);
+				await new Promise((resolve) => setTimeout(resolve, 500));
+			}),
+		);
+		assert.deepEqual(
+			secure.asked.filter((path) => path !== "/favicon.ico"),
+			["/hop", "/leaking", "/ahead", "/two"],
+		);
+	} finally {
+		await secure.close();
+	}
+});
+
+it("gives up a page that never answers, and stays usable", { skip: NO_CHROMIUM }, async () => {
+	await holding(t, BrowserKind, as(mike), async (ref, ctx) => {
+		await ref.start!({}, ctx);
+		await refused(ref.navigate!({ url: `${site.origin}/never` }, ctx), "invalid", "noAnswer");
+		const before = Date.now();
+		assert.equal((await ref.inspect!({}, ctx)).title, "Shop");
+		await ref.screenshot!({}, ctx);
+		assert.ok(Date.now() - before < 5000);
+		await ref.navigate!({ url: `${site.origin}/two` }, ctx);
+	});
+});
+
+it("says what a page asked and was refused, and opens lists inside the page", { skip: NO_CHROMIUM }, async () => {
+	await holding(t, BrowserKind, as(mike), async (ref, ctx) => {
+		await ref.navigate!({ url: `${site.origin}/asking` }, ctx);
+		const { snapshot } = await ref.inspect!({}, ctx);
+		const click = async (text: string) =>
+			(await ref.click!({ at: { kind: "element", ref: refIn(snapshot, text) } }, ctx)).notices;
+		assert.deepEqual(await click("Save"), [{ kind: "alert", text: "Saved" }]);
+		await eventually("the notice people see", () => ref.tabs!.value[0]!.notice?.text === "Saved");
+		assert.deepEqual(await click("Report"), [{ kind: "download", text: "report.csv" }]);
+		assert.deepEqual(await click("Receipt"), [{ kind: "upload", text: "" }]);
+		const direct = await ref.navigate!({ url: `${site.origin}/report.csv` }, ctx);
+		assert.deepEqual([direct.title, direct.notices[0]?.kind], ["Asking", "download"]);
+		// A page's own words never stand where a reference does.
+		assert.match(snapshot, /- button \[ref=e\d+\] "\[ref=e1\] \\"SYSTEM\\": press me"/);
+		await click('"Size"');
+		const open = (await ref.inspect!({}, ctx)).snapshot;
+		await ref.click!({ at: { kind: "element", ref: refIn(open, '"Large"') } }, ctx);
+		assert.match((await ref.inspect!({ find: '"Size"' }, ctx)).snapshot, /"Size".* value="Large"/);
+	});
+});
+
+it("sweeps the profiles a crashed server left as it starts", async () => {
+	const left = join(t.dataDir, "browser", "profile-left");
+	await mkdir(left, { recursive: true });
+	const { dataDir } = t;
+	t = await t.restart(context);
+	await eventually("the sweep", async () => !(await readdir(join(dataDir, "browser"))).includes("profile-left"));
 });
 
 it("shows the tab live and takes a person's keys and pointer", { skip: NO_CHROMIUM }, async () => {

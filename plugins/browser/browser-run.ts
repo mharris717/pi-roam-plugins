@@ -8,6 +8,7 @@ import { join } from "node:path";
 import {
 	arr,
 	type Ctx,
+	contribute,
 	type FacetHost,
 	invalid,
 	method,
@@ -66,6 +67,13 @@ export function serveBrowserRun(host: FacetHost<PiRoamPrincipal>): Browsers {
 		swept ??= sweep(join(dataDir, "browser"));
 		return swept;
 	};
+	// Swept as the plugin starts: what a crashed server left holds cookies and sign-ins.
+	contribute(host, browserPlugin.id("profiles"), (self) => {
+		const runtime = self.registry(ServerRuntime);
+		self.onLive(async () => {
+			await folderOf(runtime.value.dataDir);
+		});
+	});
 	host.serve(BrowserRun, ({ browser }, self) => {
 		const home = Home.at(self, browser);
 		const blocks = self.get(ThingBlocks, { thing: browser, kind: BrowserKind.name });

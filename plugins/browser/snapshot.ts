@@ -80,13 +80,14 @@ export function drawTree(
 			let said = within;
 			if (node.ignored !== true && role === "StaticText") {
 				// The text a parent is already named by adds nothing.
-				if (name !== "" && !within.includes(name)) add(at, `text: ${name}`);
+				if (name !== "" && !within.includes(name)) add(at, `text: ${JSON.stringify(name)}`);
 				continue;
 			}
 			if (node.ignored !== true && (!PLAIN.has(role) || (role === "generic" && focusable(node)))) {
 				const acts = backend !== undefined && (ACTED.has(role) || focusable(node));
 				const ref = acts ? ` [ref=${refOf({ session: frame.session, node: backend })}]` : "";
-				add(at, `${role}${name === "" ? "" : ` "${name}"`}${details(node)}${ref}`);
+				// The reference first and the page's words quoted: no name can pass for a reference.
+				add(at, `${role}${ref}${name === "" ? "" : ` ${JSON.stringify(name)}`}${details(node)}`);
 				next = at + 1;
 				// What the line says already, its own text elements need not repeat.
 				said = `${name} ${clean(node.value?.value)}`;
@@ -136,7 +137,7 @@ function details(node: CdpObject): string {
 	const url = property(node, "url");
 	return [
 		words.length === 0 ? "" : ` (${words.join(", ")})`,
-		shown === "" ? "" : ` value="${shown}"`,
+		shown === "" ? "" : ` value=${JSON.stringify(shown)}`,
 		typeof url === "string" && node.role?.value === "link" ? ` <${url.slice(0, 200)}>` : "",
 	].join("");
 }

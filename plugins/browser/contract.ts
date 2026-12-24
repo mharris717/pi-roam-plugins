@@ -1,4 +1,4 @@
-// What `rcarmo.browser` declares for every host: the managed browser (`rcarmo.browser.browser`) and the VNC remote
+// What `rcarmo.browser` declares for every host: the managed browser (`rcarmo.browser.cdp`) and the VNC remote
 // display (`rcarmo.browser.display`), with the shapes their methods take and answer.
 
 import {
@@ -44,8 +44,24 @@ export type BrowserStatus = Static<typeof BrowserStatus>;
 /** A tab's id: Chromium's own, new each time the browser starts. */
 export const TabId = str({ min: 1, max: 100, pattern: "^[A-Za-z0-9-]+$" });
 
-/** One tab: where it is, its title, whether it is the shown one and whether it still loads. */
-export const Tab = obj({ tab: TabId, url: str(), title: str(), active: bool(), loading: bool() });
+/**
+ * What a page asked of its person that a managed browser settled by itself: a message (`alert`) it closed, a question
+ * it answered with Cancel, and a download or a choice of files it refused. `text`: the message, or the file's name.
+ */
+export const Notice = obj({ kind: oneOf("alert", "question", "download", "upload"), text: str() });
+
+/** What a page asked of its person (see the schema). */
+export type Notice = Static<typeof Notice>;
+
+/** One tab: where it is, its title, whether it is the shown one, whether it still loads, and its last notice. */
+export const Tab = obj({
+	tab: TabId,
+	url: str(),
+	title: str(),
+	active: bool(),
+	loading: bool(),
+	notice: union([Notice, nul()]),
+});
 
 /** One tab (see the schema). */
 export type Tab = Static<typeof Tab>;
@@ -56,8 +72,8 @@ export const TABS_MAX = 12;
 /** Which tab a call acts on: the shown one when left out. */
 const TAB = { tab: opt(TabId) };
 
-/** Where a tab is. */
-const PAGE = { tab: TabId, url: str(), title: str() };
+/** Where a tab is, and what its page asked since the last action on it began. */
+const PAGE = { tab: TabId, url: str(), title: str(), notices: arr(Notice) };
 
 /** What an action answers: the tab it acted on, and where that is now. */
 export const TabAnswer = obj(PAGE);
@@ -70,17 +86,9 @@ export const ElementRef = str({ min: 2, max: 12, pattern: "^e[0-9]+$" });
 
 /**
  * A page as an inspection reads it: its accessibility tree, a line per element, those a call can act on with their
- * `ref`; cut at `SNAPSHOT_MAX` characters (`cut`). `dialogs`: the messages of the last
- * dialogs the page opened, each answered with Cancel.
+ * `ref`; cut at `SNAPSHOT_MAX` characters (`cut`).
  */
-export const Inspection = obj({
-	tab: TabId,
-	url: str(),
-	title: str(),
-	snapshot: str(),
-	cut: bool(),
-	dialogs: arr(str()),
-});
+export const Inspection = obj({ ...PAGE, snapshot: str(), cut: bool() });
 
 /** A page as an inspection reads it (see the schema). */
 export type Inspection = Static<typeof Inspection>;
@@ -115,14 +123,19 @@ export const ClickAt = union([
 /** Where a click lands (see the schema). */
 export type ClickAt = Static<typeof ClickAt>;
 
-/** A picture of a page: a JPEG, base64, and its size in pixels. */
+/** The tallest and widest part of a page one picture shows: a taller one would reach a model too small to read. */
+export const PICTURE_MAX = { width: 2000, height: 2000 } as const;
+
+/** Where a picture of the whole page starts, in CSS pixels from the page's top. */
+export const PictureTop = int({ min: 0, max: 1_000_000 });
+
+/** A picture of a page: a JPEG, base64, its size in pixels, and how tall the whole page is. */
 export const Screenshot = obj({
-	tab: TabId,
-	url: str(),
-	title: str(),
+	...PAGE,
 	data: str(),
 	width: int({ min: 0 }),
 	height: int({ min: 0 }),
+	pageHeight: int({ min: 0 }),
 });
 
 /** A picture of a page (see the schema). */
@@ -156,8 +169,8 @@ export const BrowserKind = browserPlugin.thing("cdp", {
 			WaitAnswer,
 		),
 		console: method(obj(TAB), ConsoleAnswer),
-		/** A picture of the viewport, or of the whole page (cut at a bounded height). */
-		screenshot: method(obj({ ...TAB, fullPage: opt(bool()) }), Screenshot),
+		/** A picture of the viewport, or with `fullPage` of the page from `top` on, `PICTURE_MAX` of it. */
+		screenshot: method(obj({ ...TAB, fullPage: opt(bool()), top: opt(PictureTop) }), Screenshot),
 		/** Starts Chromium at its home page; nothing when it runs. */
 		start: method(obj({}), nul()),
 		/** Ends Chromium and forgets its profile: cookies, sign-ins, storage. */

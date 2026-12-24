@@ -14,7 +14,7 @@ import {
 } from "@earendil-works/pi-roam/v1/web";
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import styles from "./browser.module.css";
-import { type BrowserKind, VIEWPORT } from "./contract.ts";
+import { type BrowserKind, type Notice, VIEWPORT } from "./contract.ts";
 import { messages } from "./messages.ts";
 import type { WatchInput } from "./own.ts";
 import { keyOf, modifiersOf, placeIn } from "./page-input.ts";
@@ -34,9 +34,18 @@ const DOUBLE_MS = 500;
 
 const BUTTONS = ["left", "middle", "right"] as const;
 
+/** What a page asked, and that it was settled without the person. */
+const NOTICES = {
+	alert: "noticeAlert",
+	question: "noticeQuestion",
+	download: "noticeDownload",
+	upload: "noticeUpload",
+} as const satisfies Record<Notice["kind"], string>;
+
 /** The live view: see the file's head. `drives`: the person's input is sent. */
 export function LiveView({ held, drives }: { readonly held: HeldBrowser; readonly drives: boolean }) {
 	const { t } = useMessages(messages);
+	const notice = held.data.tabs.find(({ active }) => active)?.notice ?? null;
 	const errorText = useErrorText();
 	const canvas = useRef<HTMLCanvasElement>(null);
 	const field = useRef<HTMLTextAreaElement>(null);
@@ -128,6 +137,13 @@ export function LiveView({ held, drives }: { readonly held: HeldBrowser; readonl
 						{t("connecting")}
 					</p>
 				)}
+				<div aria-live="polite" className={styles.notices}>
+					{notice === null ? null : (
+						<p className={styles.notice} data-browser-notice={notice.kind}>
+							{notice.kind === "upload" ? t("noticeUpload") : t(NOTICES[notice.kind], notice.text)}
+						</p>
+					)}
+				</div>
 			</div>
 			<ErrorLine text={refusal === undefined ? undefined : errorText(refusal.error)} />
 		</CommandScope>

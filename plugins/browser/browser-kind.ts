@@ -86,7 +86,8 @@ export function serveBrowserKind(host: FacetHost<PiRoamPrincipal>): void {
 						ctx.abortSignal,
 					),
 				console: async ({ tab }) => heldIn(browsers, thing).console(tab),
-				screenshot: ({ tab, fullPage }) => heldIn(browsers, thing).screenshot(tab, fullPage ?? false),
+				screenshot: ({ tab, fullPage, top }) =>
+					heldIn(browsers, thing).screenshot(tab, fullPage === true ? (top ?? 0) : undefined),
 				start: async (_args, ctx) => {
 					await (await driven(ctx)).start();
 					return null;

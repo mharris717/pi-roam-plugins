@@ -14,6 +14,8 @@ import {
 	type ConsoleAnswer,
 	type ConsoleMessage,
 	type Inspection,
+	type Notice,
+	PICTURE_MAX,
 	type Screenshot,
 	SNAPSHOT_MAX,
 	TABS_MAX,
@@ -25,6 +27,7 @@ import { EgressGate } from "./egress.ts";
 import { keyEvent, keyPressOf } from "./keys.ts";
 import { messages } from "./messages.ts";
 import type { WatchInput } from "./own.ts";
+import { PICKER_SCRIPT } from "./picker.ts";
 import { drawTree, type ElementAt, type FrameTree, foundIn } from "./snapshot.ts";
 
 /** What a managed browser shows of itself. */
@@ -56,6 +59,9 @@ export const STOPPED: BrowserState = { status: "stopped", problem: null, tabs: [
 /** How long an action waits for the page it opened to load; past it the answer says where the tab is by then. */
 const LOAD_MS = 20_000;
 
+/** How long a page that is given up may take to stop loading. */
+const GIVE_UP_MS = 2000;
+
 /** How long after an action a navigation it caused has to begin. */
 const SETTLE_MS = 150;
 
@@ -65,17 +71,14 @@ export const IDLE_MS = 30 * 60_000;
 /** How often a running browser's tabs are read again, and its use is looked at. */
 const REFRESH_MS = 1000;
 
-/** The tallest and widest page a whole-page picture shows. */
-const PICTURE_MAX = { width: 2000, height: 8000 };
-
 /** How much of a page's outline a search reads. */
 const SEARCHED_MAX = 2 * 1024 * 1024;
 
 /** How often a wait looks at the page. */
 const WAIT_MS = 250;
 
-/** How many dialogs' messages a tab keeps. */
-const DIALOGS_MAX = 5;
+/** How many notices a tab keeps. */
+const NOTICES_MAX = 5;
 
 type OpenTab = {
 	readonly id: string;
@@ -83,7 +86,10 @@ type OpenTab = {
 	url: string;
 	title: string;
 	loading: boolean;
-	dialogs: string[];
+	/** Whether what it loads has begun to arrive: until then the tab stands on the page before. */
+	arrived: boolean;
+	/** What its page asked since the last action or press in it began. */
+	notices: Notice[];
 	console: ConsoleMessage[];
 	/** Why the last navigation was refused by `judge`. */
 	refused: Error | undefined;
@@ -183,6 +189,10 @@ export class ManagedBrowser {
 		const tab = this.#shown === undefined ? undefined : this.#tabs.get(this.#shown);
 		if (tab === undefined || this.#cdp === undefined) return;
 		this.#used = Date.now();
+		if (input.type === "key" ? input.does === "down" : input.type === "pointer" && input.does === "down") {
+			tab.notices = [];
+			this.#told();
+		}
 		switch (input.type) {
 			case "pointer": {
 				const type = { move: "mouseMoved", down: "mousePressed", up: "mouseReleased" }[input.does];
@@ -313,12 +323,12 @@ export class ManagedBrowser {
 	}
 
 	async inspect(id: string | undefined, find?: string): Promise<Inspection> {
-		const tab = this.#tab(id);
+		const tab = await this.#looking(id);
 		const { frameTree } = await this.#send("Page.getFrameTree", {}, tab.session);
 		const tree = await this.#read(tab.session, frameTree);
 		const drawn = drawTree(tree, (at) => this.#refOf(tab, at), find === undefined ? SNAPSHOT_MAX : SEARCHED_MAX);
 		const { text, cut } = find === undefined ? drawn : foundIn(drawn.text, find, SNAPSHOT_MAX);
-		return { ...answerOf(tab), snapshot: text, cut: cut || drawn.cut, dialogs: [...tab.dialogs] };
+		return { ...answerOf(tab), snapshot: text, cut: cut || drawn.cut };
 	}
 
 	/** Waits until the page's outline has `text` (or lacks it, with `gone`), `ms` at most; `met`: whether it did. */
@@ -330,11 +340,13 @@ export class ManagedBrowser {
 		const tab = this.#tab(id);
 		const deadline = Date.now() + ms;
 		for (;;) {
-			// A page being left has no outline to read for a moment: looked at again.
-			const seen = await this.inspect(tab.id, text).then(
-				({ snapshot }) => snapshot !== "",
-				() => undefined,
-			);
+			// A page being left has no outline to read for a moment, nor one that has not answered yet: looked at again.
+			const seen = isAwaited(tab)
+				? undefined
+				: await this.inspect(tab.id, text).then(
+						({ snapshot }) => snapshot !== "",
+						() => undefined,
+					);
 			const met = seen !== undefined && seen !== gone;
 			if (met || Date.now() >= deadline) return { ...answerOf(this.#tab(tab.id)), met };
 			signal?.throwIfAborted();
@@ -348,23 +360,27 @@ export class ManagedBrowser {
 		return { ...answerOf(tab), messages: [...tab.console] };
 	}
 
-	async screenshot(id: string | undefined, fullPage: boolean): Promise<Screenshot> {
-		const tab = this.#tab(id);
+	/** A picture of the viewport, or of the page from `top` on. */
+	async screenshot(id: string | undefined, top: number | undefined): Promise<Screenshot> {
+		const tab = await this.#looking(id);
 		const { cssContentSize, cssVisualViewport } = await this.#send("Page.getLayoutMetrics", {}, tab.session);
-		const clip = fullPage
-			? {
-					x: 0,
-					y: 0,
-					width: Math.max(1, Math.min(Math.ceil(cssContentSize.width), PICTURE_MAX.width)),
-					height: Math.max(1, Math.min(Math.ceil(cssContentSize.height), PICTURE_MAX.height)),
-				}
-			: { x: cssVisualViewport.pageX, y: cssVisualViewport.pageY, ...VIEWPORT };
+		const pageHeight = Math.max(1, Math.ceil(cssContentSize.height));
+		const y = Math.min(top ?? 0, pageHeight - 1);
+		const clip =
+			top === undefined
+				? { x: cssVisualViewport.pageX, y: cssVisualViewport.pageY, ...VIEWPORT }
+				: {
+						x: 0,
+						y,
+						width: Math.max(1, Math.min(Math.ceil(cssContentSize.width), PICTURE_MAX.width)),
+						height: Math.min(pageHeight - y, PICTURE_MAX.height),
+					};
 		const { data } = await this.#send(
 			"Page.captureScreenshot",
-			{ format: "jpeg", quality: 80, clip: { ...clip, scale: 1 }, captureBeyondViewport: fullPage },
+			{ format: "jpeg", quality: 80, clip: { ...clip, scale: 1 }, captureBeyondViewport: top !== undefined },
 			tab.session,
 		);
-		return { ...answerOf(tab), data, width: clip.width, height: clip.height };
+		return { ...answerOf(tab), data, width: clip.width, height: clip.height, pageHeight };
 	}
 
 	async #start(): Promise<void> {
@@ -400,14 +416,18 @@ export class ManagedBrowser {
 			);
 			this.#cdp = cdp;
 			await cdp.send("Browser.getVersion");
-			await cdp.send("Browser.setDownloadBehavior", { behavior: "deny" });
+			await cdp.send("Browser.setDownloadBehavior", { behavior: "deny", eventsEnabled: true });
 			await cdp.send("Target.setDiscoverTargets", { discover: true });
 			await cdp.send("Target.setAutoAttach", AUTO_ATTACH);
 			const tab = this.#tabs.values().next().value ?? (await this.#newTab());
 			if (life !== this.#life) throw closed();
 			this.#tick = setInterval(() => {
 				if (this.#watchers.size === 0 && Date.now() - this.#used > IDLE_MS) void this.stop();
-				else void this.#refresh().catch(() => {});
+				else {
+					// Asked for just as another page takes the tab over, Chromium may send no picture at all: asked again.
+					if (this.#cast !== undefined && this.#cast.last === undefined) this.#drawShown();
+					void this.#refresh().catch(() => {});
+				}
 			}, REFRESH_MS);
 			this.#tick.unref();
 			this.#set({ ...this.#state, status: "running" });
@@ -435,9 +455,11 @@ export class ManagedBrowser {
 
 	/** Tells the tabs again as they are now. */
 	#told(): void {
-		const tabs = [...this.#tabs.values()].map(({ id, url, title, loading }) => {
+		const tabs = [...this.#tabs.values()].map((tab): Tab => {
+			const { id, loading } = tab;
 			// A page chooses its title and address: only so much of each is kept.
-			return { tab: id, url: url.slice(0, 4096), title: title.slice(0, 300), active: id === this.#shown, loading };
+			const page = { url: tab.url.slice(0, 4096), title: tab.title.slice(0, 300) };
+			return { tab: id, ...page, active: id === this.#shown, loading, notice: tab.notices.at(-1) ?? null };
 		});
 		if (JSON.stringify(tabs) !== JSON.stringify(this.#state.tabs)) this.#set({ ...this.#state, tabs });
 	}
@@ -465,7 +487,17 @@ export class ManagedBrowser {
 	async #acting(id: string | undefined): Promise<OpenTab> {
 		await this.start();
 		const tab = this.#tab(id);
+		tab.refused = undefined;
+		tab.notices = [];
+		this.#told();
 		await this.#showTab(tab);
+		return tab;
+	}
+
+	/** The tab a look is at, once its page answers or is given up: until then Chromium says nothing of it. */
+	async #looking(id: string | undefined): Promise<OpenTab> {
+		const tab = this.#tab(id);
+		if (isAwaited(tab)) await this.#loaded(tab);
 		return tab;
 	}
 
@@ -491,25 +523,43 @@ export class ManagedBrowser {
 	}
 
 	async #go(tab: OpenTab, url: string): Promise<void> {
-		tab.refused = undefined;
-		const { errorText } = await this.#send("Page.navigate", { url }, tab.session);
+		// Answered only once the page's server answers, which it may never do.
+		const answer = await within(this.#send("Page.navigate", { url }, tab.session), LOAD_MS);
+		if (answer === undefined) throw await this.#givenUp(tab);
 		await this.#settle(tab);
-		if (tab.refused !== undefined) throw tab.refused;
-		if (errorText !== undefined) {
+		const { errorText } = answer;
+		// An address that is a download opens no page: its notice says so.
+		if (errorText !== undefined && !tab.notices.some(({ kind }) => kind === "download")) {
 			throw invalid("args", `browser: ${url} did not open: ${errorText}`, {
 				message: messages.message("notOpened", url, errorText),
 			});
 		}
 	}
 
-	/** Waits until what an action began to load has loaded, `LOAD_MS` at most. */
+	/** Waits until what an action began to load has loaded, `LOAD_MS` at most; throws why it was refused. */
 	async #settle(tab: OpenTab): Promise<void> {
 		await sleep(SETTLE_MS);
+		await this.#loaded(tab);
+		await this.#titled(tab);
+		if (tab.refused !== undefined) throw tab.refused;
+	}
+
+	/** Waits until `tab` has loaded, `LOAD_MS` at most; a page that has not begun to arrive by then is given up. */
+	async #loaded(tab: OpenTab): Promise<void> {
 		const deadline = Date.now() + LOAD_MS;
 		while (tab.loading && this.#tabs.get(tab.id) === tab && Date.now() < deadline) {
 			await within(new Promise<void>((resolve) => tab.waiting.add(resolve)), deadline - Date.now());
 		}
-		await this.#titled(tab);
+		if (this.#tabs.get(tab.id) === tab && isAwaited(tab)) throw await this.#givenUp(tab);
+	}
+
+	/** Stops waiting for a page whose server does not answer, which would keep the tab from every use; the refusal. */
+	async #givenUp(tab: OpenTab): Promise<Error> {
+		await within(this.#send("Page.stopLoading", {}, tab.session), GIVE_UP_MS).catch(() => {});
+		const seconds = LOAD_MS / 1000;
+		return invalid("args", `browser: the page did not answer in ${seconds} seconds; the tab stays where it was`, {
+			message: messages.message("noAnswer", seconds),
+		});
 	}
 
 	/** Reads where `tab` is now: Chromium may keep the address as a page's title until it is asked. */
@@ -636,9 +686,14 @@ export class ManagedBrowser {
 		if (this.#cast?.session === session) return;
 		if (this.#cast !== undefined) this.#cdp?.tell("Page.stopScreencast", {}, this.#cast.session);
 		this.#cast = session === undefined ? undefined : { session, last: undefined };
-		if (session === undefined) return;
+		this.#drawShown();
+	}
+
+	/** Asks for the pictures of the shown tab. */
+	#drawShown(): void {
+		if (this.#cast === undefined) return;
 		const params = { format: "jpeg", quality: 70, maxWidth: VIEWPORT.width, maxHeight: VIEWPORT.height };
-		this.#cdp?.tell("Page.startScreencast", params, session);
+		this.#cdp?.tell("Page.startScreencast", params, this.#cast.session);
 	}
 
 	#wake(tab: OpenTab): void {
@@ -669,6 +724,16 @@ export class ManagedBrowser {
 			case "Fetch.requestPaused":
 				this.#paused(params, session);
 				return;
+			case "Browser.downloadWillBegin":
+				this.#noticed(
+					this.#tabs.get(params.frameId) ?? this.#tabs.get(this.#shown ?? ""),
+					"download",
+					params.suggestedFilename,
+				);
+				return;
+			case "Page.fileChooserOpened":
+				this.#noticed(this.#tabOf(session), "upload", "");
+				return;
 		}
 		const tab = [...this.#tabs.values()].find((each) => each.session === session);
 		if (tab === undefined) return;
@@ -677,6 +742,7 @@ export class ManagedBrowser {
 			case "Page.frameStoppedLoading": {
 				if (params.frameId !== tab.id) return;
 				tab.loading = method === "Page.frameStartedLoading";
+				tab.arrived = !tab.loading;
 				if (!tab.loading) {
 					this.#wake(tab);
 					void this.#titled(tab).catch(() => {});
@@ -686,10 +752,15 @@ export class ManagedBrowser {
 			}
 			case "Page.frameNavigated": {
 				if (params.frame.parentId !== undefined) return;
+				tab.arrived = true;
+				// Every request was judged before it left; a page Chromium had by another way is left at once.
+				if (isWeb(params.frame.url) && this.#options.judge(params.frame.url) !== undefined) {
+					tab.refused = this.#options.judge(params.frame.url);
+					this.#cdp?.tell("Page.navigate", { url: "about:blank" }, tab.session);
+				}
 				// Another page: its elements are not the ones named before.
 				tab.refs = new Map();
 				tab.names = new Map();
-				tab.dialogs = [];
 				tab.console = [];
 				return;
 			}
@@ -699,7 +770,8 @@ export class ManagedBrowser {
 				tab.console = [...tab.console, consoleMessageOf(method, params)].slice(-CONSOLE_MAX);
 				return;
 			case "Page.javascriptDialogOpening": {
-				tab.dialogs = [...tab.dialogs, String(params.message).slice(0, 1000)].slice(-DIALOGS_MAX);
+				if (params.type !== "beforeunload")
+					this.#noticed(tab, params.type === "alert" ? "alert" : "question", params.message);
 				// Leaving a page is what was asked; anything else a page asks gets no yes from here.
 				const accept = params.type === "beforeunload" || params.type === "alert";
 				this.#cdp?.tell("Page.handleJavaScriptDialog", { accept }, tab.session);
@@ -719,19 +791,36 @@ export class ManagedBrowser {
 		}
 	}
 
+	/** The tab that `session`, a page's or a frame's in it, belongs to. */
+	#tabOf(session: string | undefined): OpenTab | undefined {
+		let at = session;
+		for (let frame = this.#frames.get(at ?? ""); frame !== undefined; frame = this.#frames.get(at)) at = frame.parent;
+		return [...this.#tabs.values()].find((each) => each.session === at);
+	}
+
+	/** Remembers what `tab`'s page asked, for the action that led to it and the people watching. */
+	#noticed(tab: OpenTab | undefined, kind: Notice["kind"], text: unknown): void {
+		if (tab === undefined) return;
+		tab.notices = [...tab.notices, { kind, text: String(text).slice(0, 1000) }].slice(-NOTICES_MAX);
+		this.#told();
+	}
+
 	#attached(session: string, target: CdpObject, parent: string | undefined): void {
 		const tell = (method: string, params: CdpObject = {}) => this.#cdp?.tell(method, params, session);
 		tell("Fetch.enable", { patterns: [{ urlPattern: "*" }] });
 		tell("Target.setAutoAttach", AUTO_ATTACH);
+		if (target.type === "page" || target.type === "iframe") {
+			tell("Page.enable");
+			tell("Page.addScriptToEvaluateOnNewDocument", { source: PICKER_SCRIPT, worldName: "pi-roam-picker" });
+			tell("Page.setInterceptFileChooserDialog", { enabled: true });
+		}
 		if (target.type === "page") {
 			if (this.#tabs.size >= TABS_MAX) {
 				this.#cdp?.tell("Target.closeTarget", { targetId: target.targetId });
 				return;
 			}
-			tell("Page.enable");
 			tell("Runtime.enable");
 			tell("Log.enable");
-			tell("Page.setInterceptFileChooserDialog", { enabled: true });
 			tell("Emulation.setDeviceMetricsOverride", { ...VIEWPORT, deviceScaleFactor: 1, mobile: false });
 			const tab: OpenTab = {
 				id: target.targetId,
@@ -739,7 +828,8 @@ export class ManagedBrowser {
 				url: target.url,
 				title: target.title,
 				loading: false,
-				dialogs: [],
+				arrived: true,
+				notices: [],
 				console: [],
 				refused: undefined,
 				refs: new Map(),
@@ -750,7 +840,6 @@ export class ManagedBrowser {
 			// A page another opened (a link to a new tab) comes to the front, as in any browser.
 			void this.#showTab(tab).catch(() => {});
 		} else if (target.type === "iframe" && parent !== undefined) {
-			tell("Page.enable");
 			this.#frames.set(session, { session, parent, frame: target.targetId });
 		}
 		tell("Runtime.runIfWaitingForDebugger");
@@ -842,8 +931,8 @@ function isWeb(url: string): boolean {
 	return /^https?:/i.test(url);
 }
 
-function answerOf({ id, url, title }: OpenTab): TabAnswer {
-	return { tab: id, url, title };
+function answerOf({ id, url, title, notices }: OpenTab): TabAnswer {
+	return { tab: id, url, title, notices: [...notices] };
 }
 
 /** A quad's area: its corners as Chromium lists them, eight numbers. */
@@ -867,16 +956,24 @@ function sleep(ms: number): Promise<void> {
 	return new Promise((resolve) => setTimeout(resolve, ms));
 }
 
-/** Waits for `done`, `ms` at most. */
-async function within(done: Promise<void>, ms: number): Promise<void> {
+/** Whether `tab` waits for a page whose server has not answered yet. */
+function isAwaited({ loading, arrived }: OpenTab): boolean {
+	return loading && !arrived;
+}
+
+/** Waits for `done`, `ms` at most; its answer, `undefined` when the time ran out. */
+async function within<T>(done: Promise<T>, ms: number): Promise<T | undefined> {
 	let timer: ReturnType<typeof setTimeout> | undefined;
-	await Promise.race([
-		done,
-		new Promise<void>((resolve) => {
-			timer = setTimeout(resolve, ms);
-		}),
-	]);
-	clearTimeout(timer);
+	try {
+		return await Promise.race([
+			done,
+			new Promise<undefined>((resolve) => {
+				timer = setTimeout(() => resolve(undefined), ms);
+			}),
+		]);
+	} finally {
+		clearTimeout(timer);
+	}
 }
 
 /** Why a Chromium ended by itself, from what it wrote: its sandbox's refusal said with the way out. */

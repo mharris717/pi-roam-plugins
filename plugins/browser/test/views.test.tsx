@@ -28,8 +28,15 @@ const browser = ids.thing("b1", BrowserKind);
 const display = ids.thing("d1", DisplayKind);
 const refusal = (key: string) => ({ namespace: "rcarmo.browser", key, params: [] });
 const TABS: readonly Tab[] = [
-	{ tab: "t1", url: "https://shop.example/", title: "Shop", active: false, loading: false },
-	{ tab: "t2", url: "https://news.example/today", title: "News", active: true, loading: true },
+	{ tab: "t1", url: "https://shop.example/", title: "Shop", active: false, loading: false, notice: null },
+	{
+		tab: "t2",
+		url: "https://news.example/today",
+		title: "News",
+		active: true,
+		loading: true,
+		notice: { kind: "question", text: "Leave?" },
+	},
 ];
 
 let page: PageStandIns;
@@ -68,7 +75,7 @@ beforeEach(() => {
 afterEach(() => page?.close(context));
 
 async function opened(address: string, ticks: { browser?: string[]; display?: string[] } = {}): Promise<void> {
-	const at = { tab: "t2", url: "https://news.example/today", title: "News" };
+	const at = { tab: "t2", url: "https://news.example/today", title: "News", notices: [] };
 	page = await pageStandIns(
 		{
 			tree: {
@@ -156,6 +163,7 @@ it("drives its tabs and address with Control", async () => {
 	assert.equal(address.value, "https://news.example/today", "the shown tab's");
 	assert.equal(document.querySelector("[data-browser-tab=active]")?.textContent, "News");
 	await page.screen.findByText("Watching needs a sign-in.");
+	await page.screen.findByText('The page asked "Leave?" and was answered with Cancel.');
 	await page.user.click(await button("Shop"));
 	await page.user.click(await button("Close Shop"));
 	await page.user.click(await button("New tab"));

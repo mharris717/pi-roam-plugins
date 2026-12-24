@@ -1,7 +1,7 @@
 // The gate every connection of a managed browser goes through: an HTTP proxy on loopback, one per browser. A plain
 // HTTP request names its whole URL, which the gate judges; an encrypted one (and every WebSocket) names only its host
 // and port, which pass once the browser's request interception admitted a URL there (`admit`), or when the host's root
-// is allowed. So device policy holds for what interception does not see: workers, WebSockets, preconnects.
+// is allowed; a WebSocket that is not encrypted then says its path, which is judged before it is sent on. So device policy holds for what interception does not see: workers, WebSockets, preconnects.
 
 import {
 	createServer,
@@ -21,6 +21,12 @@ const HOP_HEADERS = ["proxy-connection", "proxy-authorization", "keep-alive", "t
 
 /** How long a connection to a site may take to open. */
 const CONNECT_MS = 20_000;
+
+/** The longest first line of a plain request in a tunnel. */
+const LINE_MAX = 16 * 1024;
+
+/** The first byte of a connection that encrypts. */
+const TLS_HANDSHAKE = 0x16;
 
 /** One browser's gate. */
 export class EgressGate {
@@ -110,6 +116,15 @@ export class EgressGate {
 		return authority.endsWith(":80") ? plain() : secure() && plain();
 	}
 
+	/** Whether what `client` begins to say through its tunnel to `authority` may be sent there. */
+	async #passes(client: Duplex, authority: string): Promise<boolean> {
+		const line = await firstLine(client);
+		// Encrypted: its path is said to the site alone.
+		if (line === undefined) return true;
+		const path = line.match(/^[A-Z]+ (\/\S*) HTTP\//)?.[1];
+		return path !== undefined && this.#judge(`http://${authority}${path}`);
+	}
+
 	#tunnel(authority: string, client: Duplex, head: Buffer): void {
 		client.on("error", () => client.destroy());
 		const target = URL.parse(`http://${authority}`);
@@ -132,9 +147,12 @@ export class EgressGate {
 		site.once("connect", () => {
 			site.setTimeout(0);
 			client.write("HTTP/1.1 200 Connection Established\r\n\r\n");
-			if (head.length > 0) site.write(head);
 			site.pipe(client);
-			client.pipe(site);
+			if (head.length > 0) client.unshift(head);
+			void this.#passes(client, named).then((passes) => {
+				if (passes) client.pipe(site);
+				else client.end("HTTP/1.1 403 Forbidden\r\ncontent-length: 0\r\n\r\n");
+			});
 		});
 		site.once("timeout", () => site.destroy(new Error("timed out")));
 		site.once("error", () => {
@@ -143,6 +161,30 @@ export class EgressGate {
 		});
 		site.once("close", () => client.destroy());
 	}
+}
+
+/** The first line `client` says, left in place to be read again; `undefined` when it begins to encrypt instead. */
+async function firstLine(client: Duplex): Promise<string | undefined> {
+	let read: Buffer = Buffer.alloc(0);
+	while (!client.destroyed && !client.readableEnded) {
+		const chunk = client.read() as Buffer | null;
+		if (chunk === null) {
+			await new Promise<void>((resolve) => {
+				const next = () => {
+					for (const event of ["readable", "end", "close"]) client.removeListener(event, next);
+					resolve();
+				};
+				for (const event of ["readable", "end", "close"]) client.once(event, next);
+			});
+			continue;
+		}
+		read = Buffer.concat([read, chunk]);
+		const end = read.indexOf("\n");
+		if (read[0] !== TLS_HANDSHAKE && end === -1 && read.length < LINE_MAX) continue;
+		client.unshift(read);
+		return read[0] === TLS_HANDSHAKE ? undefined : read.toString("latin1", 0, end === -1 ? LINE_MAX : end);
+	}
+	return "";
 }
 
 /** A proxied plain request's URL; `undefined` for anything else. */
