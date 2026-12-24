@@ -364,11 +364,15 @@ describe("a session's plan", () => {
 		const byWords = `await ${plan}.patch({ patches: [{ operation: "update", match: "b", status: "completed" }] });`;
 		assert.match(await meanwhile(byWords + second, "- [ ] new\n- [-] b"), /someone changed the plan since/);
 		assert.deepEqual(words(await planNow()), ["  new", "x b"]);
-		// Told, or read, again: numbers count.
+		// Told again: numbers count.
 		await script(second + removeFirst);
 		assert.deepEqual(words(await planNow()), ["x b"]);
-		await meanwhile(`await ${plan}.read({}); ${removeFirst}`, "- [ ] d\n- [ ] e");
-		assert.deepEqual(words(await planNow()), ["  e"]);
+		// Read by the script alone, the model hasn't seen it.
+		const blind = `const { revision } = await ${plan}.read({}); await ${plan}.write({ revision, markdown: "- [x] b" });`;
+		assert.match(await meanwhile(blind, "- [ ] d\n- [ ] e"), /someone changed the plan since/);
+		assert.deepEqual(words(await planNow()), ["  d", "  e"]);
+		await script(blind);
+		assert.deepEqual(words(await planNow()), ["x b"]);
 	});
 
 	it("tells the plan again after a handed plan that waited and is out of date", async () => {

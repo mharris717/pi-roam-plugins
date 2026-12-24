@@ -1,4 +1,4 @@
-// What the agent goes by when it changes the plan: the revision each conversation saw last. A change that counts on more
+// What the agent goes by when it changes the plan: the revision each conversation's model saw last. A change that counts on more
 // than the words it names (a step's number, the whole plan) is made only over that revision, so it never lands on
 // another step, or over a step, that someone changed meanwhile.
 
@@ -33,16 +33,18 @@ export class PlanSeen {
 	}
 
 	/**
-	 * Has `make` make conversation `id`'s `change`, over the revision it saw last where it needs that and names none.
-	 * One at a time, in the order asked: a script's changes made at once build on each other.
+	 * Has `make` make conversation `id`'s `change`, over the revision it saw last at most where the change needs that: a
+	 * later one it names is a script's, which read the plan without the model seeing it. One at a time, in the order
+	 * asked: a script's changes made at once build on each other.
 	 */
 	change(id: ConversationId, change: PlanChange, make: (change: PlanChange) => Promise<Plan>): Promise<Plan> {
 		const made = this.#last.then(async () => {
 			const seen = this.#revisions.get(id);
-			const over = change.revision ?? (needsSeen(change) ? seen : undefined);
+			const over =
+				seen === undefined || !needsSeen(change) ? change.revision : Math.min(change.revision ?? seen, seen);
 			const plan = await make(over === undefined ? change : { ...change, revision: over });
-			// Made by words over a plan someone else changed: the steps' numbers it knows are still the earlier ones.
-			if (seen === undefined || over !== undefined || plan.revision === seen + 1) this.saw(id, plan.revision);
+			// Made by words over a plan someone else changed: what the model saw is still the earlier one.
+			if (seen === undefined || plan.revision === seen + 1) this.saw(id, plan.revision);
 			return plan;
 		});
 		this.#last = made.catch(() => {});

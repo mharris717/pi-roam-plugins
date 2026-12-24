@@ -34,7 +34,7 @@ export function planTools(session: () => SessionId, seen: PlanSeen): CodeModeToo
 					try {
 						return await held.change!(over, ctx);
 					} catch (error) {
-						// The agent named no revision: it is told what happened, not a number it never gave.
+						// Not the revision the agent named, if any: it is told what happened, not a number it never gave.
 						if (over.revision === asked.revision || held.plan.value.revision === over.revision) throw error;
 						throw invalid(
 							"args",
@@ -53,14 +53,10 @@ export function planTools(session: () => SessionId, seen: PlanSeen): CodeModeToo
 			structuredOutputSchema: Plan,
 			replay: "safe",
 			scope: "main",
-			execute: async (_args, { conversationId }, context) => {
-				const plan = await chord(
-					async (ctx) => (await ctx.get(SessionPlan, { session: session() })).plan.value,
-					context,
-				);
-				seen.saw(conversationId, plan.revision);
-				return answered(plan);
-			},
+			execute: async (_args, _api, context) =>
+				answered(
+					await chord(async (ctx) => (await ctx.get(SessionPlan, { session: session() })).plan.value, context),
+				),
 		});
 	const write = (tool: "write" | "set", description: string) =>
 		defineTool({

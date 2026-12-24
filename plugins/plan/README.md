@@ -47,7 +47,7 @@ The session's main agent gets these tools in the `rcarmo__plan__tools` namespace
 | `edit` | Edits the Markdown by exact text |
 | `write`, or `set` | Writes the whole plan as Markdown |
 
-Each change is made whole or not at all. A change that names steps by number, or replaces the whole plan, is refused if anyone else changed the plan since the agent last saw it. So a rewrite does not drop a change the agent has not seen, and removing a step does not shift the agent's mark onto another one. The agent can also pass the `revision` it read to have any change checked this way.
+Each change is made whole or not at all. A change that names steps by number, or replaces the whole plan, is refused if anyone else changed the plan since the agent last saw it. A script that only reads the plan on the way does not count as seeing it. So a rewrite does not drop a change the agent has not seen, and removing a step does not shift the agent's mark onto another one. The agent can also pass the `revision` it read to have any change checked this way.
 
 Switch each tool off under **Agent tools** in a place's Settings. Each name has its own switch, so to take away reading, switch off both `read` and `get`. The agent is then not told the plan either.
 
