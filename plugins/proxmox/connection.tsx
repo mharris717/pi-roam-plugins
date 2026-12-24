@@ -15,15 +15,19 @@ import {
 	type ThingSettingsProps,
 	useAction,
 	useMessages,
+	useThing,
 	ValueRow,
 } from "@earendil-works/pi-roam/v1/web";
 import { useState } from "react";
-import type { AgentAccess, Certificate, ClusterKind, Connection } from "./contract.ts";
+import { type AgentAccess, type Certificate, ClusterKind, type Connection } from "./contract.ts";
 import { messages } from "./messages.ts";
 import styles from "./proxmox.module.css";
 
-/** What the Settings part reads: its registration's `read` (`web.tsx`). */
-export const CONNECTION_READ = ["connection", "agentAccess"] as const;
+/**
+ * What the Settings part reads: its registration's `read` (`web.tsx`). Only what every reader is given: the part isn't
+ * shown to those who lack any of it, and the connection is for those who manage the cluster (`ConnectionPart`).
+ */
+export const SETTINGS_READ = ["agentAccess"] as const;
 
 type Manage = NonNullable<Held<typeof ClusterKind.contract, readonly never[]>["can"]["manage"]>;
 
@@ -143,26 +147,15 @@ const MAY = ["read", "power", "snapshot", "backup", "commands"] as const;
 
 /** The Settings part: agents' access for every reader, the connection for those who manage it. */
 export function ClusterSettingsPart({
+	workspace,
+	thing,
 	held,
 	readOnly,
-}: Pick<ThingSettingsProps<typeof ClusterKind, typeof CONNECTION_READ>, "held" | "readOnly">) {
+}: Pick<ThingSettingsProps<typeof ClusterKind, typeof SETTINGS_READ>, "workspace" | "thing" | "held" | "readOnly">) {
 	const { t } = useMessages(messages);
-	const { agentAccess, connection } = held.data;
+	const { agentAccess } = held.data;
 	const manage = readOnly ? undefined : held.can.manage;
 	const action = useAction(held);
-	const [leaving, setLeaving] = useState(false);
-	const [tested, setTested] = useState<string>();
-	const connected = connection !== undefined && connection.url !== "";
-	const test = async () => {
-		if (manage === undefined) return;
-		setTested(undefined);
-		const settled = await action.run((ctx) => manage.test({}, ctx));
-		if (settled.kind !== "done") return;
-		const { version, milliseconds, may } = settled.value;
-		const list = MAY.filter((each) => may[each]).map((each) => t(`may_${each}`));
-		const says = list.length === 0 ? t("tokenMayNothing") : t("tokenMay", new Intl.ListFormat("en").format(list));
-		setTested(`${t("tested", version, milliseconds)} ${says}`);
-	};
 	return (
 		<Stack gap="medium" data-proxmox-settings="">
 			<RowList>
@@ -184,51 +177,83 @@ export function ClusterSettingsPart({
 				/>
 			</RowList>
 			<ErrorLine text={action.error} />
-			{manage === undefined ? null : (
-				<>
-					<RowHeading>{t("connection")}</RowHeading>
-					{connected ? (
-						<RowList>
-							<ValueRow
-								label={t("certificateFingerprint")}
-								description={
-									connection.fingerprint === "" ? (
-										t("trustedPublicly")
-									) : (
-										<span className={styles.fingerprint}>{connection.fingerprint}</span>
-									)
-								}
-							/>
-						</RowList>
-					) : null}
-					<ConnectionForm manage={manage} owner={held} now={connection} />
-					{connected ? (
-						<RowList>
-							<ActionRow label={t("test")} onChoose={() => void test()} data={{ "data-proxmox-test": "" }} />
-						</RowList>
-					) : null}
-					{!connected || tested === undefined ? null : <RowNote>{tested}</RowNote>}
-					{connected ? (
-						<RowList>
-							<ActionRow
-								danger
-								label={t("disconnect")}
-								onChoose={() => setLeaving(true)}
-								data={{ "data-proxmox-disconnect": "" }}
-							/>
-						</RowList>
-					) : null}
-					{leaving ? (
-						<ConfirmSheet
-							title={t("disconnectTitle")}
-							text={t("disconnectText")}
-							act={t("disconnect")}
-							onConfirm={(ctx) => manage.disconnect(ctx)}
-							onClose={() => setLeaving(false)}
-						/>
-					) : null}
-				</>
-			)}
+			{manage === undefined ? null : <ManagedConnection workspace={workspace} thing={thing} />}
 		</Stack>
+	);
+}
+
+/** The connection, read here by itself: only those who manage the cluster are given it. */
+function ManagedConnection({
+	workspace,
+	thing,
+}: Pick<ThingSettingsProps<typeof ClusterKind, typeof SETTINGS_READ>, "workspace" | "thing">) {
+	const hold = useThing(ClusterKind, workspace, thing, ["connection"]);
+	return hold.kind === "ready" ? <ConnectionPart held={hold.held} /> : null;
+}
+
+/** The connection's certificate, form, test and end. */
+function ConnectionPart({ held }: { readonly held: Held<typeof ClusterKind.contract, readonly ["connection"]> }) {
+	const { t } = useMessages(messages);
+	const { connection } = held.data;
+	const manage = held.can.manage;
+	const action = useAction(held);
+	const [leaving, setLeaving] = useState(false);
+	const [tested, setTested] = useState<string>();
+	if (manage === undefined) return null;
+	const connected = connection.url !== "";
+	const test = async () => {
+		setTested(undefined);
+		const settled = await action.run((ctx) => manage.test({}, ctx));
+		if (settled.kind !== "done") return;
+		const { version, milliseconds, may } = settled.value;
+		const list = MAY.filter((each) => may[each]).map((each) => t(`may_${each}`));
+		const says = list.length === 0 ? t("tokenMayNothing") : t("tokenMay", new Intl.ListFormat("en").format(list));
+		setTested(`${t("tested", version, milliseconds)} ${says}`);
+	};
+	return (
+		<>
+			<RowHeading>{t("connection")}</RowHeading>
+			{connected ? (
+				<RowList>
+					<ValueRow
+						label={t("certificateFingerprint")}
+						description={
+							connection.fingerprint === "" ? (
+								t("trustedPublicly")
+							) : (
+								<span className={styles.fingerprint}>{connection.fingerprint}</span>
+							)
+						}
+					/>
+				</RowList>
+			) : null}
+			<ConnectionForm manage={manage} owner={held} now={connection} />
+			{connected ? (
+				<RowList>
+					<ActionRow label={t("test")} onChoose={() => void test()} data={{ "data-proxmox-test": "" }} />
+				</RowList>
+			) : null}
+			<ErrorLine text={action.error} />
+			{!connected || tested === undefined ? null : <RowNote>{tested}</RowNote>}
+			{connected ? (
+				<RowList>
+					<ActionRow
+						danger
+						label={t("disconnect")}
+						onChoose={() => setLeaving(true)}
+						data={{ "data-proxmox-disconnect": "" }}
+					/>
+				</RowList>
+			) : null}
+			{leaving ? (
+				<ConfirmSheet
+					title={t("disconnectTitle")}
+					text={t("disconnectText")}
+					act={t("disconnect")}
+					onConfirm={(ctx) => manage.disconnect(ctx)}
+					onClose={() => setLeaving(false)}
+				/>
+			) : null}
+		</>
 	);
 }

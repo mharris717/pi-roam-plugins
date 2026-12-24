@@ -118,7 +118,7 @@ export const messages = proxmoxPlugin.messages({
 		stopText: "Like pulling the plug: unsaved data is lost.",
 		resetTitle: (name: string) => `Hard reset ${name}?`,
 		resetText: "Like pressing the reset button: unsaved data is lost.",
-		changeRunning: "Proxmox is still working on it. Recent tasks shows how it goes.",
+		changeRunning: "Proxmox is still working on it.",
 		changeFailed: (detail: string) => `Proxmox couldn't do it: ${detail}`,
 		changeDone: "Done",
 		changeWarned: (detail: string) => `Done, with a remark from Proxmox: ${detail}`,

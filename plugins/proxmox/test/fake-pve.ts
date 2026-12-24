@@ -17,6 +17,8 @@ export const SECRET = "11111111-2222-3333-4444-555555555555";
 type Guest = {
 	type: "qemu" | "lxc";
 	name: string;
+	/** Made a moment ago: the cluster's list has no name of it yet. */
+	unnamed?: boolean;
 	/** What the node says now. */
 	status: string;
 	/** What the cluster's list still says. */
@@ -84,7 +86,7 @@ export async function fakePve(): Promise<FakePve> {
 		return task(method === "DELETE" ? "qmdelsnapshot" : "qmrollback", vmid);
 	};
 
-	const read = (path: string): unknown => {
+	const read = (path: string, asked: URLSearchParams): unknown => {
 		if (path === "/version") return { version: "9.3.1" };
 		if (path === "/cluster/status") return [{ type: "cluster", name: "lab", quorate: 1 }];
 		if (path === "/cluster/tasks")
@@ -105,10 +107,10 @@ export async function fakePve(): Promise<FakePve> {
 					uptime: 90_000,
 				},
 				{ type: "node", node: "spare", status: "offline" },
-				...[...guests].map(([vmid, { type, name, listed, template }]) => ({
+				...[...guests].map(([vmid, { type, name, unnamed, listed, template }]) => ({
 					type,
 					vmid,
-					name,
+					...(unnamed ? {} : { name }),
 					template,
 					node: "pve",
 					status: listed,
@@ -139,7 +141,7 @@ export async function fakePve(): Promise<FakePve> {
 		const taskAt = /^\/nodes\/pve\/tasks\/([^/]+)\/(status|log)$/.exec(path);
 		if (taskAt !== null) {
 			const exitstatus = tasks.get(decodeURIComponent(taskAt[1] ?? ""));
-			return taskAt[2] === "status" ? { status: "stopped", exitstatus } : [{ n: 1, t: `TASK ${exitstatus}` }];
+			return taskAt[2] === "status" ? { status: "stopped", exitstatus } : logOf(`TASK ${exitstatus}`, asked);
 		}
 		const guestAt = /^\/nodes\/pve\/(?:qemu|lxc)\/(\d+)(\/.*)$/.exec(path);
 		const guest = guests.get(Number(guestAt?.[1]));
@@ -148,7 +150,12 @@ export async function fakePve(): Promise<FakePve> {
 			const paused = guest.status === "paused";
 			return { status: paused ? "running" : guest.status, qmpstatus: guest.status, cpus: 2, cpu: 0.1, mem: 5e8 };
 		}
-		if (guestAt?.[2] === "/config") return { name: guest.name, scsi0: "nas:101/disk", ide2: "none,media=cdrom" };
+		if (guestAt?.[2] === "/config")
+			return {
+				[guest.type === "lxc" ? "hostname" : "name"]: guest.name,
+				scsi0: "nas:101/disk",
+				ide2: "none,media=cdrom",
+			};
 		if (guestAt?.[2] === "/agent/exec-status") return { exited: 1, exitcode: 0, "out-data": "hello\n" };
 		return [
 			...guest.snapshots.map((each, index) => ({ ...each, snaptime: 1_798_000_000 + index })),
@@ -176,7 +183,7 @@ export async function fakePve(): Promise<FakePve> {
 			return response.end(gzipSync(JSON.stringify({ data: ["s=0a;i=1", "a line", "s=0a;i=2"] })));
 		}
 		if (method === "GET") {
-			const data = read(path);
+			const data = read(path, new URL(request.url ?? "", "https://pve").searchParams);
 			return data === undefined ? answer(500, "no such guest", { data: null }) : answer(200, "OK", { data });
 		}
 		const sent = new URLSearchParams(body);
@@ -208,6 +215,13 @@ export async function fakePve(): Promise<FakePve> {
 				server.closeAllConnections();
 			}),
 	};
+}
+
+/** The part asked for of a log of 6000 lines, which `last` ends. */
+function logOf(last: string, asked: URLSearchParams) {
+	const start = Number(asked.get("start") ?? 0);
+	const all = Array.from({ length: 6_000 }, (_, at) => ({ n: at + 1, t: at === 5_999 ? last : `line ${at + 1}` }));
+	return all.slice(start, start + Number(asked.get("limit") ?? 50));
 }
 
 /** A new self-signed certificate and its key, made by openssl: none is kept in the repository. */

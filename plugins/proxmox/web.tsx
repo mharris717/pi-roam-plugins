@@ -2,7 +2,7 @@
 // the texts.
 import { defineFacet, Translations } from "@earendil-works/pi-roam/v1";
 import { requestForm, thingPage } from "@earendil-works/pi-roam/v1/web";
-import { ClusterSettingsPart, CONNECTION_READ } from "./connection.tsx";
+import { ClusterSettingsPart, SETTINGS_READ } from "./connection.tsx";
 import { ChangeRequest, ClusterKind, ClusterView } from "./contract.ts";
 import { CLUSTER_READ, ClusterScreen } from "./dashboard.tsx";
 import { ProxmoxIcon } from "./icon.tsx";
@@ -22,7 +22,7 @@ export default defineFacet((_host, self) => {
 				read: CLUSTER_READ,
 			},
 		],
-		settings: { component: ClusterSettingsPart, read: CONNECTION_READ },
+		settings: { component: ClusterSettingsPart, read: SETTINGS_READ },
 	});
 	requestForm(self, ChangeRequest, undefined, { icon: ProxmoxIcon, description: ChangeDescription });
 	self.contribute(Translations, messages.translations);

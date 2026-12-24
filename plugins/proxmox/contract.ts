@@ -18,6 +18,7 @@ import {
 	obj,
 	oneOf,
 	opt,
+	type PersonId,
 	participant,
 	type RequestId,
 	type Schema,
@@ -257,6 +258,10 @@ export type MetricPoint = Static<typeof MetricPoint>;
 export const TokenMay = obj({ read: bool(), power: bool(), snapshot: bool(), backup: bool(), commands: bool() });
 export type TokenMay = Static<typeof TokenMay>;
 
+/** Who can approve an agent's change. */
+export const Approvers = obj({ people: arr(str<PersonId>()), owners: arr(str<PersonId>()) });
+export type Approvers = Static<typeof Approvers>;
+
 /** What a tried connection answered. */
 export const ConnectionTest = obj({ version: str(), milliseconds: num(), may: TokenMay });
 export type ConnectionTest = Static<typeof ConnectionTest>;
@@ -302,6 +307,13 @@ export const ClusterKind = proxmoxPlugin.thing("cluster", {
 			obj({ node: str({ max: 100 }), vmid: union([Vmid, nul()]), timeframe: Timeframe }),
 			arr(MetricPoint),
 		),
+		/** What the token may do, for an agent to know before it asks. */
+		tokenMay: method(obj({}), TokenMay),
+		/**
+		 * Who can approve an agent's change where the caller works: people who may operate this cluster and may answer
+		 * there. Owners apart: Pi asks one only where nobody else can answer, unless they have a role there too.
+		 */
+		approvers: method(obj({}), Approvers),
 		/** Runs a workflow that only reads. */
 		look: method(obj({ workflow: str({ min: 1, max: 60 }), fields: Fields }), Json),
 		/** Makes a person's change to guest `vmid`, refused unless it is still called `guest`. Agents use `run`. */
@@ -333,12 +345,23 @@ export const ClusterKind = proxmoxPlugin.thing("cluster", {
 	ticks: {
 		read: {
 			label: messages.message("tickRead"),
-			gives: ["status", "overview", "agentAccess", "refresh", "snapshots", "task", "backups", "metrics", "look"],
+			gives: [
+				"status",
+				"overview",
+				"agentAccess",
+				"refresh",
+				"snapshots",
+				"task",
+				"backups",
+				"metrics",
+				"look",
+				"tokenMay",
+			],
 			atLeast: viewer,
 		},
 		operate: {
 			label: messages.message("tickOperate"),
-			gives: ["read", "change", "run"],
+			gives: ["read", "change", "run", "approvers"],
 			atLeast: { people: editor, agents: participant },
 		},
 		manage: {

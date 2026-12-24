@@ -19,6 +19,7 @@ import type {
 	TaskReport,
 	TaskRow,
 	Timeframe,
+	TokenMay,
 } from "./contract.ts";
 import { isRecord, type PveClient, PveError } from "./pve.ts";
 
@@ -28,6 +29,8 @@ const SETTLE_POLL_MS = 400;
 /** The tasks and log lines kept: the newest. */
 const TASKS_SHOWN = 25;
 const LOG_LINES = 200;
+/** How many lines of a log are asked for at a time. */
+const LOG_PAGE = 5_000;
 
 /** What a guest's type takes; Proxmox has no reset or pause for containers. */
 export const POWER_ACTIONS: Readonly<Record<GuestRow["type"], readonly PowerAction[]>> = {
@@ -61,7 +64,9 @@ export async function readOverview(pve: PveClient, fresh: ReadonlySet<number>): 
 	const named = rows(cluster).find((row) => row.type === "cluster");
 	const all = rows(resources);
 	const guests = await Promise.all(
-		all.flatMap(guestRow).map((guest) => (fresh.has(guest.vmid) ? guestNow(pve, guest) : guest)),
+		all
+			.flatMap(guestRow)
+			.map(async (guest) => withName(pve, fresh.has(guest.vmid) ? await guestNow(pve, guest) : guest)),
 	);
 	return {
 		cluster: text(named?.name),
@@ -98,6 +103,20 @@ async function guestNow(pve: PveClient, guest: GuestRow): Promise<GuestRow> {
 	return read ?? guest;
 }
 
+/** `guest` with its name: for some seconds after a guest is made, only its configuration has it. Its number if none has. */
+async function withName(pve: PveClient, guest: GuestRow): Promise<GuestRow> {
+	if (guest.name !== "") return guest;
+	const config = await optional(pve.get(`${guestPath(guest)}/config`));
+	const kept = isRecord(config) ? text(config[guest.type === "qemu" ? "name" : "hostname"]) : "";
+	return { ...guest, name: kept || String(guest.vmid) };
+}
+
+/** Refuses a guest that isn't called `expected` any more; one a person read by its number had no name yet. */
+export function checkName({ vmid, name }: GuestRow, expected: string): void {
+	if (name !== expected && expected !== String(vmid))
+		throw new ChangeRefused("renamed", `Guest ${vmid} is now called ${name}, not ${expected}`);
+}
+
 /** Guest `vmid`'s snapshots, oldest first. */
 export async function readSnapshots(pve: PveClient, vmid: number): Promise<SnapshotRow[]> {
 	const guest = await findGuest(pve, vmid);
@@ -121,10 +140,14 @@ export async function readSnapshots(pve: PveClient, vmid: number): Promise<Snaps
 export async function readTask(pve: PveClient, upid: string): Promise<TaskReport> {
 	const path = taskPath(upid);
 	const result = taskState(await pve.get(`${path}/status`));
-	// The log's length is only known from its lines, so the end is read by asking for more than any task writes.
-	const lines = rows(await pve.get(`${path}/log`, { limit: 5000 }));
-	const log = lines.map((row) => text(row.t)).filter((line) => line !== "no content");
-	return { ...result, log: log.slice(-LOG_LINES) };
+	// Proxmox reads a log from its start only, so a long one is read page by page to its end.
+	let end: string[] = [];
+	for (let start = 0; ; start += LOG_PAGE) {
+		const page = rows(await pve.get(`${path}/log`, { start, limit: LOG_PAGE }));
+		const lines = page.map((row) => text(row.t)).filter((line) => line !== "no content");
+		end = [...end, ...lines].slice(-LOG_LINES);
+		if (page.length < LOG_PAGE) return { ...result, log: end };
+	}
 }
 
 /** Makes `change` to guest `vmid`, still called `expected`, and says what came of it. */
@@ -134,8 +157,7 @@ export async function makeChange(
 	context: Context,
 ): Promise<ChangeResult> {
 	const guest = await findGuest(pve, vmid);
-	if (guest.name !== expected)
-		throw new ChangeRefused("renamed", `Guest ${vmid} is now called ${guest.name}, not ${expected}`);
+	checkName(guest, expected);
 	const answer = await start(pve, guest, change);
 	if (typeof answer !== "string" || !answer.startsWith("UPID:"))
 		throw new PveError("error", "Proxmox started no task for this change");
@@ -156,7 +178,7 @@ function start(pve: PveClient, guest: GuestRow, change: Change): Promise<unknown
 			storage: change.storage,
 			mode: change.mode,
 			compress: change.compress,
-			// `{{...}}` in a note is a template of Proxmox's: written so that it stays as typed.
+			// Proxmox reads `\\` and `\\n` in a note, and fills in `{{guestname}}` and the like.
 			...(change.notes === ""
 				? {}
 				: { "notes-template": change.notes.replaceAll("\\", "\\\\").replaceAll("\n", "\\n") }),
@@ -239,26 +261,31 @@ export async function readMetrics(
 	});
 }
 
-/** The server's version and what the token may do somewhere in the cluster. */
-export async function tryConnection(pve: PveClient): Promise<ConnectionTest> {
-	const began = performance.now();
-	const version = await pve.get("/version");
-	const milliseconds = Math.round(performance.now() - began);
+/** What the token may do somewhere in the cluster. */
+export async function readTokenMay(pve: PveClient): Promise<TokenMay> {
 	const granted = await optional(pve.get("/access/permissions"));
 	const may = new Set(
 		Object.values(isRecord(granted) ? granted : {}).flatMap((held) => (isRecord(held) ? Object.keys(held) : [])),
 	);
 	return {
+		read: may.has("VM.Audit") || may.has("Sys.Audit"),
+		power: may.has("VM.PowerMgmt"),
+		snapshot: may.has("VM.Snapshot"),
+		backup: may.has("VM.Backup"),
+		// Proxmox 9 has its own privilege for commands; 8 has them under VM.Monitor.
+		commands: may.has("VM.GuestAgent.Unrestricted") || may.has("VM.Monitor"),
+	};
+}
+
+/** The server's version, how long it took to answer, and what the token may do. */
+export async function tryConnection(pve: PveClient): Promise<ConnectionTest> {
+	const began = performance.now();
+	const version = await pve.get("/version");
+	const milliseconds = Math.round(performance.now() - began);
+	return {
 		version: text(isRecord(version) ? version.version : undefined),
 		milliseconds,
-		may: {
-			read: may.has("VM.Audit") || may.has("Sys.Audit"),
-			power: may.has("VM.PowerMgmt"),
-			snapshot: may.has("VM.Snapshot"),
-			backup: may.has("VM.Backup"),
-			// Proxmox 9 has its own privilege for commands; 8 has them under VM.Monitor.
-			commands: may.has("VM.GuestAgent.Unrestricted") || may.has("VM.Monitor"),
-		},
+		may: await readTokenMay(pve),
 	};
 }
 
@@ -283,7 +310,7 @@ export async function findGuest(pve: PveClient, vmid: number): Promise<GuestRow>
 		.flatMap(guestRow)
 		.find((guest) => guest.vmid === vmid);
 	if (found === undefined) throw new ChangeRefused("gone", `There is no guest ${vmid} the token may see`);
-	return found;
+	return withName(pve, found);
 }
 
 function taskState(value: unknown): { state: ChangeResult["state"]; detail: string } {
@@ -353,7 +380,7 @@ function guestRow(row: Row): GuestRow[] {
 		{
 			vmid,
 			type: row.type,
-			name: text(row.name) || String(vmid),
+			name: text(row.name),
 			node: text(row.node),
 			status,
 			template: flag(row.template),

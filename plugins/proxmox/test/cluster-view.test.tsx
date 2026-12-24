@@ -7,7 +7,7 @@ import { ids } from "@earendil-works/pi-roam/v1/testing";
 import { type PageStandIns, pageStandIns, standIn, standInValue } from "@earendil-works/pi-roam/v1/testing/page";
 import { PageView, usePageView, useThing } from "@earendil-works/pi-roam/v1/web";
 import { waitFor } from "@testing-library/dom";
-import { ClusterSettingsPart, CONNECTION_READ } from "../connection.tsx";
+import { ClusterSettingsPart, SETTINGS_READ } from "../connection.tsx";
 import {
 	type BackupRow,
 	type ChangeResult,
@@ -24,7 +24,7 @@ import proxmoxWeb from "../web.tsx";
 const pi = ids.workspace("pi");
 const cluster = ids.thing("p1", ClusterKind);
 const NOW = 1_798_000_000_000 as EpochMs;
-const DONE: ChangeResult = { upid: "UPID:1", node: "pve", state: "done", detail: "" };
+const DONE: ChangeResult = { upid: "UPID:pve:1:2:3:qmstart:102:pi:", node: "pve", state: "done", detail: "" };
 
 const guest = (vmid: number, name: string, rest: Partial<GuestRow>): GuestRow => ({
 	...{ vmid, name, type: "qemu", node: "pve", status: "running", template: false, tags: [], lock: null },
@@ -72,8 +72,10 @@ function Page() {
 
 /** The Settings part by itself. */
 function Settings() {
-	const hold = useThing(ClusterKind, pi, cluster, CONNECTION_READ);
-	return hold.kind === "ready" ? <ClusterSettingsPart held={hold.held} readOnly={false} /> : null;
+	const hold = useThing(ClusterKind, pi, cluster, SETTINGS_READ);
+	return hold.kind === "ready" ? (
+		<ClusterSettingsPart workspace={pi} thing={cluster} held={hold.held} readOnly={false} />
+	) : null;
 }
 
 let page: PageStandIns;
@@ -113,12 +115,14 @@ beforeEach(async () => {
 					backups: async () => ({ backups: [BACKUP], storages: ["nas"] }),
 					metrics: async ({ timeframe }) => (timeframe === "hour" ? POINTS : []),
 					look: async () => null,
+					tokenMay: async () => ({ read: true, power: true, snapshot: false, backup: false, commands: false }),
+					approvers: async () => ({ people: [], owners: [] }),
 					run: async () => null,
 					test: async () => ({
 						...{ version: "9.3.1", milliseconds: 12 },
 						may: { read: true, power: true, snapshot: false, backup: false, commands: false },
 					}),
-					task: async () => ({ state: "done" as const, detail: "", log: [] }),
+					task: async () => ({ state: "failed" as const, detail: "timeout", log: [] }),
 					change: async (change) => {
 						changes.push(change);
 						return answer;
@@ -174,6 +178,28 @@ it("starts a guest at once, but asks before it shuts one down", async () => {
 		assert.deepEqual(changes[1], { vmid: 101, guest: "web", change: { kind: "power", action: "shutdown" } }),
 	);
 	assert.deepEqual(page.errors, []);
+});
+
+it("shows an editor what agents may do, without the connection", async () => {
+	page.behavior.setTicks(cluster, ["read", "operate"]);
+	page.render(<Settings />);
+	await waitFor(() => assert.ok(document.querySelector("[data-proxmox-agents=ask]") !== null));
+	assert.ok(document.querySelector("[data-proxmox-connect]") === null);
+	assert.deepEqual(page.errors, []);
+});
+
+it("follows a change slower than its wait, and says how its task ended", async () => {
+	answer = { ...DONE, state: "running" };
+	const task = { upid: DONE.upid, node: "pve", type: "qmstart", target: "102", user: "pi", startedAt: NOW };
+	const listed = (endedAt: EpochMs | null): Overview => ({
+		...OVERVIEW,
+		tasks: [{ ...task, endedAt, status: endedAt === null ? null : "timeout" }],
+	});
+	show({ kind: "online" }, listed(null));
+	await click('[data-proxmox-guest="102"] [data-proxmox-power="start"]');
+	await waitFor(() => assert.match(row(102)?.textContent ?? "", /still working on it/));
+	show({ kind: "online" }, listed(NOW));
+	await waitFor(() => assert.match(row(102)?.textContent ?? "", /Proxmox couldn't do it: timeout/));
 });
 
 it("asks before a rollback, and says why Proxmox failed", async () => {

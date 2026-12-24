@@ -3,13 +3,19 @@
 import type { ChangeQuestion } from "./contract.ts";
 import { type Fields, workflowOf } from "./workflows.ts";
 
+/** What the workflow does with these fields, as an order, and its risk. */
+function asked(name: string, fields: Fields): { readonly order: string; readonly risk: string } {
+	const { asked, order = name, risk = "" } = workflowOf(name);
+	return asked?.(fields) ?? { order, risk };
+}
+
 /** What would happen, in one sentence. */
 export function headline({ act, guest, clusterName }: Omit<ChangeQuestion, "cluster">): string {
 	if (act.kind === "request") return `Send ${act.method} ${act.path} to ${clusterName}`;
-	const { order = act.workflow } = workflowOf(act.workflow);
+	const { order } = asked(act.workflow, act.fields);
 	if (guest !== null) {
 		const type = guest.type === "qemu" ? "virtual machine" : "container";
-		return `${order} ${order.endsWith("snapshot") ? "of " : ""}${type} ${guest.vmid} (${guest.name}) on ${guest.node}, ${clusterName}`;
+		return `${order} ${order.endsWith("snapshot") ? "of " : order === "Restore a backup" ? "over " : ""}${type} ${guest.vmid} (${guest.name}) on ${guest.node}, ${clusterName}`;
 	}
 	const { vmid, node, storage } = act.fields as Fields;
 	const about = order.endsWith("node") ? node : order.endsWith("storage") ? storage : vmid === undefined ? "" : vmid;
@@ -18,7 +24,7 @@ export function headline({ act, guest, clusterName }: Omit<ChangeQuestion, "clus
 
 /** What is lost or interrupted, or empty. */
 export function riskOf({ act }: Pick<ChangeQuestion, "act">): string {
-	return act.kind === "request" ? "A raw call of the Proxmox API." : (workflowOf(act.workflow).risk ?? "");
+	return act.kind === "request" ? "A raw call of the Proxmox API." : asked(act.workflow, act.fields).risk;
 }
 
 /** Every argument but the guest's number, one line each. */

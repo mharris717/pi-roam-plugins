@@ -112,6 +112,14 @@ describe("the connection", () => {
 		});
 	});
 
+	it("takes a new token for the certificate already trusted, and asks again about another", async () => {
+		assert.equal((await connect({ fingerprint: "" })).kind, "connected");
+		await hold(owner, async (ref) => assert.equal(ref.connection!.value.fingerprint, pve.fingerprint));
+		await pve.close();
+		pve = await fakePve();
+		assert.equal((await connect({ fingerprint: "" })).kind, "untrusted");
+	});
+
 	it("keeps a working connection when a new token is refused", async () => {
 		await assert.rejects(connect({ secret: "not-the-secret" }), /unauthorized/);
 		await refreshed(async (ref) => assert.equal(ref.status!.value.kind, "online"));
@@ -194,7 +202,9 @@ describe("a change", () => {
 			const result = await ref.change!({ vmid: 101, guest: "web", change: power("start") }, ctx);
 			assert.deepEqual([result.state, result.detail], ["failed", "VM 101 is in the wrong state"]);
 			const report = await ref.task!({ upid: result.upid }, ctx);
-			assert.deepEqual(report, { state: "failed", detail: result.detail, log: [`TASK ${result.detail}`] });
+			assert.deepEqual([report.state, report.detail, report.log.length], ["failed", result.detail, 200]);
+			// The end of a long log, not where the first page of it stops.
+			assert.equal(report.log.at(-1), `TASK ${result.detail}`);
 		});
 	});
 
@@ -300,6 +310,22 @@ describe("workflows", () => {
 		assert.deepEqual(pve.changes(), []);
 	});
 
+	it("stop cleanly, and pull the plug only with force", async () => {
+		await run("vm.stop", { vmid: 101 });
+		await run("vm.start", { vmid: 101 });
+		await run("vm.stop", { vmid: 101, force: true });
+		const said = pve.changes().map((change) => change.split("/").at(-1));
+		assert.deepEqual(said, ["shutdown", "start", "stop"]);
+	});
+
+	it("say that a guest is missing without speaking of a change", async () => {
+		await assert.rejects(run("vm.status", { vmid: 555 }), (error: Error) => {
+			assert.match(error.message, /no guest 555/);
+			assert.doesNotMatch(error.message, /changed/);
+			return true;
+		});
+	});
+
 	it("run a command in a guest and answer its output", async () => {
 		const fields = { vmid: 101, command: "echo hello | cat", shell: "posix" };
 		assert.deepEqual(await run("vm.agent.exec", fields), {
@@ -319,7 +345,7 @@ describe("workflows", () => {
 	});
 
 	it("keep only the metrics asked for, and name them when one is unknown", async () => {
-		assert.deepEqual(await run("metrics.vm", { vmid: 101, metrics: ["cpu"] }), [{ time: 1_798_000_060, cpu: 0.5 }]);
+		assert.deepEqual(await run("metrics.vm", { vmid: 101, metrics: ["cpu"] }), [{ at: 1_798_000_060_000, cpu: 0.5 }]);
 		await assert.rejects(run("metrics.vm", { vmid: 101, metrics: ["heat"] }), /no metric heat.*cpu, maxmem/);
 	});
 
@@ -358,6 +384,31 @@ describe("agents", () => {
 		assert.deepEqual(pve.changes(), ["POST /nodes/pve/qemu/101/status/shutdown"]);
 	});
 
+	it("name a guest made a moment ago, which Proxmox lists without its name", async () => {
+		pve.guests.get(102)!.unnamed = true;
+		const session = await sessionCalling("vm.start", { vmid: 102 });
+		const answering = send(session);
+		const request = await asked(owner);
+		const { description } = await as(owner, async (ctx) => (await ctx.get(Request, { request })).read!({}, ctx));
+		assert.match(description, /virtual machine 102 \(db\)/);
+		pve.guests.get(102)!.unnamed = false;
+		await answer(owner, request, true);
+		assert.match(lastToolResult(await answering), /"state":"done"/);
+	});
+
+	it("name the guest a restore would replace, and don't replace another", async () => {
+		const fields = { node: "pve", backup_volid: "nas:backup/new", vmid: 102, overwrite: true };
+		const session = await sessionCalling("backup.restore", fields);
+		const answering = send(session);
+		const request = await asked(owner);
+		const { description } = await as(owner, async (ctx) => (await ctx.get(Request, { request })).read!({}, ctx));
+		assert.match(description, /Restore a backup over virtual machine 102 \(db\).*replaced, disks and all/);
+		pve.guests.get(102)!.name = "other";
+		await answer(owner, request, true);
+		assert.match(lastToolResult(await answering), /now called other, not db/);
+		assert.deepEqual(pve.changes(), []);
+	});
+
 	it("make a raw change only with a yes", async () => {
 		const session = await sessionRunning(
 			`return await tools.${TOOL}request({ cluster: "${cluster}", method: "POST", path: "/pools", params: { poolid: "a" } });`,
@@ -378,14 +429,17 @@ describe("agents", () => {
 		assert.deepEqual(pve.changes(), []);
 	});
 
-	it("don't change it on the yes of someone who may not operate the cluster themselves", async () => {
+	it("ask only people who may operate the cluster themselves", async () => {
 		const session = await sessionCalling("vm.stop", { vmid: 101 });
 		// A Participant of the session: enough to answer its requests, not to operate the cluster above it.
 		const guest = await person(t, { name: "Gus", in: [session], role: "participant" }, context);
 		const answering = send(session);
-		await answer(guest, await asked(guest), true);
-		assert.match(lastToolResult(await answering), /may not operate the cluster themselves/);
+		const request = await asked(editor);
+		assert.equal(await inboxCount(guest), 0);
+		await assert.rejects(answer(guest, request, true));
 		assert.deepEqual(pve.changes(), []);
+		await answer(editor, request, true);
+		assert.match(lastToolResult(await answering), /"state":"done"/);
 	});
 
 	it("only read a cluster set to read only, and ask nobody", async () => {

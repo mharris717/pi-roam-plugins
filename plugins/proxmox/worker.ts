@@ -9,10 +9,12 @@ import {
 	type Context,
 	defineFacet,
 	described,
+	isChordError,
 	type JsonValue,
 	obj,
 	oneOf,
 	opt,
+	type PersonId,
 	type RequestId,
 	str,
 	Workspace,
@@ -27,7 +29,16 @@ import {
 	withRequestInvocation,
 } from "@earendil-works/pi-roam/v1/worker";
 import { answered, defineTool, getThingWith, thingTools } from "@earendil-works/pi-roam/v1/worker/harness";
-import { type Act, type ChangeQuestion, ChangeRequest, ClusterId, ClusterKind, Fields, Json } from "./contract.ts";
+import {
+	type Act,
+	type Approvers,
+	type ChangeQuestion,
+	ChangeRequest,
+	ClusterId,
+	ClusterKind,
+	Fields,
+	Json,
+} from "./contract.ts";
 import { proxmoxPlugin } from "./plugin.ts";
 import {
 	BadCall,
@@ -41,6 +52,9 @@ import {
 
 /** Where a cluster's id comes from, as the tools' descriptions say it. */
 const CLUSTER_FROM = `\`cluster\` from ${agentTool(Workspace.name, "things")}`;
+
+/** Taken because the other tools need it. */
+const ANY_CLUSTER = described(ClusterId, "Not needed: the same for every cluster");
 
 /** What the tools that change things say of the gate. */
 const ASKS =
@@ -87,8 +101,10 @@ function discover() {
 					await held.refresh(ctx);
 					const [status, overview] = [held.status.value, held.overview.value];
 					const count = (state: string) => overview?.guests.filter((guest) => guest.status === state).length ?? 0;
+					const token = status.kind === "online" ? await held.tokenMay({}, ctx) : undefined;
 					return {
 						status,
+						...(token === undefined ? {} : { tokenMay: token }),
 						changes:
 							held.agentAccess.value === "ask" ? "a person approves each one" : "none: agents may only read",
 						...(overview === null
@@ -123,6 +139,7 @@ function capabilitiesTool() {
 		parameters: obj({
 			category: opt(oneOf("cluster", "node", "storage", "backup", "vm", "guest-agent", "lxc", "task", "metrics")),
 			search: opt(str({ max: 100 })),
+			cluster: opt(ANY_CLUSTER),
 		}),
 		structuredOutputSchema: Json,
 		replay: "safe",
@@ -136,7 +153,10 @@ function help() {
 		name: "workflow-help",
 		description:
 			"Explains one Proxmox workflow: its required and optional `fields`, what it risks and how best to use it.",
-		parameters: obj({ workflow: described(str({ max: 60 }), "A name from capabilities, such as vm.restart") }),
+		parameters: obj({
+			workflow: described(str({ max: 60 }), "A name from capabilities, such as vm.restart"),
+			cluster: opt(ANY_CLUSTER),
+		}),
 		structuredOutputSchema: Json,
 		replay: "safe",
 		execute: async ({ workflow }) => answered(workflowHelp(workflow)),
@@ -257,14 +277,22 @@ const GATE = hook(ToolTask, {
 		if (typeof question === "string") return { block: question };
 		// Raised from the call it gates; the same call raises the same request again.
 		const gated = { conversationId: api.conversationId, callId: call.id, taskId: api.taskId };
-		let receipt: Awaited<ReturnType<typeof raiseAsAgents>>;
-		try {
-			receipt = await raiseAsAgents(
+		const raise = (to?: PersonId[]) =>
+			raiseAsAgents(
 				ChangeRequest,
-				{ input: question, why: "The agent wants to change something in this Proxmox cluster." },
+				{
+					input: question,
+					why: "The agent wants to change something in this Proxmox cluster.",
+					...(to === undefined ? {} : { to }),
+				},
 				withRequestInvocation(gated, context),
 			);
+		let receipt: Awaited<ReturnType<typeof raiseAsAgents>>;
+		try {
+			// Only those whose yes counts: anyone else's would use the request up.
+			receipt = asked === undefined ? await raiseTo(await approversOf(cluster, context), raise) : await raise();
 		} catch (error) {
+			if (error instanceof NobodyToAsk) return { block: error.message };
 			// The plugin is reloading: wait on the request already asked.
 			if (asked === undefined) throw error;
 			return { sleep: { signals: [RequestSettled.key(asked.request)] } };
@@ -274,6 +302,26 @@ const GATE = hook(ToolTask, {
 		return { sleep: { signals: [RequestSettled.key(receipt.request)] } };
 	},
 });
+
+/** Nobody whose yes would count can answer in this session. */
+class NobodyToAsk extends Error {}
+
+function approversOf(cluster: ClusterId, context: Context): Promise<Approvers> {
+	return chord(async (ctx) => (await getThingWith(ClusterKind, cluster, "operate", ctx)).approvers({}, ctx), context);
+}
+
+/** Raises to everyone who can approve. Pi refuses a mix with owners who have no role of their own there: then without. */
+async function raiseTo<T>({ people, owners }: Approvers, raise: (to: PersonId[]) => Promise<T>): Promise<T> {
+	if (people.length + owners.length === 0)
+		throw new NobodyToAsk("Nobody in this session may operate this Proxmox cluster, so nobody can approve this.");
+	if (people.length === 0 || owners.length === 0) return raise([...people, ...owners]);
+	try {
+		return await raise([...people, ...owners]);
+	} catch (error) {
+		if (!isChordError(error) || error.code !== "invalid") throw error;
+		return raise([...people]);
+	}
+}
 
 /** What to ask a person about `act`, or why nobody is asked: the cluster or guest can't take it anyway. */
 function questionOf(cluster: ClusterId, act: Act, context: Context): Promise<ChangeQuestion | string> {
@@ -286,8 +334,14 @@ function questionOf(cluster: ClusterId, act: Act, context: Context): Promise<Cha
 			return `The Proxmox cluster can't be reached now${status.kind === "failed" ? `: ${status.detail}` : "."}`;
 		const about = { cluster, clusterName: held.name.value, act };
 		const wanted = act.kind === "workflow" ? workflowOf(act.workflow).guest : undefined;
-		if (act.kind === "request" || wanted === undefined) return { ...about, guest: null };
+		if (act.kind === "request") return { ...about, guest: null };
 		const guest = held.overview.value?.guests.find((each) => each.vmid === act.fields.vmid);
+		if (wanted === undefined) {
+			// A guest that would be replaced is named; any other number is for one still to be made.
+			if (act.fields.overwrite !== true || guest === undefined) return { ...about, guest: null };
+			const { vmid, type, node, name } = guest;
+			return { ...about, guest: { vmid, name, type, node } };
+		}
 		if (guest === undefined) return `There is no virtual machine or container ${act.fields.vmid} in this cluster.`;
 		const { vmid, type, node, name } = guest;
 		if (wanted !== "guest" && wanted !== type)

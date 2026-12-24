@@ -1,7 +1,7 @@
 // The named workflows agents use Proxmox through: what each needs, whether it changes anything, and the API call it
 // comes to. One table serves three readers: the worker (what `capabilities` and `workflow_help` say, and which calls
-// ask a person), the approval (its words) and the server (what is sent). Names and fields follow the author's Piclaw
-// add-on (`@rcarmo/piclaw-addon-proxmox`); containers have the same set wherever Proxmox does.
+// ask a person), the approval (its words) and the server (what is sent). Containers have the same set as virtual
+// machines wherever Proxmox does.
 import type { Change, GuestType, PowerAction } from "./contract.ts";
 
 /** A snapshot's name, as Proxmox takes it: a letter, then letters, digits, `_` and `-`; 2 to 40 characters. */
@@ -24,6 +24,8 @@ export type Workflow = {
 	readonly order?: string;
 	/** What is lost or interrupted; its presence marks a destructive workflow. */
 	readonly risk?: string;
+	/** `order` and `risk` as the approval says them, where they depend on the fields. */
+	readonly asked?: (fields: Fields) => { readonly order: string; readonly risk: string };
 	readonly guidance?: string;
 	readonly required: readonly FieldName[];
 	readonly optional?: readonly FieldName[];
@@ -77,6 +79,7 @@ const FIELDS = {
 	config: { type: "map", about: "More Proxmox fields by their own names, such as scsi0, agent or features" },
 	online: { type: "boolean", about: "Migrate while it runs" },
 	with_local_disks: { type: "boolean", about: "Take local disks along" },
+	force: { type: "boolean", about: "Pull the plug instead: unsaved data is lost" },
 	full: { type: "boolean", about: "A full copy instead of a linked clone" },
 	disk: {
 		type: "string",
@@ -164,8 +167,18 @@ function shared(type: GuestType): Record<string, Workflow> {
 		shutdown: power("shutdown", `Shut a ${what} down cleanly.`, "Shut down", "It stops serving until started again."),
 		restart: power("reboot", `Reboot a ${what} cleanly.`, "Reboot", "It is away while it restarts."),
 		stop: {
-			...power("stop", `Force a ${what} off.`, "Force stop", "Like pulling the plug: unsaved data is lost."),
-			guidance: `Prefer ${prefix}.shutdown.`,
+			summary: `Stop a ${what}: cleanly, or at once with \`force\`.`,
+			order: "Stop",
+			risk: "With `force`, like pulling the plug: unsaved data is lost.",
+			asked: (f) =>
+				f.force === true
+					? { order: "Force stop", risk: "Like pulling the plug: unsaved data is lost." }
+					: { order: "Shut down", risk: "It stops serving until started again." },
+			guidance: "Leave `force` out first, and use it only when the guest doesn't shut down.",
+			required: ["vmid"],
+			optional: ["force"],
+			changes: true,
+			change: (f) => ({ kind: "power", action: f.force === true ? "stop" : "shutdown" }),
 		},
 		migrate: {
 			summary: `Move a ${what} to another node.`,
@@ -385,6 +398,10 @@ const WORKFLOWS: Readonly<Record<string, Workflow>> = {
 		summary: "Restore a backup as guest `vmid`.",
 		order: "Restore a backup",
 		risk: "With `overwrite`, the guest that has this number now is replaced, disks and all.",
+		asked: (f) => ({
+			order: "Restore a backup",
+			risk: f.overwrite === true ? "The guest that has this number now is replaced, disks and all." : "",
+		}),
 		guidance: "Use a free `vmid` to look at a backup beside the original.",
 		required: ["node", "backup_volid", "vmid"],
 		optional: ["target_storage", "overwrite"],
@@ -580,7 +597,8 @@ function metrics(
 	return {
 		category: "metrics",
 		summary: `${whose} history as Proxmox records it (RRD).`,
-		guidance: "Sizes are bytes, rates bytes per second, cpu a share of 1. Name `metrics` to keep the answer short.",
+		guidance:
+			"`at` is in milliseconds, sizes are bytes, rates bytes per second, cpu a share of 1. Name `metrics` to keep the answer short.",
 		required,
 		optional: ["timeframe", "cf", "metrics"],
 		changes: false,

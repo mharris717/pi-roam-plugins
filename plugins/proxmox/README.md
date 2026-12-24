@@ -11,7 +11,7 @@ A live dashboard for a Proxmox VE cluster or single server, with metrics, power 
 - **QEMU and LXC lifecycle controls:** Start, shut down, reboot, force stop, hard reset, pause and resume. Containers offer the subset Proxmox supports, and templates offer none. Anything that interrupts a guest asks for confirmation first.
 - **Snapshots and backups:** List, take (with memory for a running virtual machine), roll back and delete snapshots. List a guest's backups and make a new one.
 - **Real outcomes, not just "accepted":** Proxmox answers a change before it has happened. The plugin follows the task and reports the failure in Proxmox's own words when it doesn't work.
-- **Safety-gated agent workflows:** Agents read freely, but every change parks the call until a person approves that exact change. The server also checks that whoever approved it may operate the cluster themselves. **Settings -> Agents** can make a cluster read only for agents.
+- **Safety-gated agent workflows:** Agents read freely, but every change parks the call until a person approves that exact change. Only people who may operate the cluster themselves are asked, and the server checks that again before it acts. **Settings -> Agents** can make a cluster read only for agents.
 - **Guarded credentials:** The API token's secret is stored in Pi's vault and never returned to a page, a worker or an agent. Self-signed certificates are pinned by SHA-256 fingerprint and checked before the token is sent.
 
 [![A guest's metrics, snapshots and backups](https://rcarmo.github.io/pi-roam-plugins/assets/screenshots/proxmox-guest.png)](https://rcarmo.github.io/pi-roam-plugins/assets/screenshots/proxmox-guest.png)
@@ -25,7 +25,7 @@ A live dashboard for a Proxmox VE cluster or single server, with metrics, power 
 
 Changing the connection always asks for the secret again, so a stored token can't be pointed at another server.
 
-**Test connection** in the same settings checks the saved connection and says what its token may do.
+A new token for the same server and certificate doesn't ask about the certificate again. **Test connection** in the same settings checks the saved connection and says what its token may do.
 
 ## Who may do what
 
@@ -43,7 +43,7 @@ Tools live in the `rcarmo__proxmox__cluster` namespace. An agent finds a workflo
 
 | Tool | Description |
 | --- | --- |
-| `discover` | The clusters within reach, and how to go on |
+| `discover` | How a cluster stands, and what its token may do |
 | `capabilities` | The workflows, by category or search word |
 | `workflow_help` | One workflow's fields, risks and advice |
 | `workflow` | Run a named workflow |
@@ -59,7 +59,7 @@ Tools live in the `rcarmo__proxmox__cluster` namespace. An agent finds a workflo
 | Tasks | `task.list`, `task.status`, `task.wait` |
 | Metrics | `metrics.node`, `metrics.vm`, `metrics.lxc`, `metrics.storage` |
 
-\* Waits for a person's approval each time. The card names the guest and shows every field, including the full text of a guest command.
+\* Waits for a person's approval each time. `vm.stop` and `lxc.stop` shut down cleanly, and pull the plug only with `force`. The card names the guest and shows every field, including the full text of a guest command.
 
 [![Approval of a command in a guest](https://rcarmo.github.io/pi-roam-plugins/assets/screenshots/proxmox-approval.png)](https://rcarmo.github.io/pi-roam-plugins/assets/screenshots/proxmox-approval.png)
 

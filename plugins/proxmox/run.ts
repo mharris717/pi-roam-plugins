@@ -3,6 +3,7 @@
 import { type Context, type JsonValue, sleep } from "@earendil-works/pi-roam/v1";
 import {
 	ChangeRefused,
+	checkName,
 	findGuest,
 	guestPath,
 	makeChange,
@@ -13,6 +14,7 @@ import {
 	readSnapshots,
 	readTask,
 	rows,
+	seconds,
 	settled,
 	text,
 } from "./cluster.ts";
@@ -55,11 +57,12 @@ export async function perform(
 			throw new BadCall(
 				`${guest.vmid} (${guest.name}) is a ${guest.type === "lxc" ? "container: use an lxc" : "virtual machine: use a vm"} workflow.`,
 			);
-		if (expected !== undefined && guest.name !== expected)
-			throw new ChangeRefused("renamed", `Guest ${guest.vmid} is now called ${guest.name}, not ${expected}`);
+		if (expected !== undefined) checkName(guest, expected);
 		if (workflow.change !== undefined)
 			return makeChange(pve, { vmid: guest.vmid, guest: guest.name, change: workflow.change(fields) }, context);
 	}
+	// A guest about to be replaced must be the one a person read, too.
+	if (guest === undefined && expected !== undefined) checkName(await findGuest(pve, Number(fields.vmid)), expected);
 	const own = OWN[name];
 	if (own !== undefined) return bounded(await own({ pve, fields, guest: guest ?? NOBODY, context }));
 	if (workflow.call === undefined) throw new Error(`proxmox: workflow ${name} does nothing`);
@@ -129,7 +132,7 @@ const OWN: Readonly<Record<string, (doing: Doing) => Promise<unknown>>> = {
 	"storage.content.list": async ({ pve, fields }) => {
 		const path = `/nodes/${encodeURIComponent(String(fields.node))}/storage/${encodeURIComponent(String(fields.storage))}/content`;
 		const found = rows(await pve.get(path, { content: fields.content }));
-		return newest(found, "ctime", fields.limit);
+		return newest(found, "ctime", fields.limit).map(({ ctime, ...row }) => ({ ...row, createdAt: seconds(ctime) }));
 	},
 	"backup.list": async ({ pve, fields }) => {
 		const { backups, storages } = await readBackups(pve, {
@@ -196,8 +199,8 @@ const OWN: Readonly<Record<string, (doing: Doing) => Promise<unknown>>> = {
 					);
 		const wanted = found.filter((row) => fields.vmid === undefined || text(row.id) === String(fields.vmid));
 		return newest(wanted, "starttime", limit).map(({ upid, node, type, id, user, starttime, endtime, status }) => ({
-			...{ upid, node, type, id, user, starttime },
-			...(endtime === undefined ? { running: true } : { endtime, status }),
+			...{ upid, node, type, id, user, startedAt: seconds(starttime) },
+			...(endtime === undefined ? { running: true } : { endedAt: seconds(endtime), status }),
 		}));
 	},
 	"task.status": ({ pve, fields }) => readTask(pve, String(fields.upid)),
@@ -275,7 +278,7 @@ function series(answer: unknown, wanted: unknown): unknown {
 		const kept = Object.entries(row).filter(
 			([name]) => name !== "time" && (names === undefined || names.includes(name)),
 		);
-		return kept.length === 0 ? [] : [{ time: row.time, ...Object.fromEntries(kept) }];
+		return kept.length === 0 ? [] : [{ at: seconds(row.time), ...Object.fromEntries(kept) }];
 	});
 }
 

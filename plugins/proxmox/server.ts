@@ -9,12 +9,20 @@ import {
 	forbidden,
 	invalid,
 	type JsonValue,
+	type PersonId,
 	type PiRoamPrincipal,
 	PluginError,
 	type RequestId,
 	type WorkspaceId,
 } from "@earendil-works/pi-roam/v1";
-import { RequestOutcomeOf, serveRequestTypes, Things, thingServer } from "@earendil-works/pi-roam/v1/server";
+import {
+	OwnerAccess,
+	RequestOutcomeOf,
+	RolePersons,
+	serveRequestTypes,
+	Things,
+	thingServer,
+} from "@earendil-works/pi-roam/v1/server";
 import { Secrets } from "@earendil-works/pi-roam/v1/server/secrets";
 import {
 	ChangeRefused,
@@ -23,9 +31,10 @@ import {
 	readMetrics,
 	readSnapshots,
 	readTask,
+	readTokenMay,
 	tryConnection,
 } from "./cluster.ts";
-import { type Act, ChangeRequest, type ClusterId, ClusterKind } from "./contract.ts";
+import { type Act, type Approvers, ChangeRequest, type ClusterId, ClusterKind } from "./contract.ts";
 import { ClusterLive, ClusterSettings, clientOf, dropSecret, keepSecret, serveLive } from "./live.ts";
 import { messages } from "./messages.ts";
 import { isSecret, isTokenId, PveClient, PveError, parseAddress, parseFingerprint, readCertificate } from "./pve.ts";
@@ -40,7 +49,8 @@ export default defineFacet((host, self) => {
 		implement: ({ thing, workspace, caller, self }) => {
 			const settings = ClusterSettings.at(self, thing);
 			const secrets = self.get(Secrets, {});
-			const live = self.get(ClusterLive, { cluster: thing });
+			/** The shared reader, held for one call. */
+			const live = (ctx: Ctx<PiRoamPrincipal>) => ctx.get(ClusterLive, { cluster: thing });
 			/** Runs `use` with the cluster's client; what fails is told in words. */
 			const withClient = async <T>(use: (pve: PveClient) => Promise<T>, ctx: Ctx<PiRoamPrincipal>): Promise<T> => {
 				const now = settings.value.value;
@@ -51,16 +61,18 @@ export default defineFacet((host, self) => {
 				return told(async () => use(await clientOf(secrets, thing, now, ctx)));
 			};
 			return {
-				status: () => live.status,
-				overview: () => live.overview,
+				status: () => self.get(ClusterLive, { cluster: thing }).status,
+				overview: () => self.get(ClusterLive, { cluster: thing }).overview,
 				agentAccess: () => self.derive([settings.value], ([now]) => now.agentAccess),
 				connection: () =>
 					self.derive([settings.value], ([{ url, tokenId, fingerprint }]) => ({ url, tokenId, fingerprint })),
-				refresh: (ctx) => live.refresh(ctx),
+				refresh: async (ctx) => (await live(ctx)).refresh(ctx),
 				snapshots: ({ vmid }, ctx) => withClient((pve) => readSnapshots(pve, vmid), ctx),
 				task: ({ upid }, ctx) => withClient((pve) => readTask(pve, upid), ctx),
 				backups: ({ vmid }, ctx) => withClient((pve) => readBackups(pve, { vmid }), ctx),
 				metrics: (asked, ctx) => withClient((pve) => readMetrics(pve, asked), ctx),
+				tokenMay: (_, ctx) => withClient(readTokenMay, ctx),
+				approvers: (_, ctx) => approversOf({ workspace, cluster: thing }, ctx),
 				look: ({ workflow, fields }, ctx) => {
 					const act: Act = { kind: "workflow", workflow, fields };
 					return withClient((pve) => {
@@ -75,7 +87,7 @@ export default defineFacet((host, self) => {
 						});
 					const result = await withClient((pve) => makeChange(pve, asked, ctx), ctx);
 					// Shows what changed at once, to everyone; how that reading goes is `status`'s to say.
-					await live.changed({ vmid: asked.vmid }, ctx);
+					await (await live(ctx)).changed({ vmid: asked.vmid }, ctx);
 					return result;
 				},
 				run: async ({ act, guest, approval }, ctx) => {
@@ -90,7 +102,8 @@ export default defineFacet((host, self) => {
 					const result = await withClient((pve) => perform(pve, act, guest, ctx), ctx);
 					if (changes) {
 						const vmid = act.kind === "workflow" ? act.fields.vmid : undefined;
-						await (typeof vmid === "number" ? live.changed({ vmid }, ctx) : live.refresh(ctx));
+						const reader = await live(ctx);
+						await (typeof vmid === "number" ? reader.changed({ vmid }, ctx) : reader.refresh(ctx));
 					}
 					return result;
 				},
@@ -102,11 +115,15 @@ export default defineFacet((host, self) => {
 					if (!isTokenId(tokenId)) throw badField("badToken", "a token id reads user@realm!name");
 					const secret = typedSecret.trim();
 					if (!isSecret(secret)) throw badField("badSecret", "that is no token secret");
-					const fingerprint = typedPrint.trim() === "" ? "" : parseFingerprint(typedPrint);
+					let fingerprint = typedPrint.trim() === "" ? "" : parseFingerprint(typedPrint);
 					if (fingerprint === undefined) throw badField("badFingerprint", "that is no SHA-256 fingerprint");
 					if (fingerprint === "") {
 						const { certificate, trusted } = await told(() => readCertificate(url, ctx.abortSignal));
-						if (!trusted) return { kind: "untrusted", certificate };
+						const now = settings.value.value;
+						// The certificate trusted before needs no second look: only the token changes.
+						if (!trusted && url === now.url && certificate.fingerprint === now.fingerprint)
+							fingerprint = now.fingerprint;
+						else if (!trusted) return { kind: "untrusted", certificate };
 					}
 					// Any valid token may read the version: this proves the token before it replaces one that works.
 					await told(() => new PveClient({ url, tokenId, fingerprint, secret }, ctx.abortSignal).get("/version"));
@@ -149,20 +166,50 @@ async function checkApproval(
 	if (approval === undefined) throw refuse("an agent's change needs a person's approval");
 	const outcome = (await ctx.get(RequestOutcomeOf, { request: approval })).outcome.value;
 	if (outcome.kind !== "resolved" || !isYes(outcome.result)) throw refuse("no person approved this change");
-	const things = await ctx.get(Things, {});
-	for (const { person, answer } of outcome.answers) {
-		if (!isYes(answer)) continue;
-		const approver: Caller = { kind: "person", person };
-		const callerKey = callerKeyOf(approver);
-		// Seen from a session below its place a cluster gives most people less than it gives them there: what they hold
-		// it with in any place from the session up to its own counts.
-		const session = await things.answerOf({ workspace, thing: workspace, callerKey }, ctx);
-		for (const from of [workspace, ...(session?.above ?? [])]) {
-			const held = await things.answerOf({ workspace: from, thing: cluster, callerKey }, ctx);
-			if (held?.ticks.includes("operate")) return;
-		}
-	}
+	for (const { person, answer } of outcome.answers)
+		if (isYes(answer) && (await mayApprove({ workspace, cluster, person }, ctx))) return;
 	throw refuse("whoever approved this change may not operate the cluster themselves, so it was not made");
+}
+
+/** Everyone who can approve a change of `cluster` asked for in `workspace`, a session. */
+async function approversOf(
+	{ workspace, cluster }: { readonly workspace: WorkspaceId; readonly cluster: ClusterId },
+	ctx: Ctx<PiRoamPrincipal>,
+): Promise<Approvers> {
+	// Everyone with a role anywhere: one on the cluster alone, or in a place above it, counts too.
+	const persons = (await ctx.get(RolePersons, { workspace: "" as WorkspaceId })).persons.value;
+	const found: Approvers = { people: [], owners: [] };
+	for (const person of persons) {
+		if (!(await mayApprove({ workspace, cluster, person }, ctx))) continue;
+		const callerKey = callerKeyOf({ kind: "person", person });
+		const { owner } = await ctx.get(OwnerAccess, { callerKey });
+		found[owner.value ? "owners" : "people"].push(person);
+	}
+	return found;
+}
+
+/** Whether `person` may answer requests in `workspace` and operate `cluster` themselves. */
+async function mayApprove(
+	{
+		workspace,
+		cluster,
+		person,
+	}: { readonly workspace: WorkspaceId; readonly cluster: ClusterId; readonly person: PersonId },
+	ctx: Ctx<PiRoamPrincipal>,
+): Promise<boolean> {
+	const things = await ctx.get(Things, {});
+	const approver: Caller = { kind: "person", person };
+	const callerKey = callerKeyOf(approver);
+	// Seen from a session below its place a cluster gives most people less than it gives them there: what they hold
+	// it with in any place from the session up to its own counts.
+	const session = await things.answerOf({ workspace, thing: workspace, callerKey }, ctx);
+	// What answering a request takes there.
+	if (session?.ticks.includes("request") !== true) return false;
+	for (const from of [workspace, ...(session.above ?? [])]) {
+		const held = await things.answerOf({ workspace: from, thing: cluster, callerKey }, ctx);
+		if (held?.ticks.includes("operate")) return true;
+	}
+	return false;
 }
 
 function isYes(answer: JsonValue): boolean {
@@ -177,6 +224,11 @@ async function told<T>(call: () => Promise<T>): Promise<T> {
 		if (error instanceof PveError)
 			throw new PluginError(`proxmox-${error.problem}`, `proxmox: ${error.problem}: ${error.message}`, {
 				message: messages.message(`problem_${error.problem}`, error.message),
+			});
+		// Also what a read says: nothing was to be changed.
+		if (error instanceof ChangeRefused && error.reason === "gone")
+			throw new PluginError("proxmox-gone", `proxmox: ${error.message}`, {
+				message: messages.message("badCall", error.message),
 			});
 		if (error instanceof ChangeRefused)
 			throw new PluginError(`proxmox-${error.reason}`, `proxmox: ${error.message}. Nothing was changed.`, {

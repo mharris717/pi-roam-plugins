@@ -116,8 +116,27 @@ function actionsOf({ template, status, type }: GuestRow): readonly PowerAction[]
 function useChange(held: ClusterHeld, guest: GuestRow) {
 	const action = useAction(held);
 	const [result, setResult] = useState<ChangeResult>();
-	const operate = held.can.operate;
+	const { operate, read } = held.can;
 	const { vmid, name } = guest;
+	const { overlap } = useAction(held);
+	const { overview } = held.data;
+	const following = result?.state === "running" ? result.upid : undefined;
+	const ended = overview?.tasks.find((task) => task.upid === following)?.endedAt !== null;
+	// A task slower than the change waited for is followed until it ends. One not listed (any more) is asked for each time
+	// the cluster was read.
+	// biome-ignore lint/correctness/useExhaustiveDependencies: `readAt` is when to look again.
+	useEffect(() => {
+		if (following === undefined || read === undefined || !ended) return;
+		let current = true;
+		void overlap((ctx) => read.task({ upid: following }, ctx)).then((answer) => {
+			if (!current || answer.kind !== "done" || answer.value.state === "running") return;
+			const { state, detail } = answer.value;
+			setResult((now) => (now?.upid === following ? { ...now, state, detail } : now));
+		});
+		return () => {
+			current = false;
+		};
+	}, [following, ended, read, overlap, overview?.readAt]);
 	return {
 		may: operate !== undefined,
 		pending: action.pending,

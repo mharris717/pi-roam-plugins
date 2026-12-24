@@ -28,6 +28,8 @@ const POLL_MS = 10_000;
 /** While a Proxmox task runs: its end changes the guests. */
 const POLL_BUSY_MS = 3_000;
 const POLL_FAILED_MS = 30_000;
+/** How long the cluster is held before it is read, unless someone asks for a reading. */
+const FIRST_READ_MS = 300;
 /** How long a changed guest is read by itself: Proxmox's own list takes about ten seconds to follow. */
 const FRESH_MS = 30_000;
 
@@ -107,6 +109,8 @@ export function serveLive(host: FacetHost<PiRoamPrincipal>): void {
 
 		self.on(settings.value, () => requested.resolve());
 		self.onLive(async (ctx) => {
+			// Whoever holds the cluster for one call is gone again by then, and needs no reading of all of it.
+			await Promise.race([sleep(FIRST_READ_MS, ctx), requested.promise]);
 			for (;;) {
 				const done = ended;
 				requested = Promise.withResolvers<void>();
