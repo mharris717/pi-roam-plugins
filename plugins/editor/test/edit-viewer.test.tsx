@@ -501,7 +501,12 @@ it("finds unsaved text again after the plugin was turned off and on, or updated"
 	const again = (await import(fresh)) as typeof import("../buffer.ts");
 	assert.notEqual(again.EditBuffer, EditBuffer);
 	assert.ok(again.unsavedFiles().some((file) => file.path === path));
-	assert.ok(again.hasDraft({ workspace: pi, machine, path }));
+	assert.ok(
+		again
+			.unsavedFiles()
+			.filter((file) => file.path === path)
+			.every(again.hasDraft),
+	);
 	show();
 	assert.equal((await editorView()).state.doc.toString(), "one\ndraft\n");
 	press("revert");
