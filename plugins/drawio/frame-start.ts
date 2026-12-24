@@ -52,6 +52,17 @@ export const FRAME_START = `(() => {
 	const { open: openWindow } = window;
 	window.open = (address = "", ...rest) => (String(address) === "" ? null : openWindow.call(window, address, ...rest));
 
+	// While another view of the file shows in its place, the frame is laid out at no size. draw.io would move the diagram
+	// to fit that, out of sight once the frame shows again: it is told of no size until then.
+	const { ResizeObserver: Observer } = window;
+	window.ResizeObserver = class extends Observer {
+		constructor(heard) {
+			super((entries, observer) => {
+				if (document.documentElement.getClientRects().length > 0) heard.call(observer, entries, observer);
+			});
+		}
+	};
+
 	const folder = new URL("./", location.href).href;
 	const page = location.pathname;
 	/** The name of draw.io's file at address, none for the page itself and any other address. */

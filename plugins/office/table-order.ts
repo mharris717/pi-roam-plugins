@@ -99,3 +99,29 @@ export function hasHead(rows: readonly (readonly string[])[]): boolean {
 	if (new Set(names).size !== names.length) return false;
 	return names.every((name) => name !== "" && readNumber(name) === undefined && !/^\d{4}-\d{2}-\d{2}/.test(name));
 }
+
+/**
+ * Where a column of the rows `before` is in the rows `after`, `undefined` for one that is gone: by the name in the first
+ * row where that is `headed` (the second of two with one name stays the second), else by its place.
+ */
+export function movedColumns(
+	before: readonly (readonly string[])[],
+	after: readonly (readonly string[])[],
+	headed: boolean,
+): (column: number) => number | undefined {
+	if (!headed) return (column) => (after.some((row) => row.length > column) ? column : undefined);
+	const namesOf = (rows: readonly (readonly string[])[]) => {
+		const times = new Map<string, number>();
+		return (rows[0] ?? []).map((cell) => {
+			const name = cell.trim();
+			const time = times.get(name) ?? 0;
+			times.set(name, time + 1);
+			return `${time} ${name}`;
+		});
+	};
+	const [old, places] = [namesOf(before), new Map(namesOf(after).map((name, at) => [name, at]))];
+	return (column) => {
+		const name = old[column];
+		return name === undefined ? undefined : places.get(name);
+	};
+}
