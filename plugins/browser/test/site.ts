@@ -1,6 +1,7 @@
 // A web site for the browser tests, on a free port of this machine, and what the tests share around a real Chromium.
 
 import { execFileSync } from "node:child_process";
+import { createSocket } from "node:dgram";
 import { chmodSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { createServer, type RequestListener } from "node:http";
 import { createServer as createSecureServer } from "node:https";
@@ -63,19 +64,45 @@ setTimeout(() => {
 }, 600)</script>`;
 
 /** A page that reaches for `/secret` in every way a page has. */
-const leaking = (origin: string) => `<title>Leaking</title><img src="/secret/image"><script>
+const leaking = (origin: string, udp: number) => `<title>Leaking</title><img src="/secret/image"><script>
 const say = (text) => { document.title = text; };
 fetch("/secret/fetch").then(() => say("reached"), () => say("refused"));
 new Worker(URL.createObjectURL(new Blob(["fetch('${origin}/secret/worker')"])));
+const peer = new RTCPeerConnection({ iceServers: [{ urls: "stun:127.0.0.1:${udp}" }] });
+peer.createDataChannel("x");
+peer.createOffer().then((offer) => peer.setLocalDescription(offer));
 if (location.protocol === "http:") new WebSocket(location.origin.replace("http", "ws") + "/secret/socket");
 </script>`;
 
-/** A page that has Chromium itself load denied pages ahead and send reports, which no page's request does. */
-const AHEAD = `<title>Ahead</title><h1>Ahead</h1><a href="/secret/prerender">Go on</a><img src="/not-by-policy.png">
+/** A page that has Chromium itself ask for denied addresses: pages ahead, reports, downloads, sign-ins, payments. */
+const ahead = (
+	origin: string,
+) => `<title>Ahead</title><h1>Ahead</h1><a href="/secret/prerender">Go on</a><img src="/not-by-policy.png">
 <script type="speculationrules">{
 	"prerender": [{ "urls": ["/secret/prerender"], "eagerness": "immediate" }],
 	"prefetch": [{ "urls": ["/secret/prefetch"], "eagerness": "immediate" }]
-}</script>`;
+}</script><script>
+const total = { label: "t", amount: { currency: "EUR", value: "1" } };
+const tries = [
+	() => new PaymentRequest([{ supportedMethods: "${origin}/secret/pay" }], { total }).canMakePayment(),
+	() => {
+		const providers = [{ configURL: "${origin}/secret/identity.json", clientId: "1", nonce: "1" }];
+		return navigator.credentials.get({ identity: { providers } });
+	},
+	async () => {
+		await navigator.serviceWorker.register("/worker.js");
+		const { backgroundFetch } = await navigator.serviceWorker.ready;
+		await backgroundFetch.fetch("bg", ["/secret/background"], { title: "x" });
+	},
+];
+Promise.allSettled(tries.map(async (each) => each())).then(() => { document.title = "Tried"; });
+</script>`;
+
+/** A service worker that reaches for a denied address as it is installed. */
+const WORKER = `self.addEventListener("install", (event) => {
+	self.skipWaiting();
+	event.waitUntil(fetch("/secret/installed").catch(() => {}));
+});`;
 
 const REPORTS = {
 	"content-security-policy": "img-src 'none'; report-to main",
@@ -89,7 +116,19 @@ const ASKING = `<title>Asking</title><button onclick="alert('Saved')">Save</butt
 <select aria-label="Size" style="position: absolute; left: 100px; top: 300px"><option>Small<option>Large</select>
 <div style="height: 4500px"></div>`;
 
-/** A running site: its address, the paths asked of it so far, and its end. */
+/** A page of a site that gets a new service worker with every page, `version` the page's. */
+const renewed = (version: string) => `<title>Page ${version}</title><script>
+navigator.serviceWorker.register("/renewed-worker.js?${version}")</script>`;
+
+/** The worker of page `version`: it takes over at once and answers for the site's pages. */
+const renewedWorker = (version: number) => `self.addEventListener("install", (event) => {
+	self.skipWaiting();
+	event.waitUntil(new Promise((resolve) => setTimeout(resolve, ${60 + ((version * 37) % 100)})));
+});
+self.addEventListener("activate", (event) => event.waitUntil(clients.claim()));
+self.addEventListener("fetch", (event) => event.respondWith(fetch(event.request)));`;
+
+/** A running site: its address, what was asked of it so far (a path, or `udp` for a datagram), and its end. */
 export type Site = { readonly origin: string; readonly asked: string[]; close(): Promise<void> };
 
 /** A key and certificate a test's https site shows, which only `trusting` accepts. */
@@ -141,15 +180,22 @@ export const NO_HTTPS: string | false =
 /** Starts the site, over https with `secure`. */
 export async function startSite({ secure = false } = {}): Promise<Site> {
 	const asked: string[] = [];
+	const datagrams = createSocket("udp4").on("message", () => asked.push("udp"));
+	await new Promise<void>((resolve) => datagrams.bind(0, "127.0.0.1", resolve));
 	const answer: RequestListener = (request, response) => {
 		const path = request.url ?? "/";
 		asked.push(path);
 		response.setHeader("content-type", "text/html");
 		if (path === "/") response.end(HOME);
 		else if (path === "/frame") response.end(FRAME);
-		else if (path === "/leaking") response.end(leaking(origin));
+		else if (path === "/leaking") response.end(leaking(origin, datagrams.address().port));
 		else if (path === "/hop") response.writeHead(302, { location: "/secret/hop" }).end();
-		else if (path === "/ahead") response.writeHead(200, REPORTS).end(AHEAD);
+		else if (path === "/ahead") response.writeHead(200, REPORTS).end(ahead(origin));
+		else if (path.startsWith("/renewed?")) response.end(renewed(path.slice("/renewed?".length)));
+		else if (path.startsWith("/renewed-worker.js?")) {
+			response.setHeader("content-type", "text/javascript");
+			response.end(renewedWorker(Number(path.split("?")[1])));
+		} else if (path === "/worker.js") response.writeHead(200, { "content-type": "text/javascript" }).end(WORKER);
 		else if (path === "/asking") response.end(ASKING);
 		else if (path === "/report.csv")
 			response.writeHead(200, { "content-type": "text/csv", "content-disposition": "attachment" }).end("a,b");
@@ -170,6 +216,7 @@ export async function startSite({ secure = false } = {}): Promise<Site> {
 		origin,
 		asked,
 		close: async () => {
+			datagrams.close();
 			server.closeAllConnections();
 			await new Promise((resolve) => server.close(resolve));
 		},

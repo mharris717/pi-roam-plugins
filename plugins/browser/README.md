@@ -66,7 +66,7 @@ An administrator can limit where browsers and displays connect, with an entry fo
 
 - A rule matches its address and everything below it on the same host.
 - The rules cover pages, redirects, frames, images, scripts and requests a page makes. An `allow` list must therefore also name the hosts a page loads its files from.
-- A rule for a whole host is enforced by the proxy, which every connection passes. On `https` the proxy sees only the host, so a rule with a path relies on Chromium handing each request to the plugin before it is sent. Page loads ahead of time and browser reports, which Chromium sends without asking, are turned off.
+- A rule for a whole host is enforced by the proxy, which every connection passes. On `https` the proxy sees only the host, so a rule with a path relies on Chromium handing each request to the plugin before it is sent. What Chromium asks for by itself is turned off: page loads ahead of time, browser reports, background downloads, and payment and sign-in providers (Payment Request and FedCM). WebRTC may only use the proxy.
 - An encrypted WebSocket (`wss`) is judged by host and port, not by path, so a page can still send a message to a denied path that way. Deny the whole host where that matters.
 - Displays use the kind `rcarmo.browser.display` and the address `http://<host>:<port>/`.
 

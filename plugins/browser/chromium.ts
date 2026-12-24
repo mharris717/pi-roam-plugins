@@ -51,10 +51,14 @@ const FEATURES_OFF = [
 	"OptimizationHints",
 	"AutofillServerCommunication",
 	"DialMediaRouteProvider",
-	// Reports a page asks for are sent by the browser itself, where interception does not see their addresses.
+	// What Chromium itself asks for on a page's behalf, where interception does not see the address: reports, background
+	// downloads, and the files of payment and sign-in providers.
 	"Reporting",
 	"NetworkErrorLogging",
 	"DocumentReporting",
+	"BackgroundFetch",
+	"WebPayments",
+	"FedCm",
 ];
 
 /** A new profile's settings: 2 is "never load pages ahead", which interception would not see either. */
@@ -75,6 +79,8 @@ export function chromiumArguments(
 		// Chromium skips a proxy for loopback unless told not to: without this the gate would never see localhost.
 		"--proxy-bypass-list=<-loopback>",
 		// WebRTC would otherwise open UDP connections of its own around the gate.
+		// Older ones know only the second name, and none says so of a name it does not know.
+		"--webrtc-ip-handling-policy=disable_non_proxied_udp",
 		"--force-webrtc-ip-handling-policy=disable_non_proxied_udp",
 		"--disable-quic",
 		"--no-first-run",

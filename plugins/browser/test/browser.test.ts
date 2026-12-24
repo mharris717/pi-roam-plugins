@@ -254,6 +254,7 @@ it("reaches nothing denied on an https site, whose paths only interception sees"
 				await ref.navigate!({ url: `${secure.origin}/leaking` }, ctx);
 				await eventually("the page's answer", async () => (await ref.inspect!({}, ctx)).title === "refused");
 				await ref.navigate!({ url: `${secure.origin}/ahead` }, ctx);
+				await eventually("every try's end", async () => (await ref.inspect!({}, ctx)).title === "Tried");
 				await new Promise((resolve) => setTimeout(resolve, 1500));
 				const link = refIn((await ref.inspect!({}, ctx)).snapshot, "Go on");
 				await refused(ref.click!({ at: { kind: "element", ref: link } }, ctx), "forbidden");
@@ -263,7 +264,7 @@ it("reaches nothing denied on an https site, whose paths only interception sees"
 		);
 		assert.deepEqual(
 			secure.asked.filter((path) => path !== "/favicon.ico"),
-			["/hop", "/leaking", "/ahead", "/two"],
+			["/hop", "/leaking", "/ahead", "/worker.js", "/two"],
 		);
 	} finally {
 		await secure.close();
@@ -279,6 +280,15 @@ it("gives up a page that never answers, and stays usable", { skip: NO_CHROMIUM }
 		await ref.screenshot!({}, ctx);
 		assert.ok(Date.now() - before < 5000);
 		await ref.navigate!({ url: `${site.origin}/two` }, ctx);
+	});
+});
+
+it("goes on through a site whose service worker changes with every page", { skip: NO_CHROMIUM }, async () => {
+	await holding(t, BrowserKind, as(mike), async (ref, ctx) => {
+		for (let page = 1; page <= 20; page++) {
+			const { title } = await ref.navigate!({ url: `${site.origin}/renewed?${page}` }, ctx);
+			assert.equal(title, `Page ${page}`);
+		}
 	});
 });
 

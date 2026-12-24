@@ -2,7 +2,7 @@
 // live picture of the shown tab. Its connections leave through its gate (`egress.ts`), and every request a page makes is
 // judged before it leaves (`Fetch`): what `judge` refuses fails in the page and is said to whoever navigated.
 //
-// A page waits for its debugger as it opens (`waitForDebuggerOnStart`), so no request leaves before interception is on.
+// Requests are intercepted for the whole browser, before its first page: no page or worker is there without it.
 // An action on a tab shows it: people see what the agents do, and Chromium draws only the tab in front.
 
 import { invalid } from "@earendil-works/pi-roam/v1";
@@ -418,7 +418,8 @@ export class ManagedBrowser {
 			await cdp.send("Browser.getVersion");
 			await cdp.send("Browser.setDownloadBehavior", { behavior: "deny", eventsEnabled: true });
 			await cdp.send("Target.setDiscoverTargets", { discover: true });
-			await cdp.send("Target.setAutoAttach", AUTO_ATTACH);
+			await cdp.send("Fetch.enable", { patterns: [{ urlPattern: "*" }] });
+			await cdp.send("Target.setAutoAttach", attachTo("page"));
 			const tab = this.#tabs.values().next().value ?? (await this.#newTab());
 			if (life !== this.#life) throw closed();
 			this.#tick = setInterval(() => {
@@ -722,7 +723,7 @@ export class ManagedBrowser {
 				this.#closed(params.targetId);
 				return;
 			case "Fetch.requestPaused":
-				this.#paused(params, session);
+				this.#paused(params);
 				return;
 			case "Browser.downloadWillBegin":
 				this.#noticed(
@@ -807,13 +808,10 @@ export class ManagedBrowser {
 
 	#attached(session: string, target: CdpObject, parent: string | undefined): void {
 		const tell = (method: string, params: CdpObject = {}) => this.#cdp?.tell(method, params, session);
-		tell("Fetch.enable", { patterns: [{ urlPattern: "*" }] });
-		tell("Target.setAutoAttach", AUTO_ATTACH);
-		if (target.type === "page" || target.type === "iframe") {
-			tell("Page.enable");
-			tell("Page.addScriptToEvaluateOnNewDocument", { source: PICKER_SCRIPT, worldName: "pi-roam-picker" });
-			tell("Page.setInterceptFileChooserDialog", { enabled: true });
-		}
+		tell("Target.setAutoAttach", attachTo("iframe"));
+		tell("Page.enable");
+		tell("Page.addScriptToEvaluateOnNewDocument", { source: PICKER_SCRIPT, worldName: "pi-roam-picker" });
+		tell("Page.setInterceptFileChooserDialog", { enabled: true });
 		if (target.type === "page") {
 			if (this.#tabs.size >= TABS_MAX) {
 				this.#cdp?.tell("Target.closeTarget", { targetId: target.targetId });
@@ -861,22 +859,28 @@ export class ManagedBrowser {
 	}
 
 	/** Lets a page's request go on, or fails it. */
-	#paused({ requestId, request, resourceType, frameId }: CdpObject, session: string | undefined): void {
+	#paused({ requestId, request, resourceType, frameId }: CdpObject): void {
 		const url = String(request.url);
 		const refusal = isWeb(url) ? this.#options.judge(url) : INLINE.test(url) ? undefined : notWeb(url);
 		if (refusal === undefined) {
 			this.#gate?.admit(url);
-			this.#cdp?.tell("Fetch.continueRequest", { requestId }, session);
+			this.#cdp?.tell("Fetch.continueRequest", { requestId });
 			return;
 		}
 		const tab = resourceType === "Document" ? this.#tabs.get(frameId) : undefined;
 		if (tab !== undefined) tab.refused = refusal;
-		this.#cdp?.tell("Fetch.failRequest", { requestId, errorReason: "BlockedByClient" }, session);
+		this.#cdp?.tell("Fetch.failRequest", { requestId, errorReason: "BlockedByClient" });
 	}
 }
 
-/** Every target a page opens is attached to, and waits until interception is on. */
-const AUTO_ATTACH = { autoAttach: true, waitForDebuggerOnStart: true, flatten: true };
+/**
+ * Attaches to the targets of `type` that open in one, each waiting until it is set up. Workers are left alone: their
+ * requests are the browser's to judge, and a service worker that is attached to never ends, so the one that follows it
+ * never takes over and the pages of its site wait for it.
+ */
+function attachTo(type: "page" | "iframe"): CdpObject {
+	return { autoAttach: true, waitForDebuggerOnStart: true, flatten: true, filter: [{ type }] };
+}
 
 /** Addresses that hold their content themselves: nothing leaves the browser for them. */
 const INLINE = /^(about|blob|data):/i;
