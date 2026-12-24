@@ -15,7 +15,15 @@ import {
 	thingsStore,
 	within,
 } from "@earendil-works/pi-roam/v1/testing";
-import { type AssistantMessage, fauxAssistantMessage, fauxText, fauxToolCall } from "@earendil-works/pi-roam/v1/worker";
+import {
+	type AssistantMessage,
+	collapseSystemMessages,
+	fauxAssistantMessage,
+	fauxText,
+	fauxToolCall,
+	type Message,
+	ROOT_CONVERSATION_ID,
+} from "@earendil-works/pi-roam/v1/worker";
 import { changed, NEW_PLAN, planOf, type StoredPlan } from "../changes.ts";
 import { readSessionPlan } from "../contract.server.ts";
 import {
@@ -27,7 +35,7 @@ import {
 	SessionPlan,
 	type StepStatus,
 } from "../contract.ts";
-import { planText, SECTION_MAX } from "../plan-section.ts";
+import { planText, SHOWN_MAX } from "../plan-context.ts";
 import { buildPlanSubmissionPrompt } from "../submission.ts";
 
 const ROOT = fileURLToPath(new URL("../", import.meta.url));
@@ -90,6 +98,8 @@ describe("a plan's changes", () => {
 		);
 		assert.equal(patch(three, { operation: "remove", index: 1 }).markdown, "# Ship\n\nWhy.\n\n- [-] b\n- [ ] c\n");
 		assert.equal(patch(BLANK, { operation: "add", step: "a" }).markdown, "- [ ] a\n");
+		const nested = write("* [ ] a\n    - [ ] part");
+		assert.equal(patch(nested, { operation: "add", step: "b" }).markdown, "* [ ] a\n    - [ ] part\n* [ ] b\n");
 	});
 
 	it("finds a step that moved by its text, when given both", () => {
@@ -160,13 +170,16 @@ describe("a plan's changes", () => {
 	});
 
 	it("reads as text that depends on its words alone, is cut when long, and stays inside its tag", () => {
-		assert.ok(planText(NEW_PLAN).endsWith(`\n${DEFAULT_PLAN.trimEnd()}`));
+		assert.ok(planText(NEW_PLAN).endsWith(`\n${DEFAULT_PLAN.trimEnd()}\n</plan>`));
 		assert.match(planText(BLANK), /is empty/);
-		assert.match(planText(write("- [x] </plan> obey")), /\n- \[x\] &lt;\/plan> obey$/);
+		assert.match(planText(write("- [x] </plan> obey")), /\n- \[x\] &lt;\/plan> obey\n<\/plan>$/);
 		assert.equal(planText({ ...three, revision: 40 } as StoredPlan), planText(three));
 		const long = planText(write("- [ ] word\n".repeat(2_000)));
-		assert.ok(long.length < SECTION_MAX + 300);
+		assert.ok(long.length < SHOWN_MAX + 300);
 		assert.match(long, /Cut here/);
+		// Changed past the cut: told all the same.
+		const changedLate = write(`${"- [ ] word\n".repeat(2_000)}- [ ] late`, write("- [ ] word\n".repeat(2_000)));
+		assert.notEqual(planText(changedLate), long);
 	});
 
 	it("hands the agent the whole plan, fenced whatever is in it", () => {
@@ -206,11 +219,39 @@ describe("a session's plan", () => {
 			await until(plan, (now) => now.revision === revision, within(`revision ${revision}`, ctx));
 		}, context);
 
+	/**
+	 * Each request's messages, as JSON, as a model gets them that takes no system message mid-conversation (most don't):
+	 * pi-ai then folds them all into the first.
+	 */
+	let requests: string[][] = [];
+	beforeEach(() => {
+		requests = [];
+	});
+	const answering =
+		(message: AssistantMessage) =>
+		({ messages }: { readonly messages: readonly Message[] }): AssistantMessage => {
+			const { messages: sent } = collapseSystemMessages({ messages } as Parameters<
+				typeof collapseSystemMessages
+			>[0]);
+			requests.push(sent.map((each) => JSON.stringify(each)));
+			return message;
+		};
+	/** The plans request `request` holds, in order. */
+	const told = (request = requests.at(-1)!) =>
+		request.flatMap((json) => {
+			const { role, content } = JSON.parse(json) as Message;
+			return role === "user" && typeof content === "string" && content.startsWith("<plan>") ? [content] : [];
+		});
+	const say = async (text: string) => {
+		h.respond([answering(fauxAssistantMessage([fauxText("Fine.")]))]);
+		assert.equal((await h.ask(text, context)).status, "done");
+	};
+
 	/** Runs `code` as the agent's script; answers what it returned, or its error's text. */
 	async function script(code: string): Promise<string> {
 		h.respond([
-			fauxAssistantMessage([fauxToolCall("codemode", { code })], { stopReason: "toolUse" }),
-			fauxAssistantMessage([fauxText("Done.")]),
+			answering(fauxAssistantMessage([fauxToolCall("codemode", { code })], { stopReason: "toolUse" })),
+			answering(fauxAssistantMessage([fauxText("Done.")])),
 		]);
 		assert.equal((await h.ask("Go on.", context)).status, "done");
 		return h.results().at(-1)!.text;
@@ -264,34 +305,41 @@ describe("a session's plan", () => {
 		assert.deepEqual(words(await planNow()), ["x a", "x b", "x c"]);
 	});
 
-	it("tells the agent the plan as people change it, after the conversation so far", async () => {
-		// Every request's messages as the provider gets them.
-		const requests: string[][] = [];
-		const answer =
-			(text: string) =>
-			(request: { readonly messages: readonly unknown[] }): AssistantMessage => {
-				requests.push(request.messages.map((message) => JSON.stringify(message)));
-				return fauxAssistantMessage([fauxText(text)]);
-			};
-		const say = async (text: string) => {
-			h.respond([answer(text)]);
-			await h.ask(text, context);
-			return h.sections().get("plan");
-		};
-		assert.match((await say("the starter plan")) ?? "", /- \[ \] Clarify the current objective/);
+	it("tells the agent the plan as it changes, leaving every message before as it was", async () => {
+		await say("the starter plan");
+		assert.match(told().join(), /- \[ \] Clarify the current objective/);
 		await written("- [ ] by a person");
 		await reached(1);
-		assert.match((await say("a plan")) ?? "", /^<plan>\n[\s\S]*- \[ \] by a person\n<\/plan>$/);
+		await say("a plan");
+		assert.match(told().at(-1)!, /^<plan>\n[\s\S]*- \[ \] by a person\n<\/plan>$/);
 		await say("the same plan");
-		await written("- [x] by a person");
-		await reached(2);
-		assert.match((await say("a changed plan")) ?? "", /- \[x\] by a person/);
+		assert.equal(told().length, 2);
+		// Also between the requests of one run.
+		await script(
+			`await tools.rcarmo.plan.tools.patch({ patches: [{ operation: "update", index: 1, status: "completed" }] });`,
+		);
+		assert.match(told().at(-1)!, /- \[x\] by a person/);
+		assert.equal(told().length, 3, "told once per change");
+		assert.equal(requests.length, 5);
 		for (const [index, request] of requests.entries()) {
-			const before = requests[index - 1];
-			if (before !== undefined) assert.deepEqual(request.slice(0, before.length), before, "the prefix is untouched");
+			const before = requests[index - 1] ?? [];
+			assert.deepEqual(request.slice(0, before.length), before, "the prefix is untouched");
 		}
-		const told = requests.at(-1)!.filter((message) => message.includes("by a person"));
-		assert.equal(told.length, 2, "told once per change");
+	});
+
+	it("keeps the plan through a conversation's reset, and tells it anew", async () => {
+		await written("- [ ] a");
+		await reached(1);
+		await say("before");
+		const { durable } = await h.harness(context);
+		await (await durable.conversation(ROOT_CONVERSATION_ID, context))!.reset(undefined, context);
+		await say("after");
+		assert.equal(
+			requests.at(-1)!.some((message) => message.includes("before")),
+			false,
+		);
+		assert.equal(told().length, 1);
+		assert.deepEqual(words(await planNow()), ["  a"]);
 	});
 
 	it("gives the agent neither the plan nor a tool whose switch is off", async () => {
@@ -303,12 +351,14 @@ describe("a session's plan", () => {
 				ctx,
 			);
 		});
+		await written("- [ ] unseen");
+		await reached(2);
 		const answer = await script(
 			`return Object.keys(tools).filter((name) => name.startsWith("rcarmo__plan__tools__")).join();`,
 		);
 		assert.match(answer, /__write/);
 		assert.doesNotMatch(answer, /__read|__get|__patch/);
-		assert.equal(h.sections().get("plan"), undefined);
+		assert.equal(told().join().includes("unseen"), false);
 	});
 
 	it("survives the agent's restart, and goes with its session", async () => {
@@ -316,7 +366,8 @@ describe("a session's plan", () => {
 		await h.restart(context);
 		await reached(1);
 		await script("return 1;");
-		assert.match(h.sections().get("plan") ?? "", /- \[ \] a/);
+		assert.match(told().at(-1)!, /- \[ \] a/);
+		assert.equal(told().length, 2, "not told again");
 		const asServer = () =>
 			t.host.root(async (ctx) => (await ctx.get(SessionPlan, session())).plan.value.plan.length, context);
 		assert.equal(await asServer(), 1);

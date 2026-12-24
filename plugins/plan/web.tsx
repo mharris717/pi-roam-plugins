@@ -4,6 +4,7 @@ import { defineFacet, Translations } from "@earendil-works/pi-roam/v1";
 import { CheckRow, type Command, command, useCommand } from "@earendil-works/pi-roam/v1/web";
 import { switchesPage } from "@earendil-works/pi-roam/v1/web/harness";
 import {
+	entryRenderer,
 	SessionParts,
 	type SideCommandsProps,
 	sidePart,
@@ -14,6 +15,7 @@ import { PLAN_SWITCHES, type PlanTool, PlanToolsKind } from "./contract.ts";
 import { PlanPane } from "./contract.web.ts";
 import { PlanIcon } from "./icon.tsx";
 import { messages } from "./messages.ts";
+import { PlanTold } from "./plan-entry.ts";
 import { PlanSidePane } from "./plan-pane.tsx";
 import { planPlugin } from "./plugin.ts";
 import { planTool } from "./tool-names.ts";
@@ -64,6 +66,8 @@ export default defineFacet((_host, self) => {
 			update: { label: messages.message("toolUpdate") },
 		},
 	});
+	// The plan as the agent is told it: people have the pane.
+	entryRenderer(self, PlanTold, () => null);
 	for (const tool of PLAN_SWITCHES) toolCard(self, planTool(tool), CARDS[tool]);
 });
 

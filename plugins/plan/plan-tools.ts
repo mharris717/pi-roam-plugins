@@ -7,14 +7,13 @@ import { answered, type CodeModeTool, defineTool } from "@earendil-works/pi-roam
 import { EDIT, PATCH, Plan, type PlanChange, SessionPlan, UPDATE, WRITE } from "./contract.ts";
 import { planTool } from "./tool-names.ts";
 
-/** The namespace's one line in every request's `codemode` section. */
+/** The namespace's one line in every request's `codemode` section, which cuts a longer one. */
 export const PLAN_DESCRIPTION =
-	"This session's plan: a checklist people follow and change beside the chat. For work of several steps, write one " +
-	"first and keep its statuses current.";
+	"This session's plan, a checklist people see and change. For work of several steps, write it first.";
 
 /** What every plan tool needs, on demand (`api("rcarmo__plan__tools")`). Code mode drops more than 400 characters. */
 export const PLAN_INSTRUCTIONS =
-	"Mark a step in_progress when you start it and completed once it is done; one step is in progress at a time. People " +
+	"Keep the statuses current: mark a step in_progress when you start it and completed once it is done; one step is in progress at a time. People " +
 	"change the plan too, so patch steps rather than writing it all again. Every tool answers the plan: { revision, " +
 	"markdown, explanation, plan: [{ step, status }], updated }. A change with `revision` is refused if the plan moved on since.";
 

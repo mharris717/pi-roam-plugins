@@ -1,11 +1,16 @@
 // Worker facet for `rcarmo.plan`: gives the session's main conversation the plan tools, each while its switch is on, and
-// the `plan` prompt section, for as long as it can read the plan.
+// the plan itself, in its conversation, for as long as it can read it.
 
-import { contribute, defineFacet, type Reference } from "@earendil-works/pi-roam/v1";
-import { defineExtension, section, WorkerRuntime } from "@earendil-works/pi-roam/v1/worker";
-import { HarnessPlugins, shownText, switchedTools, switchesTools } from "@earendil-works/pi-roam/v1/worker/harness";
+import { contribute, defineFacet, type Reference, until } from "@earendil-works/pi-roam/v1";
+import { defineExtension, WorkerRuntime } from "@earendil-works/pi-roam/v1/worker";
+import {
+	HarnessPlugins,
+	SessionHarness,
+	switchedTools,
+	switchesTools,
+} from "@earendil-works/pi-roam/v1/worker/harness";
 import { PLAN_SWITCHES, PlanToolsKind, SessionPlan } from "./contract.ts";
-import { planText } from "./plan-section.ts";
+import { planHook, whileLoading } from "./plan-context.ts";
 import { PLAN_DESCRIPTION, PLAN_INSTRUCTIONS, planTools } from "./plan-tools.ts";
 import { planPlugin } from "./plugin.ts";
 import { planTool } from "./tool-names.ts";
@@ -16,6 +21,7 @@ const READS: readonly string[] = [planTool("read"), planTool("get")];
 export default defineFacet((host) => {
 	contribute(host, planPlugin.id("agent"), (self) => {
 		const runtime = self.registry(WorkerRuntime);
+		const harness = self.registry(SessionHarness);
 		let held: Reference<typeof SessionPlan> | undefined;
 		self.onLive(async (ctx) => {
 			const reference = runtime.value.host.hold(SessionPlan, { session: runtime.value.session }, ctx);
@@ -34,13 +40,22 @@ export default defineFacet((host) => {
 		self.contribute(HarnessPlugins, [
 			defineExtension({
 				name: planPlugin.id("context"),
-				sections: [
-					section("plan", ({ agent, shown }) => {
+				hooks: [
+					planHook({
+						harness: () => harness.value?.durable,
 						// Both reads switched off, hidden here, or a subagent (the tools are the main conversation's): no plan.
-						if (!agent.callable.some(({ name }) => READS.includes(name))) return undefined;
-						// Not there yet (a cold worker, a link coming back): the text shown last, so nothing is sent twice.
-						if (held?.state.value.kind !== "live") return shownText(shown, "plan");
-						return planText(held.plan.value);
+						reads: async (api, context) =>
+							(await api.agent(context)).callable.some(({ name }) => READS.includes(name)),
+						plan: async (context) => {
+							const reference = held;
+							if (reference?.state.value.kind === "loading") {
+								// Too late, or cancelled: the next request tells it.
+								await until(reference.state, ({ kind }) => kind !== "loading", whileLoading(context)).catch(
+									() => {},
+								);
+							}
+							return reference?.state.value.kind === "live" ? reference.plan.value : undefined;
+						},
 					}),
 				],
 			}),

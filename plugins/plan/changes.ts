@@ -141,10 +141,12 @@ function patched(lines: PlanLine[], patches: readonly PlanPatch[]): Made {
 				const after = patch.after !== undefined ? neighbor(patch.after) : undefined;
 				const next = before ?? (patch.position === "start" ? steps[0] : undefined);
 				const previous = next === undefined ? (after ?? steps.at(-1)) : undefined;
+				// At the end it is a step of the plan's outermost list, not a part of the last step.
+				const like = next ?? after ?? steps.findLast((step) => steps.every((other) => within(step, other)));
 				const step: StepLine = {
 					kind: "step",
-					indent: (next ?? previous)?.indent ?? "",
-					bullet: (next ?? previous)?.bullet ?? "-",
+					indent: like?.indent ?? "",
+					bullet: like?.bullet ?? "-",
 					text: stepText(patch.step),
 					status: patch.status ?? "pending",
 				};
@@ -178,6 +180,9 @@ function patched(lines: PlanLine[], patches: readonly PlanPatch[]): Made {
 	}
 	return { lines, marked };
 }
+
+/** Whether `step` is indented no further than `other`. */
+const within = (step: StepLine, other: StepLine) => step.indent.length <= other.indent.length;
 
 /** Where `step` ends in `lines`: after its own notes, the lines right below it that are indented further. */
 function endOf(lines: readonly PlanLine[], step: StepLine): number {

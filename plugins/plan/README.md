@@ -7,7 +7,7 @@ Gives every session one live checklist that you and the agent keep together. The
 Open **Plan** from the **+** menu of a session's tabs, or run **Open plan** from `Cmd+K` / `Ctrl+K`.
 
 - **Follow it:** the top shows how many steps are completed, with a progress bar. Text around the steps is shown as Markdown.
-- **Mark a step:** press its mark to go from *Pending* (a ring) to *In progress* (a half-filled circle) to *Completed* (a check), and back.
+- **Mark a step:** press its mark to go from *Pending* (a ring) to *In progress* (a half-filled circle) to *Completed* (a check), and back. While another step is in progress, a pending one goes straight to *Completed*, so you never stop the step the agent is on.
 - **Add a step:** type it into **Add a step** and press `Enter`.
 - **Change anything else:** press the pencil to edit the plan's Markdown.
 - **Hand it to the agent:** press **Submit plan**, or **Continue** once work has begun. This sends the agent the plan as a message from you, and asks it to go on with the next step. If you are editing, your edit is saved first. If the agent is busy, it gets the message when it finishes.
@@ -53,7 +53,7 @@ Switch each tool off under **Agent tools** in a place's Settings. Each name has 
 
 ## How the agent follows your changes
 
-The plan is part of what the agent is told. When it changes, by your hand or the agent's, the new text is added after the conversation so far on the agent's next request. Earlier messages are never rewritten, so the provider's prompt cache for them stays valid. An unchanged plan is not sent again. Of a plan longer than 8,000 characters, the agent is told the start and reads the rest with `read`.
+When the plan has changed, by your hand or the agent's, the agent's next request adds the new text to the conversation as a message of its own, which the transcript does not show. Earlier messages are never rewritten, so the provider's prompt cache for them stays valid with any model. An unchanged plan is not sent again. Of a plan longer than 8,000 characters, the agent is told the start and reads the rest with `read`.
 
 ```mermaid
 ---

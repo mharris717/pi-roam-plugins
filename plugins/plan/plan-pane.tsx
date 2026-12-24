@@ -19,7 +19,15 @@ import {
 import { useSessionAgent } from "@earendil-works/pi-roam/v1/web/sessions";
 import type { SidePartProps } from "@earendil-works/pi-roam/v1/web/transcript";
 import { useMemo, useState } from "react";
-import { DEFAULT_PLAN, type Plan, type PlanChange, SessionPlan, STEP_STATUSES, type StepStatus } from "./contract.ts";
+import {
+	DEFAULT_PLAN,
+	PLAN_BYTES_MAX,
+	type Plan,
+	type PlanChange,
+	SessionPlan,
+	STEP_STATUSES,
+	type StepStatus,
+} from "./contract.ts";
 import { type PlanDraft, PlanDrafts } from "./draft.ts";
 import { linesOf, type StepLine } from "./markdown.ts";
 import { messages } from "./messages.ts";
@@ -95,7 +103,11 @@ function PlanView({
 	const { t } = useMessages(messages);
 	const [kept, setDraft] = usePageSlot(PlanDrafts, session);
 	const [saving, setSaving] = useState(false);
-	const draft = change === undefined ? null : kept;
+	const [editing, setEditing] = useState(false);
+	// Until something is typed the editor shows the plan itself, as it changes: only words of one's own are a draft.
+	const shown = editing ? { markdown: plan.markdown, revision: plan.revision } : null;
+	const draft = change === undefined ? null : (kept ?? shown);
+	const tooLong = draft !== null && new TextEncoder().encode(draft.markdown).length > PLAN_BYTES_MAX;
 	// While this pane saves, the plan it saved may arrive before the answer.
 	const conflict = draft !== null && draft.revision !== plan.revision && !saving;
 	const done = plan.plan.filter(({ status }) => status === "completed").length;
@@ -103,11 +115,12 @@ function PlanView({
 	const percent = total === 0 ? 0 : Math.round((100 * done) / total);
 	/** Saves the draft over revision `revision`; answers the plan's Markdown then, `undefined` when it wasn't saved. */
 	const save = async (revision: number) => {
-		if (draft === null || change === undefined) return undefined;
+		if (draft === null || change === undefined || tooLong) return undefined;
 		setSaving(true);
 		const saved = await change({ kind: "write", markdown: draft.markdown, revision });
 		// What is typed while the save is out stays, as a draft of the plan it made.
 		if (saved !== undefined) {
+			setEditing(false);
 			setDraft((now) =>
 				now === null || now.markdown === draft.markdown ? null : { ...now, revision: saved.revision },
 			);
@@ -121,7 +134,7 @@ function PlanView({
 				<Text className={styles.progress} data-plan-progress={`${done}/${total}`}>
 					{total === 0 ? t("empty") : t("progress", done, total, percent)}
 				</Text>
-				{change === undefined || conflict || (draft ?? plan).markdown.trim() === "" ? null : (
+				{change === undefined || conflict || tooLong || (draft ?? plan).markdown.trim() === "" ? null : (
 					<SubmitPlan
 						begun={begun(plan.plan)}
 						// A draft is saved first; one that can't be is never sent.
@@ -133,7 +146,7 @@ function PlanView({
 					<IconButton
 						aria-label={t("editMarkdown")}
 						hierarchy="tertiary"
-						onClick={() => setDraft({ markdown: plan.markdown, revision: plan.revision })}
+						onClick={() => setEditing(true)}
 						title={t("editMarkdown")}
 					>
 						<EditIcon />
@@ -175,9 +188,16 @@ function PlanView({
 				<MarkdownEditor
 					conflict={conflict}
 					draft={draft}
-					error={error}
-					onChange={(markdown) => setDraft({ ...draft, markdown })}
-					onClose={() => setDraft(null)}
+					error={tooLong ? t("planFull") : error}
+					onChange={(markdown) => {
+						setEditing(true);
+						const same = markdown === plan.markdown && draft.revision === plan.revision;
+						setDraft(same ? null : { ...draft, markdown });
+					}}
+					onClose={() => {
+						setEditing(false);
+						setDraft(null);
+					}}
 					onSave={() => void save(conflict ? plan.revision : draft.revision)}
 					saving={saving}
 				/>
@@ -207,17 +227,24 @@ function ResetPlan({ onReset }: { readonly onReset: Reset }) {
 /** The plan in its order: its steps as rows, the text between them as Markdown. */
 function Checklist({ markdown, change }: { readonly markdown: string; readonly change: Change | undefined }) {
 	const blocks = useMemo(() => blocksOf(markdown), [markdown]);
+	const busy = blocks.some(
+		(block) => block.kind === "steps" && block.steps.some(({ step }) => step.status === "in_progress"),
+	);
 	return (
 		<div className={styles.plan}>
 			{blocks.map((block) =>
 				block.kind === "text" ? (
-					<div className={styles.prose} key={block.key}>
-						<Markdown text={block.text} />
+					<div
+						className={`${styles.prose} ${block.under === undefined ? "" : styles["note-of-step"]}`}
+						key={block.key}
+						style={block.under === undefined ? undefined : { marginInlineStart: insetOf(block.under) }}
+					>
+						<Markdown text={block.under === undefined ? block.text : outdented(block.text)} />
 					</div>
 				) : (
 					<ul className={styles.steps} key={block.key}>
 						{block.steps.map((row) => (
-							<StepRow change={change} key={row.index} {...row} />
+							<StepRow busy={busy} change={change} key={row.index} {...row} />
 						))}
 					</ul>
 				),
@@ -228,7 +255,8 @@ function Checklist({ markdown, change }: { readonly markdown: string; readonly c
 
 type Row = { readonly step: StepLine; readonly index: number };
 type Block =
-	| { readonly kind: "text"; readonly key: string; text: string }
+	/** `under`: the indent of the step whose notes these are. */
+	| { readonly kind: "text"; readonly key: string; readonly under?: string | undefined; text: string }
 	| { readonly kind: "steps"; readonly key: string; readonly steps: Row[] };
 
 /** `markdown`'s steps, each with its place among them from 1, and the text around them, grouped as they follow. */
@@ -241,22 +269,49 @@ function blocksOf(markdown: string): Block[] {
 			index += 1;
 			if (last?.kind === "steps") last.steps.push({ step: line, index });
 			else blocks.push({ kind: "steps", key: `steps-${index}`, steps: [{ step: line, index }] });
-		} else if (last?.kind === "text") last.text += `\n${line.text}`;
-		else if (line.text !== "") blocks.push({ kind: "text", key: `text-${index}`, text: line.text });
+			continue;
+		}
+		const before = last?.kind === "steps" ? last.steps.at(-1)!.step.indent : last?.under;
+		const under = before !== undefined && line.text.search(/\S/) > before.length ? before : undefined;
+		if (last?.kind === "text" && (line.text === "" || last.under === under)) last.text += `\n${line.text}`;
+		else if (line.text !== "") blocks.push({ kind: "text", key: `text-${blocks.length}`, under, text: line.text });
 	}
 	return blocks;
 }
 
-function StepRow({ step: { text, status, indent }, index, change }: Row & { readonly change: Change | undefined }) {
+/** How far a step written with `indent` is set in. */
+const insetOf = (indent: string) => `${Math.min(indent.replaceAll("\t", "  ").length, 8) * 0.6}rem`;
+
+/** `text` without the white space all its lines start with, which Markdown would read as code. */
+function outdented(text: string): string {
+	const lines = text.split("\n");
+	const by = Math.min(...lines.filter((line) => line !== "").map((line) => line.search(/\S/)));
+	return lines.map((line) => line.slice(by)).join("\n");
+}
+
+function StepRow({
+	step: { text, status, indent },
+	index,
+	busy,
+	change,
+}: Row & {
+	/** Whether a step is in progress. */
+	readonly busy: boolean;
+	readonly change: Change | undefined;
+}) {
 	const { t } = useMessages(messages);
 	const now = t(STATUS_LABELS[status]);
-	const following = STEP_STATUSES[(STEP_STATUSES.indexOf(status) + 1) % STEP_STATUSES.length]!;
+	// While another step is in progress, a pending one goes straight to completed: a press never stops that other step.
+	const following =
+		status === "pending" && busy
+			? "completed"
+			: STEP_STATUSES[(STEP_STATUSES.indexOf(status) + 1) % STEP_STATUSES.length]!;
 	return (
 		<li
 			className={styles.step}
 			data-plan-step={index}
 			data-status={status}
-			style={{ paddingInlineStart: `${Math.min(indent.replaceAll("\t", "  ").length, 8) * 0.6}rem` }}
+			style={{ paddingInlineStart: insetOf(indent) }}
 		>
 			{change === undefined ? (
 				<span aria-label={now} className={styles.mark} role="img">
@@ -368,9 +423,8 @@ function MarkdownEditor({
 				<Text className={styles.conflict} data-plan-conflict="" role="status">
 					{t("conflict")}
 				</Text>
-			) : (
-				<ErrorLine text={error} />
-			)}
+			) : null}
+			<ErrorLine text={error} />
 			<div className={styles.buttons}>
 				<Button hierarchy="secondary" onClick={onClose} type="button">
 					{t(conflict ? "conflictDiscard" : "cancel")}

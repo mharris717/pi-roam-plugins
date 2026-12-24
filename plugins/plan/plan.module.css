@@ -73,13 +73,18 @@
 }
 
 /* The page's words, not a document's. */
-:is(.prose, .text) :is(p, li) {
+:is(.prose, .text) :is(p, li, th, td) {
 	color: inherit;
 	font: var(--semantic-typography-ui-primary);
 }
 
 .text p {
 	margin: 0;
+}
+
+/* A step's own notes, under its words: past its mark. */
+.note-of-step {
+	padding-inline-start: calc(1.25rem + var(--semantic-dimension-space-gap-small));
 }
 
 .steps {
