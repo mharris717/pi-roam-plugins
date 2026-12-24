@@ -1,0 +1,7 @@
+# Changelog
+
+## [0.1.0] - 2026-12-23
+
+- Initial release of `rcarmo.portainer` (`Portainer`): a Portainer endpoint with its API key kept by `pi.secrets`, a connection test, and permissions from See the fleet to raw API requests.
+- Added the fleet page: stacks and containers of one environment with live logs, Compose files, and start, stop, restart, upgrade and redeploy, each asked first.
+- Added 45 Code Mode workflows for environments, stacks, containers, images, networks and volumes, with rollback-safe container upgrades, and a raw `request` for Admins.
