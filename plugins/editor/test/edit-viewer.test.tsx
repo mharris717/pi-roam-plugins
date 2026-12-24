@@ -8,7 +8,7 @@ import { useRegistry } from "@earendil-works/pi-roam/v1/web";
 import { FileViewers, type ViewerStatus } from "@earendil-works/pi-roam/v1/web/files";
 import { PageRoot } from "@earendil-works/pi-roam/v1/web/kit";
 import { fireEvent, waitFor } from "@testing-library/dom";
-import { unsavedFiles } from "../buffer.ts";
+import { EditBuffer, unsavedFiles } from "../buffer.ts";
 import { composerOf, offerComposer, reference } from "../composers.ts";
 import {
 	FontSizePreference,
@@ -486,6 +486,24 @@ it("keeps unsaved text, and its undo, while the file's view is closed", async ()
 	const view = await editorView();
 	assert.equal(view.state.doc.toString(), "one\ndraft\n");
 	await waitFor(() => assert.equal(status(), "unsaved"));
+	press("revert");
+	await waitFor(() => assert.equal(status(), "saved"));
+});
+
+it("finds unsaved text again after the plugin was turned off and on, or updated", async () => {
+	const { page, path, show } = await start({ disk: onDisk("one\n") });
+	show();
+	type(await editorView(), "draft\n");
+	page?.render(<p>the plugin is off</p>);
+	await waitFor(() => assert.ok(!shown("pane")));
+	// The plugin on again is a new module in the same page.
+	const fresh: string = "../buffer.ts?on-again";
+	const again = (await import(fresh)) as typeof import("../buffer.ts");
+	assert.notEqual(again.EditBuffer, EditBuffer);
+	assert.ok(again.unsavedFiles().some((file) => file.path === path));
+	assert.ok(again.hasDraft({ workspace: pi, machine, path }));
+	show();
+	assert.equal((await editorView()).state.doc.toString(), "one\ndraft\n");
 	press("revert");
 	await waitFor(() => assert.equal(status(), "saved"));
 });

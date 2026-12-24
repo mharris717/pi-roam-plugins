@@ -1,5 +1,9 @@
 ## [0.1.1]
 
+### Fixed
+
+- Unsaved text was lost when the plugin was turned off, or updated, while the page was open. It is there again once the plugin is on.
+
 ### Changed
 
 - A file that can't be edited (not UTF-8, or over 1 MiB) says that the menu at the pane's foot may offer another view of it, such as the Office plugin's table of a CSV file.
