@@ -113,7 +113,7 @@ function PlanView({
 	const done = plan.plan.filter(({ status }) => status === "completed").length;
 	const total = plan.plan.length;
 	// Nothing left to go on with. A draft may add something.
-	const finished = draft === null && total > 0 && done === total;
+	const finished = kept === null && total > 0 && done === total;
 	const percent = total === 0 ? 0 : Math.round((100 * done) / total);
 	/** Saves the draft over revision `revision`; answers the plan's Markdown then, `undefined` when it wasn't saved. */
 	const save = async (revision: number) => {
