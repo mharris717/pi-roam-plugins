@@ -1,0 +1,10 @@
+{
+	"$schema": "https://pi.dev/schemas/pi-roam-plugin.schema.json",
+	"name": "rcarmo.editor",
+	"version": "0.1.0",
+	"title": "Editor",
+	"description": "CodeMirror 6 code and Markdown editor for the File pane, with conflict-safe saves on local and remote machines.",
+	"icon": "code",
+	"requires": ["pi.chrome", "pi.commands", "pi.environments", "pi.files", "pi.preferences", "pi.transcript"],
+	"default": "off"
+}
