@@ -1,0 +1,34 @@
+{
+	"name": "@rcarmo/pi-roam-plugin-drawio",
+	"version": "0.1.0",
+	"description": "Opens .drawio, .dio and .drawio.svg files in a live diagram editor in the File pane, and gives agents tools to check and outline diagram XML.",
+	"type": "module",
+	"license": "MIT",
+	"homepage": "https://rcarmo.github.io/pi-roam-plugins/plugins/drawio/",
+	"exports": {
+		"./contract": "./contract.ts"
+	},
+	"engines": {
+		"node": ">=26.15.1"
+	},
+	"peerDependencies": {
+		"@earendil-works/pi-roam": "^1.10.0"
+	},
+	"devDependencies": {
+		"@earendil-works/pi-roam": "^1.11.0"
+	},
+	"roam": {
+		"owner": "rcarmo",
+		"contributors": [
+			"mharris717"
+		],
+		"tags": [
+			"diagrams",
+			"drawio",
+			"editor",
+			"mxgraph",
+			"svg",
+			"viewer"
+		]
+	}
+}

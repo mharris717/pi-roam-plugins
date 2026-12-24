@@ -1,0 +1,369 @@
+/* The Proxmox dashboard: sections of cards and rows, laid out by the room the view has (a pane, a phone, a wide page). */
+
+.screen {
+	container: proxmox / inline-size;
+	block-size: 100%;
+	overflow-y: auto;
+}
+
+.page {
+	display: flex;
+	flex-direction: column;
+	gap: var(--semantic-dimension-space-gap-x-large);
+	box-sizing: border-box;
+	inline-size: 100%;
+	max-inline-size: 72rem;
+	margin-inline: auto;
+	padding: var(--semantic-dimension-space-padding-large);
+}
+
+.form {
+	inline-size: 100%;
+	max-inline-size: 36rem;
+	margin-inline: auto;
+}
+
+.header,
+.toolbar,
+.line {
+	display: flex;
+	flex-wrap: wrap;
+	align-items: center;
+	gap: var(--semantic-dimension-space-gap-small);
+}
+
+.header > .headline {
+	flex: 1 1 16rem;
+	min-inline-size: 0;
+}
+
+.section {
+	display: flex;
+	flex-direction: column;
+	gap: var(--semantic-dimension-space-gap-small);
+}
+
+.title {
+	margin: 0;
+	color: var(--semantic-color-text-primary);
+	font: var(--semantic-typography-heading-app-5);
+}
+
+.subtitle {
+	margin: 0;
+	color: var(--semantic-color-text-primary);
+	font: var(--semantic-typography-heading-app-6);
+}
+
+.name {
+	overflow-wrap: anywhere;
+	color: var(--semantic-color-text-primary);
+	font: var(--semantic-typography-ui-primary);
+	font-weight: var(--semantic-font-weight-ui-selected);
+}
+
+.muted {
+	margin: 0;
+	overflow-wrap: anywhere;
+	color: var(--semantic-color-text-secondary);
+	font: var(--semantic-typography-ui-secondary);
+	font-variant-numeric: tabular-nums;
+}
+
+.cards {
+	display: grid;
+	grid-template-columns: repeat(auto-fill, minmax(min(18rem, 100%), 1fr));
+	gap: var(--semantic-dimension-space-gap-medium);
+}
+
+.card {
+	display: flex;
+	flex-direction: column;
+	gap: var(--semantic-dimension-space-gap-small);
+	min-inline-size: 0;
+	padding: var(--semantic-dimension-space-padding-medium);
+	border: var(--semantic-dimension-border-width-default) solid var(--semantic-color-border-secondary);
+	border-radius: var(--semantic-dimension-radius-medium);
+	background: var(--semantic-color-background-surface);
+}
+
+.cardHead {
+	display: flex;
+	align-items: center;
+	justify-content: space-between;
+	gap: var(--semantic-dimension-space-gap-small);
+}
+
+.figure {
+	display: flex;
+	flex-direction: column;
+	gap: var(--semantic-dimension-space-gap-xx-small);
+	min-inline-size: 0;
+}
+
+.figureHead {
+	display: flex;
+	flex-wrap: wrap;
+	justify-content: space-between;
+	column-gap: var(--semantic-dimension-space-gap-small);
+}
+
+.rows {
+	margin: 0;
+	padding: 0;
+	border: var(--semantic-dimension-border-width-default) solid var(--semantic-color-border-secondary);
+	border-radius: var(--semantic-dimension-radius-medium);
+	background: var(--semantic-color-background-surface);
+	list-style: none;
+}
+
+.rows > li + li {
+	border-block-start: var(--semantic-dimension-border-width-default) solid var(--semantic-color-border-secondary);
+}
+
+.guest {
+	display: grid;
+	grid-template-columns: minmax(0, 1fr) auto;
+	align-items: center;
+	gap: var(--semantic-dimension-space-gap-small) var(--semantic-dimension-space-gap-medium);
+	padding: var(--semantic-dimension-space-padding-small) var(--semantic-dimension-space-padding-medium);
+}
+
+.guestFigures {
+	display: grid;
+	grid-column: 1 / -1;
+	grid-template-columns: repeat(auto-fit, minmax(11rem, 1fr));
+	gap: var(--semantic-dimension-space-gap-medium);
+}
+
+.guestFigures:empty {
+	display: none;
+}
+
+.guestActions {
+	grid-column: 2;
+	grid-row: 1;
+	justify-self: end;
+}
+
+.identity {
+	display: flex;
+	flex-direction: column;
+	align-items: flex-start;
+	gap: var(--semantic-dimension-space-gap-xx-small);
+	min-inline-size: 0;
+}
+
+.disclosure {
+	display: flex;
+	align-items: center;
+	gap: var(--semantic-dimension-space-gap-x-small);
+	max-inline-size: 100%;
+	padding: 0;
+	border: 0;
+	border-radius: var(--semantic-dimension-radius-small);
+	background: none;
+	color: inherit;
+	text-align: start;
+	cursor: pointer;
+}
+
+.disclosure:hover .name {
+	text-decoration: underline;
+}
+
+.disclosure:focus-visible {
+	outline: var(--semantic-dimension-border-width-focus-ring) solid var(--semantic-color-focus-ring);
+	outline-offset: var(--semantic-dimension-border-width-focus-ring);
+}
+
+.disclosure svg {
+	flex: none;
+	inline-size: var(--semantic-dimension-size-icon-small);
+	block-size: var(--semantic-dimension-size-icon-small);
+	color: var(--semantic-color-icon-secondary);
+}
+
+.details {
+	display: flex;
+	flex-direction: column;
+	gap: var(--semantic-dimension-space-gap-large);
+	padding: var(--semantic-dimension-space-padding-small) var(--semantic-dimension-space-padding-medium)
+		var(--semantic-dimension-space-padding-medium);
+}
+
+.snapshot {
+	display: flex;
+	flex-wrap: wrap;
+	align-items: center;
+	justify-content: space-between;
+	gap: var(--semantic-dimension-space-gap-small);
+	padding: var(--semantic-dimension-space-padding-small) var(--semantic-dimension-space-padding-medium);
+}
+
+.snapshot > .identity {
+	flex: 1 1 14rem;
+}
+
+.fields {
+	display: grid;
+	grid-template-columns: repeat(auto-fit, minmax(min(14rem, 100%), 1fr));
+	align-items: start;
+	gap: var(--semantic-dimension-space-gap-small);
+}
+
+.field {
+	display: flex;
+	flex-direction: column;
+	gap: var(--semantic-dimension-space-gap-xx-small);
+	min-inline-size: 0;
+	color: var(--semantic-color-text-secondary);
+	font: var(--semantic-typography-ui-secondary);
+}
+
+.task {
+	display: grid;
+	grid-template-columns: minmax(0, 1fr) auto;
+	align-items: center;
+	gap: var(--semantic-dimension-space-gap-xx-small) var(--semantic-dimension-space-gap-medium);
+	padding: var(--semantic-dimension-space-padding-small) var(--semantic-dimension-space-padding-medium);
+}
+
+.log {
+	overflow: auto;
+	max-block-size: 20rem;
+	margin: 0;
+	padding: var(--semantic-dimension-space-padding-small) var(--semantic-dimension-space-padding-medium);
+	border-block-start: var(--semantic-dimension-border-width-default) solid var(--semantic-color-border-secondary);
+	color: var(--semantic-color-text-primary);
+	font: var(--semantic-typography-code-secondary);
+	white-space: pre-wrap;
+	overflow-wrap: anywhere;
+}
+
+.search {
+	flex: 1 1 14rem;
+	min-inline-size: 0;
+}
+
+.fingerprint {
+	font: var(--semantic-typography-code-secondary);
+	overflow-wrap: anywhere;
+}
+
+.failed {
+	margin: 0;
+	overflow-wrap: anywhere;
+	color: var(--semantic-color-text-negative);
+	font: var(--semantic-typography-ui-secondary);
+}
+
+@container proxmox (inline-size >= 48rem) {
+	.guest {
+		grid-template-columns: minmax(0, 1fr) 25rem 8rem;
+	}
+
+	.guestFigures {
+		grid-column: 2;
+		grid-row: 1;
+	}
+
+	.guestFigures:empty {
+		display: grid;
+	}
+
+	.guestActions {
+		grid-column: 3;
+	}
+}
+
+/* A node's card with its charts open takes the whole row. */
+.wide {
+	grid-column: 1 / -1;
+}
+
+.charts {
+	display: grid;
+	grid-template-columns: repeat(auto-fit, minmax(min(100%, 14rem), 1fr));
+	gap: var(--semantic-dimension-space-gap-medium);
+}
+
+.chart {
+	display: grid;
+	gap: var(--semantic-dimension-space-gap-xx-small);
+	min-inline-size: 0;
+	margin: 0;
+}
+
+.reading {
+	color: var(--semantic-color-text-primary);
+	font: var(--semantic-typography-ui-secondary);
+	font-variant-numeric: tabular-nums;
+}
+
+.plot {
+	position: relative;
+	block-size: 4.5rem;
+	border-block-end: var(--semantic-dimension-border-width-default) solid var(--semantic-color-border-secondary);
+	cursor: crosshair;
+	/* A finger moves along the chart, and still scrolls the page up and down. */
+	touch-action: pan-y;
+}
+
+.plot svg {
+	display: block;
+	inline-size: 100%;
+	block-size: 100%;
+	overflow: visible;
+}
+
+.curve {
+	fill: none;
+	stroke: var(--semantic-color-background-fill-data-viz-100);
+	stroke-width: 2;
+	stroke-linejoin: round;
+	vector-effect: non-scaling-stroke;
+}
+
+.area {
+	fill: var(--semantic-color-background-fill-data-viz-100);
+	opacity: 0.12;
+}
+
+.cursor {
+	position: absolute;
+	inset-block: 0;
+	inline-size: 1px;
+	background: var(--semantic-color-text-secondary);
+	pointer-events: none;
+}
+
+.dot {
+	position: absolute;
+	inline-size: 8px;
+	block-size: 8px;
+	margin: -4px;
+	border-radius: 50%;
+	background: var(--semantic-color-background-fill-data-viz-100);
+	outline: 2px solid var(--semantic-color-background-surface);
+	pointer-events: none;
+}
+
+.question {
+	display: grid;
+	gap: var(--semantic-dimension-space-gap-xx-small);
+}
+
+.risk {
+	color: var(--semantic-color-text-secondary);
+	font: var(--semantic-typography-ui-secondary);
+}
+
+.arguments {
+	max-block-size: 16rem;
+	overflow: auto;
+	color: var(--semantic-color-text-primary);
+	font: var(--semantic-typography-code-secondary);
+	white-space: pre-wrap;
+	overflow-wrap: anywhere;
+}
