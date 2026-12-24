@@ -579,6 +579,52 @@
       ]
     },
     {
+      "slug": "restic",
+      "pluginName": "rcarmo.restic",
+      "packageName": "@rcarmo/pi-roam-plugin-restic",
+      "title": "Restic",
+      "version": "0.1.0",
+      "description": "Encrypted Restic backups on a schedule, with snapshot browsing, targeted restores, retention cleanup, and verified restore drills.",
+      "icon": "archive",
+      "iconSvg": "plugins/restic/icon.svg",
+      "default": "off",
+      "path": "plugins/restic",
+      "facets": [
+        "server",
+        "worker",
+        "web"
+      ],
+      "requires": [
+        "pi.environments",
+        "pi.harness",
+        "pi.secrets"
+      ],
+      "tags": [
+        "backup",
+        "restic",
+        "restore",
+        "snapshots",
+        "storage"
+      ],
+      "compatibleVersions": "^1.10.0",
+      "homepage": "https://rcarmo.github.io/pi-roam-plugins/plugins/restic/",
+      "install": {
+        "source": "git:github.com/rcarmo/pi-roam-plugins",
+        "enable": "pi-roam plugin on rcarmo.restic"
+      },
+      "updatedAt": "2026-12-24",
+      "owner": {
+        "login": "rcarmo",
+        "url": "https://github.com/rcarmo"
+      },
+      "contributors": [
+        {
+          "login": "mharris717",
+          "url": "https://github.com/mharris717"
+        }
+      ]
+    },
+    {
       "slug": "sample",
       "pluginName": "rcarmo.sample",
       "packageName": "@rcarmo/pi-roam-plugin-sample",
