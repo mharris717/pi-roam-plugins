@@ -110,6 +110,14 @@ export class Askers {
 		}
 	}
 
+	/** Whether `other` are the same ones. */
+	equals(other: Askers): boolean {
+		const [mine, theirs] = [this.#chats, other.#chats];
+		return (
+			this.#everyone === other.#everyone && mine.size === theirs.size && [...mine].every((one) => theirs.has(one))
+		);
+	}
+
 	/** Whoever asked before a run that broke off waits no more. */
 	#begin(): void {
 		if (!this.#over) return;
@@ -180,6 +188,9 @@ function gaveWork({ name, args = "", status, subject }: ScriptCall, helper: Help
 	}
 }
 
+/** Whether `call` waited for its answer itself: the helper reports nothing of it. */
+const waited = ({ name, args = "" }: ScriptCall) => name !== SEND_SESSION && /(?<!\\)"(?:wait|once)":true/.test(args);
+
 /** How far back a transcript is searched: pages, and entries in each. */
 const PAGES = 40;
 const PAGE = 100;
@@ -249,24 +260,29 @@ export class AskerSearch {
 		return [];
 	}
 
-	/** Who had the agent give `helper` the work it writes of at `entry`: all of it since what it wrote before that. */
+	/**
+	 * Who had the agent give `helper` the work it writes of at `entry`: all of it since what it wrote before that. Some of
+	 * that may never be answered (a note), so where it was given for different ones, nobody can tell whose this is.
+	 */
 	async #gaveWork(helper: Helper, entry: number, ctx: Ctx<PiRoamPrincipal>): Promise<readonly Askers[]> {
 		const found: number[] = [];
+		let gaveAny = false;
 		search: for await (const one of back(this.#read, entry - 1, ctx)) {
 			const other = helperOf(one);
 			// A note on the way ends no work; a report does, and so does another session's message.
-			if (found.length > 0 && other !== undefined && other.kind !== "conversation" && isSame(other, helper)) break;
+			if (gaveAny && other !== undefined && other.kind !== "conversation" && isSame(other, helper)) break;
 			for (const call of (one.model ?? []).flatMap(({ details }) => details?.calls ?? []).toReversed()) {
 				const gave = gaveWork(call, helper);
 				if (gave === undefined) return [];
 				if (!gave) continue;
-				if (found.at(-1) !== one.id) found.push(one.id);
+				gaveAny = true;
+				if (!waited(call) && found.at(-1) !== one.id) found.push(one.id);
 				if (call.name === SPAWN) break search;
 			}
 		}
 		const askers: Askers[] = [];
 		for (const id of found) askers.push(await this.at(id, ctx));
-		return askers;
+		return askers.every((one) => one.equals(askers[0]!)) ? askers.slice(0, 1) : [];
 	}
 }
 

@@ -687,11 +687,35 @@ describe("who an answer is for", () => {
 			[bob],
 			[from(ann), spawn("9"), says, report("9"), says, from(bob), send('{"to":"helper"}'), says, report("9")],
 		);
-		await check([ann, bob], [from(ann), spawn("9"), says, from(bob), send('{"to":"helper"}'), says, report("9")]);
 		await check([ann], [from(ann), spawn("9"), says, from(bob), send('{"to":"else"}'), says, report("9")]);
 		const other = { name: "pi__agent_to_agent__messages__send", args: '{"session":"other","message":"cut' };
 		const agent = input({ kind: "agent", session: "other", name: "Other" });
 		await check([ann], [from(ann), script(other), says, from(bob), says, agent]);
+	});
+
+	it("is nobody where a helper's open work came from different chats, until it wrote", async () => {
+		const shared = [from(ann), spawn("9"), says, from(bob), send('{"to":"helper"}'), says, report("9")];
+		await check([], shared);
+		await check([bob], [...shared, says, from(bob), send('{"to":"helper"}'), says, report("9")]);
+		// A note that another session's agent never answered.
+		const tell = script({ name: "pi__agent_to_agent__messages__send", args: '{"session":"other","message":"x"}' });
+		const agent = input({ kind: "agent", session: "other", name: "Other" });
+		const noted = [from(ann), tell, says, from(bob), tell, says, agent];
+		await check([], noted);
+		await check([bob], [...noted, says, from(bob), tell, says, agent]);
+		await check([ann], [from(ann), tell, says, from(ann), tell, says, agent]);
+	});
+
+	it("leaves out work whose answer a script waited for", async () => {
+		const asks = (name: string, args: string) => script({ name, args, subject: { conversation: "9" } });
+		const bobs = [says, from(bob), send('{"to":"helper","message":"x"}'), says, report("9")];
+		const spawned = "pi__subagents__tools__spawn";
+		await check([bob], [from(ann), asks(spawned, '{"name":"helper","task":"x","wait":true}'), ...bobs]);
+		await check([bob], [from(ann), asks(spawned, '{"name":"helper","task":"x","once":true}'), ...bobs]);
+		await check([bob], [from(ann), send('{"to":"helper","message":"x","wait":true}'), ...bobs]);
+		// Cut before it says so: it may still be answered.
+		await check([], [from(ann), asks(spawned, '{"name":"helper","task":"x'), ...bobs]);
+		await check([], [from(ann), asks(spawned, '{"name":"helper","task":"say \\"wait\\":true"}'), ...bobs]);
 	});
 
 	it("is told from a cut call that gave work to someone else", async () => {
