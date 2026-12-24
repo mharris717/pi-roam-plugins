@@ -2,7 +2,7 @@
 
 ## [0.1.1] - 2026-12-24
 
-- Dreams read what a schedule or a goal had an agent do, shown as automatic, so the answers make sense.
+- Dreams read what a schedule or a goal had an agent do, shown as automatic, so the answers make sense. What a person wrote in a chat app is read as a person's.
 - A Dream's own session is archived before its notes are written, so it isn't told as a finished run while a slow folder is written.
 
 ## [0.1.0] - 2026-12-23

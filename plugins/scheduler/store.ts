@@ -358,6 +358,23 @@ export function serveStore(host: FacetHost<PiRoamPrincipal>): void {
 					if (status === "failed") await giveUp(tx, row.task, run);
 					return true;
 				}, ctx),
+			sent: ({ task }, ctx) =>
+				self.tx(
+					async (tx) =>
+						(await runsOf(tx, task))
+							.filter(({ status }) => status === "sending" || status === "running")
+							.map(({ run, session, cause }) => ({ run, session, cause })),
+					ctx,
+				),
+			takenBack: ({ run, reason }, ctx) =>
+				self.tx(async (tx) => {
+					const row = await tx.get(runs, { run });
+					// Found idle meanwhile, it may be given up as uncertain already.
+					if (row === undefined || !(underWay(row.status) || row.status === "uncertain")) return null;
+					const { sentAt: _never, ...unsent } = row;
+					drop(tx, unsent, reason, Date.now() as EpochMs);
+					return null;
+				}, ctx),
 			atWork: ({ session }, ctx) =>
 				self.tx(async (tx) => {
 					const newest = await tx.page(

@@ -391,8 +391,29 @@ describe("what people do to a goal", () => {
 		const goal = await goalOf({ objective: "Ship it" });
 		await slow.asked;
 		await stopConversation(await h.harness(context), conversationKey(ROOT_CONVERSATION_ID), context);
+		const view = await goalWhen(goal, "paused", (now) => now.status === "paused" && !now.working);
+		assert.deepEqual([view.reason, view.strikes], ["interrupted", 0]);
+		h.respond([calls("complete", { evidence: "Done" }), says("Done.")]);
+		await steering(goal, (held, ctx) => held.resume(ctx));
+		assert.equal((await goalWhen(goal, "complete", (now) => now.status === "complete")).turns, 2);
+	});
+
+	it("a Stop pauses it also while the agent answers something else between two turns", async () => {
+		const other = held(says("Never said."));
+		h.respond([other.step]);
+		const asked = h.ask("Something else first", context);
+		await other.asked;
+		const goal = await goalOf({ objective: "Ship it" });
+		await goalWhen(goal, "the count to start", (now) => now.tokens > 0 || now.status === "active");
+		// The driver has looked once it holds the goal.
+		await sleep(1_000, context);
+		await stopConversation(await h.harness(context), conversationKey(ROOT_CONVERSATION_ID), context);
+		await asked;
 		const view = await goalWhen(goal, "paused", (now) => now.status === "paused");
-		assert.deepEqual([view.reason, view.working, view.strikes], ["interrupted", false, 0]);
+		assert.deepEqual([view.reason, view.working, view.turns], ["interrupted", false, 0]);
+		h.respond([calls("complete", { evidence: "Done" }), says("Done.")]);
+		await steering(goal, (held, ctx) => held.resume(ctx));
+		assert.equal((await goalWhen(goal, "complete", (now) => now.status === "complete")).turns, 1);
 	});
 
 	it("removing the goal cuts its turn off", async () => {

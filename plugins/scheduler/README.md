@@ -18,7 +18,7 @@ The server keeps tasks and runs in SQLite and wakes when the next one is due. Ea
 
 A run cut off by a crash or a restart carries on when its session does, on the prompt it already has. When it can't be told whether a prompt arrived, or how its run ended, the run is logged as unknown and is never sent again by itself. Runs that came due while the server was down are sent once, late.
 
-A prompt that comes due while the session works waits for that run to end. It then runs even when that run failed or someone stopped it: a stop ends the run under way, not the work scheduled after it. To hold that back too, pause or mute the task.
+A prompt that comes due while the session works waits for that run to end. It then runs even when that run failed or someone stopped it: a stop ends the run under way, not the work scheduled after it. To hold that back too, pause or mute the task: a prompt that still waits is taken back, and its run is logged as skipped. One sent by **Run now** stays.
 
 ```mermaid
 ---

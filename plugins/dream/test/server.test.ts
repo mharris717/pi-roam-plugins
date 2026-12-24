@@ -384,6 +384,28 @@ describe("a Dream", () => {
 		assert.match(seen, /Automatic:\\nIs the shop up\?[^:]*:\d\d UTC\] Agent:\\nThe shop is up\./);
 	});
 
+	it("shows the model whole what a person wrote in a chat app, as a person's", async () => {
+		const model = await w.model(["Noted."]);
+		const session = await w.emptySession("Chat", [], {}, model);
+		await w.asServer(async (ctx) =>
+			(await ctx.get(SessionControl, { session })).send(
+				{
+					text: `${"We moved the shop. ".repeat(100)}The new address is Mill Lane 4.`,
+					author: { kind: "plugin", plugin: ids.plugin("rcarmo.telegram"), name: "Ana" },
+					entry: { kind: "rcarmo.telegram.message", data: {} },
+					requestId: uuidv7(),
+				},
+				ctx,
+			),
+		);
+		await w.answered(session, 1);
+		const notes = await w.notes({ model: await w.model(["Nothing."]) });
+		const result = await w.dream(notes);
+		const seen = JSON.stringify(await w.entries(result.session!));
+		assert.match(seen, /Person:\\nWe moved the shop\./);
+		assert.match(seen, /Mill Lane 4/);
+	});
+
 	it("never overwrites what a person changed meanwhile, or a note it was not shown", async () => {
 		await w.write("small.md", "# Small\n");
 		await w.write("huge.md", `# Huge\n${"word ".repeat(30_000)}\n`);

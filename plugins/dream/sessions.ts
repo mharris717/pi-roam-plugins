@@ -131,6 +131,9 @@ export interface Said {
 /** The longest one message is quoted. */
 const MESSAGE_CHARS = 8_000;
 
+/** The entry kinds of what people write in other services, which come as a plugin's input. */
+const RELAYED: ReadonlySet<string> = new Set(["rcarmo.telegram.message"]);
+
 /** The longest one automatic message is quoted: a goal starts many turns with much the same words. */
 const AUTOMATIC_CHARS = 1_000;
 
@@ -192,8 +195,9 @@ function messageOf(
 ): { role: "Person" | "Agent" | "Automatic"; at: EpochMs; text: string } | undefined {
 	const message = entry.model?.[0];
 	if (message?.role !== "user" && message?.role !== "assistant") return undefined;
-	const automatic = drawnInput(entry)?.author.kind === "plugin";
-	const input = entry.kind === INPUT_ENTRY || automatic;
+	const byPlugin = drawnInput(entry)?.author.kind === "plugin";
+	const automatic = byPlugin && !RELAYED.has(entry.kind);
+	const input = entry.kind === INPUT_ENTRY || byPlugin;
 	if (message.role === "user" ? !input && entry.kind !== "pi.user" : entry.kind !== "pi.assistant") return undefined;
 	const content =
 		message.role === "user" && input && typeof message.content !== "string"

@@ -157,6 +157,11 @@ export function pause(row: GoalRow, now: EpochMs): Step {
 	return { row: leaveActive(row, "paused", "person", now) };
 }
 
+/** Someone stopped the agent while the goal was active, whatever it was at work on. */
+export function interrupt(row: GoalRow, now: EpochMs): GoalRow {
+	return row.status === "active" ? leaveActive(row, "paused", "interrupted", now) : row;
+}
+
 export function stop(row: GoalRow, now: EpochMs): Step {
 	if (!unfinished(row.status)) return { refused: "finished" };
 	return { row: leaveActive(row, "stopped", "person", now) };

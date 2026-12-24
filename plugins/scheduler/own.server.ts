@@ -88,6 +88,9 @@ export const RunMove = obj({
 /** What a move writes (see `RunMove`). */
 export type RunMove = Static<typeof RunMove>;
 
+/** A run whose prompt is on its way or in its session. */
+export const SentRun = obj({ run: RunId, session: SessionId, cause: oneOf("schedule", "manual") });
+
 /** The scheduler's tasks and runs. It checks no caller: the kind's methods and the engine decide. */
 export const SchedulerStore = schedulerPlugin.local("store", {
 	version: 1,
@@ -127,6 +130,10 @@ export const SchedulerStore = schedulerPlugin.local("store", {
 			obj({ run: RunId, session: SessionId, status: oneOf("done", "failed", "stopped"), now: EpochMs }),
 			bool(),
 		),
+		/** Task `task`'s runs that are being sent or were sent, and not known to have ended. */
+		sent: method(obj({ task: TaskId }), arr(SentRun)),
+		/** Ends run `run`, whose prompt was taken back before the agent had it, as skipped for `reason`. */
+		takenBack: method(obj({ run: RunId, reason: RunReason })),
 		/** Whether session `session` is at work on a run, as far as is known. */
 		atWork: method(obj({ session: SessionId }), bool()),
 		/** Whether a run other than `run` has a model to put back in session `session`. */

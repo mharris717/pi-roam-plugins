@@ -16,7 +16,7 @@ import {
 } from "@earendil-works/pi-roam/v1";
 import { ServerRuntime, setRowFacts, Things, thingServer, WorkspaceKindOf } from "@earendil-works/pi-roam/v1/server";
 import { SessionControl, SessionWorkspace } from "@earendil-works/pi-roam/v1/sessions";
-import { type GoalId, GoalKind } from "./contract.ts";
+import { type GoalId, GoalKind, type GoalStatus } from "./contract.ts";
 import { messages } from "./messages.ts";
 import { goalsPlugin } from "./plugin.ts";
 import { GoalStore, serveStore } from "./store.ts";
@@ -43,6 +43,7 @@ export default defineFacet((host) => {
 				block: ({ why }, ctx) => store.block({ goal, why }, ctx),
 				complete: (said, ctx) => store.complete({ goal, said }, ctx),
 				beginTurn: (start, ctx) => store.beginTurn({ goal, start }, ctx),
+				interrupt: (_none, ctx) => store.interrupt({ goal }, ctx),
 				meter: ({ tokens }, ctx) => store.meter({ goal, tokens }, ctx),
 				endTurn: (end, ctx) => store.endTurn({ goal, end }, ctx),
 			};
@@ -95,40 +96,49 @@ export default defineFacet((host) => {
 	contribute(host, goalsPlugin.id("attention"), (self) => {
 		const runtime = self.registry(ServerRuntime);
 		const store = self.get(GoalStore, {});
-		const waiting = (["blocked", "budget_limited"] as const).map((status) =>
-			self.liveQuery(store.rows.standing, { status }, { first: WATCHED_MAX }),
+		/** Whether each goal waits for a person. All of them: a server that stopped may have left an old word on a row. */
+		const goals = self.derive(
+			STATUSES.map((status) => self.liveQuery(store.rows.standing, { status }, { first: WATCHED_MAX })),
+			(lists) =>
+				lists.flatMap(({ rows }) =>
+					rows.map(({ goal, view: { status } }) => ({
+						goal,
+						waits: status === "blocked" || status === "budget_limited",
+					})),
+				),
 		);
-		const goals = self.derive(waiting, (lists) => lists.flatMap(({ rows }) => rows.map(({ goal }) => goal)));
 		let last: Promise<void> = Promise.resolve();
-		/** The goals whose rows say that they wait. */
-		const said = new Set<GoalId>();
-		const say = async (now: ReadonlySet<GoalId>) => {
-			for (const goal of new Set([...said, ...now])) {
-				const waits = now.has(goal);
-				if (said.has(goal) === waits) continue;
-				try {
-					await runtime.value.host.root(async (root) => {
-						const attention = waits ? "needs-you" : "none";
-						const things = await root.get(Things, {});
-						// It says so already as the server starts.
-						const [facts] = await things.factsOf({ rows: [goal] }, root);
-						if (facts?.attention === attention) return;
+		/** What the goals' rows are known to say. */
+		let said: ReadonlyMap<GoalId, boolean> = new Map();
+		const say = async (now: ReadonlyMap<GoalId, boolean>) => {
+			const saying = new Map([...now].filter(([goal, waits]) => said.get(goal) === waits));
+			const news = [...now].filter(([goal]) => !saying.has(goal));
+			said = saying;
+			await runtime.value.host.root(async (root) => {
+				const things = await root.get(Things, {});
+				for (const [goal, waits] of news) {
+					const attention = waits ? "needs-you" : "none";
+					const [facts] = await things.factsOf({ rows: [goal] }, root);
+					// Gone meanwhile: there is no row to say it.
+					if (facts === undefined) continue;
+					if (facts.attention !== attention)
 						await setRowFacts(things, GoalKind, { row: goal, attention, touchedAt: epochNow() }, root);
-					}, BACKGROUND_CONTEXT);
-				} catch (error) {
-					// Removed meanwhile, or the server closes: there is no row to say it.
-					if (!isChordError(error)) reportError("goals: saying that a goal waits", error, BACKGROUND_CONTEXT);
+					saying.set(goal, waits);
 				}
-				if (waits) said.add(goal);
-				else said.delete(goal);
-			}
+			}, BACKGROUND_CONTEXT);
 		};
 		self.on(goals, ({ value }) => {
-			const now = new Set(value);
-			last = last.then(() => say(now));
+			last = last
+				.then(() => say(new Map(value.map(({ goal, waits }) => [goal, waits]))))
+				.catch((error: unknown) => {
+					// What was not said is tried again at the next change. A closing server says nothing.
+					if (!isChordError(error)) reportError("goals: saying that a goal waits", error, BACKGROUND_CONTEXT);
+				});
 		});
 	});
 });
+
+const STATUSES: readonly GoalStatus[] = ["active", "paused", "blocked", "budget_limited", "complete", "stopped"];
 
 /** How many goals of a status are watched at once; the next ones come in as these move on. */
 const WATCHED_MAX = 500;

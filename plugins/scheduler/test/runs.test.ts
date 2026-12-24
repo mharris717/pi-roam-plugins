@@ -2,8 +2,9 @@
 
 import assert from "node:assert/strict";
 import { afterEach, describe, it } from "node:test";
-import { idOf, type SessionId, sleep, ThingsList, until } from "@earendil-works/pi-roam/v1";
+import { BACKGROUND_CONTEXT, idOf, type SessionId, sleep, ThingsList, until } from "@earendil-works/pi-roam/v1";
 import type { ModelChoice } from "@earendil-works/pi-roam/v1/harness";
+import { Things } from "@earendil-works/pi-roam/v1/server";
 import { AgentKind, SessionControl } from "@earendil-works/pi-roam/v1/sessions";
 import { callAnswer, ids } from "@earendil-works/pi-roam/v1/testing";
 import { SchedulerStore } from "../own.server.ts";
@@ -118,6 +119,57 @@ describe("a prompt that waits behind another run", () => {
 		const next = await p.runNow(second);
 		await p.runs(second, (newest) => newest?.run === next && newest.status === "done");
 		assert.deepEqual((await p.prompts(session)).slice(1), [behind, next]);
+		assert.deepEqual(p.server.errors, []);
+	});
+});
+
+describe("a waiting prompt", () => {
+	/** A session at work, and behind that a scheduled run of `task`; `stop` ends what is under way. */
+	const behind = async () => {
+		p = await place([slow(30), "By hand."]);
+		const session = await p.session("Busy");
+		const first = await p.task(p.owner, "First", { session });
+		await p.runNow(first);
+		await p.runs(first, (newest) => newest?.status === "running");
+		const task = await p.task(p.owner, "Second", { session, schedule: soon(2_000) });
+		await p.runs(task, (newest) => newest?.status === "running");
+		const stop = async () => {
+			await p.asServer(async (ctx) => {
+				const control = await ctx.get(SessionControl, { session });
+				for (let tries = 0; tries < 50 && !(await control.stop({}, ctx)).stopped; tries++);
+			});
+			await p.runs(first, (newest) => newest?.status === "stopped");
+		};
+		return { session, task, stop };
+	};
+
+	it("is taken back when its task is paused, but not one sent by hand", async () => {
+		const { session, task, stop } = await behind();
+		await p.held(p.owner, task, (ref, ctx) => ref.pause!(ctx));
+		const [run] = await p.runs(task, (newest) => newest?.status === "skipped");
+		assert.deepEqual([run!.reason, run!.sentAt], ["paused", null]);
+		const byHand = await p.runNow(task);
+		await p.runs(task, (newest) => newest?.run === byHand && newest.status === "running");
+		await p.held(p.owner, task, (ref, ctx) => ref.pause!(ctx));
+		await stop();
+		await p.runs(task, (newest) => newest?.run === byHand && newest.status === "done");
+		assert.deepEqual((await p.prompts(session)).slice(1), [byHand]);
+		assert.deepEqual(p.server.errors, []);
+	});
+
+	it("is taken back when its task is muted or removed", async () => {
+		const { session, task, stop } = await behind();
+		await p.held(p.owner, task, (ref, ctx) => ref.update!({ muted: true }, ctx));
+		const [run] = await p.runs(task, (newest) => newest?.status === "skipped");
+		assert.equal(run!.reason, "muted");
+		const other = await p.task(p.owner, "Third", { session });
+		await p.runNow(other);
+		await p.runs(other, (newest) => newest?.status === "running");
+		await p.asServer(async (ctx) => (await ctx.get(Things, {})).remove({ thing: other }, ctx));
+		await sleep(1_000, BACKGROUND_CONTEXT);
+		await stop();
+		await sleep(1_000, BACKGROUND_CONTEXT);
+		assert.equal((await p.prompts(session)).length, 1);
 		assert.deepEqual(p.server.errors, []);
 	});
 });

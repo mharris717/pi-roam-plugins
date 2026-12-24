@@ -3,6 +3,7 @@
 ## [0.1.1] - 2026-12-24
 
 - Fixed a prompt that waited behind a run that failed or was stopped: it stayed queued, its run was logged as unknown, and it was then sent along with the task's next one. It now runs once that run has ended.
+- Pausing, muting or removing a task takes back its prompt that still waits behind another run.
 
 ## [0.1.0] - 2026-12-23
 

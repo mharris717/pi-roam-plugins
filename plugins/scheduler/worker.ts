@@ -3,11 +3,15 @@
 // its tick then. What a prompt's run did is in the session's transcript; the server learns only how it ended.
 
 import {
+	type Admit,
+	allow,
 	arr,
 	BACKGROUND_CONTEXT,
 	type Ctx,
+	constant,
 	contribute,
 	defineFacet,
+	deny,
 	EpochMs,
 	forbidden,
 	idOf,
@@ -23,11 +27,12 @@ import {
 	ThingPlace,
 	ThingsList,
 	union,
+	until,
 	Workspace,
 	WorkspaceId,
 	withTicks,
 } from "@earendil-works/pi-roam/v1";
-import { drawnInput } from "@earendil-works/pi-roam/v1/harness";
+import { conversationId, drawnInput } from "@earendil-works/pi-roam/v1/harness";
 import {
 	ConversationBusy,
 	type ConversationId,
@@ -50,6 +55,7 @@ import {
 	ROLE_FIX,
 	SessionHarness,
 	type SessionObjects,
+	SessionSettings,
 	thingTools,
 	WORKSPACE_FROM,
 } from "@earendil-works/pi-roam/v1/worker/harness";
@@ -65,7 +71,7 @@ import {
 	TaskId,
 	TaskKind,
 } from "./contract.ts";
-import { RunReports } from "./own.ts";
+import { RunReports, WaitingPrompts } from "./own.ts";
 import { schedulerPlugin } from "./plugin.ts";
 
 export default defineFacet((host, self) => {
@@ -74,6 +80,30 @@ export default defineFacet((host, self) => {
 		instructions: INSTRUCTIONS,
 		tools: ({ here }) => [list(), make(here), update(), pause(), resume(), runNow(), runs(), remove()],
 	});
+	host.serve(
+		WaitingPrompts,
+		(_params, _principal, _admitted, part) => {
+			const harness = part.registry(SessionHarness);
+			const settings = part.registry(SessionSettings);
+			return {
+				takeBack: async ({ run }, ctx) => {
+					// Both come a moment after the worker's start.
+					const open = (await until(harness, (now) => now !== undefined, ctx))!;
+					const known = await until(settings, (now) => now?.known === true, ctx);
+					// Prompts go to the main conversation.
+					if (!known?.known) return false;
+					const main = conversationId(known.main);
+					const inbox = await open.durable.snapshot(InboxDoc, main, ctx);
+					// Cast: an input's entry is stored as JSON, its kind always there.
+					const waiting = inbox?.items.find(({ entry }) => runOf(entry as DrawnEntry) === run);
+					return (
+						waiting !== undefined && (await open.durable.abortSubmission(waiting.id, ctx, main)) === "aborted"
+					);
+				},
+			};
+		},
+		{ admit: serverOnly },
+	);
 	contribute(host, schedulerPlugin.id("run-ends"), (part) => {
 		let working = 0;
 		const busy = part.writable(0);
@@ -139,6 +169,19 @@ export default defineFacet((host, self) => {
 	});
 });
 
+/** The server decides whose prompts are taken back. */
+const serverOnly: Admit<typeof WaitingPrompts, PiRoamPrincipal> = (_params, principal) =>
+	constant(principal.kind === "server" ? allow({}) : deny("scheduler: only the server takes prompts back"));
+
+type DrawnEntry = Parameters<typeof drawnInput>[0];
+
+/** The run whose prompt `entry` holds; `undefined`: it holds none. */
+function runOf(entry: DrawnEntry): RunId | undefined {
+	if (entry?.kind !== ScheduledPrompt.kind) return undefined;
+	// Cast: only the scheduler's server places this kind, always with `PromptData`.
+	return (drawnInput(entry)?.data as PromptData | undefined)?.run;
+}
+
 /** How many entries of a run one read takes. */
 const ENTRIES_PAGE = 100;
 
@@ -151,10 +194,8 @@ async function scheduledIn(end: RunEnd, api: RunEndApi): Promise<readonly RunId[
 	do {
 		const page = await api.entries(range, ENTRIES_PAGE, cursor, BACKGROUND_CONTEXT);
 		for (const entry of page.items) {
-			if (entry.kind !== ScheduledPrompt.kind) continue;
-			// Cast: only the scheduler's server places this kind, always with `PromptData`.
-			const data = drawnInput(entry)?.data as PromptData | undefined;
-			if (data !== undefined) found.push(data.run);
+			const run = runOf(entry);
+			if (run !== undefined) found.push(run);
 		}
 		cursor = page.next;
 	} while (cursor !== undefined);
