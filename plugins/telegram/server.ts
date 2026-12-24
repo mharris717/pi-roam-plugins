@@ -13,6 +13,7 @@ import {
 	type PiRoamPrincipal,
 	type Reference,
 	reportError,
+	sleep,
 	untilAborted,
 	Workspace,
 	withCancel,
@@ -33,6 +34,10 @@ import { type BotRow, serveStore, TelegramStore } from "./store.ts";
 
 /** How many rows the bridge follows: more bots and links than a Pi has. */
 const EVERY = 10_000;
+
+/** The waits after a token that couldn't be read: the first, doubling, and the longest. */
+const TOKEN_MS = 5_000;
+const TOKEN_MAX_MS = 5 * 60_000;
 
 export default defineFacet((host) => {
 	serveStore(host);
@@ -112,24 +117,39 @@ export default defineFacet((host) => {
 						return cursorOf(session, access.agentThing, root);
 					}, ctx);
 					let at = { topic, title };
+					/** Runs `use` with the bot's own calls to Telegram. */
+					const asBot = <T>(use: (api: BotApi) => Promise<T>) =>
+						withSecret(
+							secrets,
+							{ thing, token: now.secret },
+							(bytes) => use(new BotApi(new TextDecoder().decode(bytes))),
+							ctx,
+						);
 					if (newTopic) {
 						const place = await ctx.get(Workspace, { workspace: session });
 						const { name } = place.info.value;
-						const made = await withSecret(
-							secrets,
-							{ thing, token: now.secret },
-							(bytes) => new BotApi(new TextDecoder().decode(bytes)).createTopic(chat, name, ctx.abortSignal),
-							ctx,
-						).catch((error: unknown) => {
-							if (!(error instanceof TelegramError)) throw error;
-							throw invalid("args", error.message, { message: messages.message("noTopic") });
-						});
+						const made = await asBot((api) => api.createTopic(chat, name, ctx.abortSignal)).catch(
+							(error: unknown) => {
+								if (!(error instanceof TelegramError)) throw error;
+								throw invalid("args", error.message, { message: messages.message("noTopic") });
+							},
+						);
 						at = { topic: made, title: `${title} › ${name}`.slice(0, 200) };
 					}
-					await store.link(
-						{ bot: thing, chat, ...at, session, by: person, ...cursor, at: NEVER, problem: null },
-						ctx,
-					);
+					try {
+						await store.link(
+							{ bot: thing, chat, ...at, session, by: person, ...cursor, at: NEVER, problem: null },
+							ctx,
+						);
+					} catch (error) {
+						// No topic stays behind that is linked to nothing.
+						if (newTopic) {
+							await asBot((api) => api.deleteTopic({ chat, topic: at.topic })).catch((left: unknown) =>
+								reportError(`telegram: ${thing}: topic ${at.topic} stays`, left, ctx),
+							);
+						}
+						throw error;
+					}
 					return null;
 				},
 				unlink: ({ chat, topic }, ctx) => store.unlink({ bot: thing, chat, topic }, ctx),
@@ -166,20 +186,27 @@ export default defineFacet((host) => {
 				stopped: new Set(),
 			};
 			const runs = new Runs(ctx);
-			/** Runs `use` with bot `bot`'s token; a token that can't be read is said on the bot. */
+			/**
+			 * Runs `use` with bot `bot`'s token. While the token can't be read the run waits and tries again, and the bot's
+			 * own run (`polls`) says so on the bot.
+			 */
 			const withToken =
-				(bot: TelegramBotId, token: string, use: (api: BotApi, runCtx: Context) => Promise<void>) =>
+				(bot: TelegramBotId, token: string, polls: boolean, use: (api: BotApi, runCtx: Context) => Promise<void>) =>
 				async (runCtx: Context) => {
-					let api: BotApi;
-					try {
-						api = await apiOf(secrets, bot, token, runCtx);
-					} catch (error) {
-						if (runCtx.abortSignal?.aborted === true) return;
-						const problem = valueUnavailable(error) ? "token-lost" : "failed";
-						await store.setPolled({ bot, listening: false, problem }, runCtx);
-						throw error;
+					for (let failures = 0; ; failures++) {
+						let api: BotApi;
+						try {
+							api = await apiOf(secrets, bot, token, runCtx);
+						} catch (error) {
+							if (runCtx.abortSignal?.aborted === true) return;
+							if (failures === 0) reportError(`telegram: ${bot}: its token can't be read`, error, runCtx);
+							const problem = valueUnavailable(error) ? "token-lost" : "failed";
+							if (polls) await store.setPolled({ bot, listening: false, problem }, runCtx);
+							await sleep(Math.min(TOKEN_MS * 2 ** failures, TOKEN_MAX_MS), runCtx);
+							continue;
+						}
+						return await use(api, runCtx);
 					}
-					await use(api, runCtx);
 				};
 			const sync = () => {
 				const wanted = new Map<string, (runCtx: Context) => Promise<void>>();
@@ -189,7 +216,7 @@ export default defineFacet((host) => {
 					on.set(bot, secret);
 					wanted.set(
 						`${bot} ${secret}`,
-						withToken(bot, secret, (api, runCtx) => listen(bridge, bot, api, runCtx)),
+						withToken(bot, secret, true, (api, runCtx) => listen(bridge, bot, api, runCtx)),
 					);
 				}
 				for (const { bot, chat, topic, session, by } of links.value.rows) {
@@ -198,7 +225,7 @@ export default defineFacet((host) => {
 					const key = { bot, chat, topic };
 					wanted.set(
 						`${bot} ${secret} ${chat} ${topic} ${session} ${by}`,
-						withToken(bot, secret, (api, runCtx) => follow(bridge, key, session, api, runCtx)),
+						withToken(bot, secret, false, (api, runCtx) => follow(bridge, key, session, api, runCtx)),
 					);
 				}
 				runs.sync(wanted);

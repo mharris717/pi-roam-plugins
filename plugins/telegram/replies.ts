@@ -19,6 +19,8 @@ export const replies = {
 	asksInRoam: "The agent is waiting for someone's answer in Pi Roam. Open the session's request there.",
 	commandStop: "Stop what the agent is doing",
 	commandId: "Show this chat's id and whether it is linked",
+	noAnswer: "The agent finished without an answer.",
+	cutOff: "(The answer reached the model's length limit and was cut off here.)",
 	runFailed: "The agent's run failed. Open the session in Pi Roam to see why.",
 	runStopped: "The agent was stopped before it answered.",
 	fileTooBig: (name: string) => `${name} is over Telegram's 20 MB limit for bots, so the agent didn't get it.`,

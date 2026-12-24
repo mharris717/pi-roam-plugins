@@ -9,7 +9,6 @@ import {
 	reportError,
 	sleep,
 	withCancel,
-	withTicks,
 } from "@earendil-works/pi-roam/v1";
 import type { ConversationKey } from "@earendil-works/pi-roam/v1/harness";
 import { AgentConversation } from "@earendil-works/pi-roam/v1/sessions";
@@ -17,7 +16,8 @@ import { type BotApi, type Place, TelegramError } from "./bot-api.ts";
 import { chunksOf, htmlOf } from "./format.ts";
 import { type Bridge, linkName } from "./own.ts";
 import { accessOf } from "./session.ts";
-import type { LinkKey, LinkRow } from "./store.ts";
+import { hears, type LinkKey, type LinkRow } from "./store.ts";
+import { askersAt, readingOf } from "./transcript.ts";
 
 /** How often a draft follows the answer, how long one stands unchanged (Telegram takes it away after 30 s). */
 const DRAFT_MS = 1_500;
@@ -42,7 +42,10 @@ export function showProgress(shown: Shown, ctx: Context): Progress {
 	const { context, cancel } = withCancel(ctx);
 	const { bridge, key } = shown;
 	const done = bridge.host
-		.root((root) => (key.chat > 0 ? drafting(shown, root) : typing(shown, root)), context)
+		.root(async (root) => {
+			if (!(await awaited(shown, root))) return;
+			await (key.chat > 0 ? drafting(shown, root) : typing(shown, root));
+		}, context)
 		.catch((error: unknown) => {
 			if (context.abortSignal?.aborted !== true) reportError(`telegram: ${key.bot}: progress`, error, context);
 		})
@@ -61,9 +64,28 @@ async function maySee({ bridge, key, session }: Shown, ctx: Ctx<PiRoamPrincipal>
 	const link = await store.linkAt(key, ctx);
 	if (link?.session !== session) return false;
 	const row = await store.bot({ bot: key.bot }, ctx);
-	if (key.chat > 0 && row?.allowed.some(({ id }) => id === key.chat) !== true) return false;
+	if (row === null || !hears(row, key.chat)) return false;
 	const access = await accessOf(things, session, link.by, ctx);
 	return access.kind === "in" && access.ticks.includes("read");
+}
+
+/** Resolves once the answer being written is for this chat, which a message steering the run may make it. */
+async function awaited(shown: Shown, ctx: Ctx<PiRoamPrincipal>): Promise<boolean> {
+	const { key, session, conversation } = shown;
+	const feed = await ctx.get(AgentConversation, { session, conversation });
+	try {
+		// The server has every tick there.
+		const read = readingOf(feed)!;
+		while (await maySee(shown, ctx)) {
+			const askers = await askersAt(read, undefined, ctx);
+			if (askers.known && askers.include(key)) return true;
+			// A run may be seen before what it was asked is.
+			await sleep(askers.known ? TYPING_MS : DRAFT_MS, ctx);
+		}
+		return false;
+	} finally {
+		feed.release();
+	}
 }
 
 async function typing(shown: Shown, ctx: Ctx<PiRoamPrincipal>): Promise<void> {
@@ -85,7 +107,7 @@ async function drafting(shown: Shown, ctx: Ctx<PiRoamPrincipal>): Promise<void> 
 	bridge.drafts.set(linkName(key), draft);
 	const feed = await ctx.get(AgentConversation, { session, conversation });
 	// The server has every tick there.
-	const view = await withTicks(feed, "read")!.view.watch(ctx);
+	const view = await readingOf(feed)!.view.watch(ctx);
 	try {
 		// The value is looked at when a draft is due: tokens come far faster.
 		view.start(async () => undefined);

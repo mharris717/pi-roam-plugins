@@ -8,7 +8,7 @@ Bridges a Telegram bot to Pi Roam sessions, so the people you allow can talk to 
 
 - **Chats and topics linked to sessions:** Each private chat, group, or forum topic goes to one session. Link a forum group **In a new topic** and the bot makes a topic named after the session.
 - **Closed to strangers:** Only the Telegram user and group ids you allow are heard. Everyone else gets no answer and shows up under **Refused lately**, where you can allow them.
-- **Answers with their files:** The agent's finished answers come back formatted for Telegram, with the images and files they link to and the images its tools made. Only files in the session's own folders and uploads are sent.
+- **Answers with their files:** The agent's finished answers come back to the chat that asked, formatted for Telegram, with the images and files they link to and the images its tools made. Only files in the session's own folders and uploads are sent.
 - **Watch it write, and stop it:** A private chat shows the answer as it is written, with Telegram's own **Stop** button. A group shows that the bot is typing.
 - **Questions reach your phone:** When the agent asks people something, the question and its choices come to the chat, and you can answer there.
 - **Photos and files to the agent:** A photo, file, or whole album sent to the bot is saved with the session's uploads, and its caption becomes the message. Reply to a message and the agent sees what you replied to.
@@ -24,9 +24,11 @@ Bridges a Telegram bot to Pi Roam sessions, so the people you allow can talk to 
 
 [![The Telegram bot's settings: its state, token, allowed people, refused people and linked chats](https://rcarmo.github.io/pi-roam-plugins/assets/screenshots/telegram-settings.png)](https://rcarmo.github.io/pi-roam-plugins/assets/screenshots/telegram-settings.png)
 
-In a group, Telegram only shows a bot the messages that mention or answer it, or start with a command. To have it read everything, make it a group admin or turn off its privacy mode with @BotFather's `/setprivacy`. To make topics, it must be an admin who may manage them.
+In a group, Telegram only shows a bot the commands meant for it and the replies to its messages; a plain mention doesn't reach it. To have it read everything, make it a group admin, or turn off its privacy mode with @BotFather's `/setprivacy` and then remove it from the group and add it again. To make topics, it must be an admin who may manage them.
 
 Allowing a group's id lets in everyone who can write in that group. Allow people's own ids instead to keep the others out.
+
+Everyone in a linked group can read the answers sent there, allowed or not. Taking a person off the list doesn't hide the group from them: remove them from the group in Telegram, or unlink it. A bot that allows nobody sends nothing anywhere.
 
 In a chat, `/id` says the ids of the chat and topic, and `/stop` stops what the agent is doing. Both are in the bot's command menu.
 
@@ -36,7 +38,7 @@ Seeing a bot's settings takes the Editor role where the bot lives, and changing 
 
 ## How it works
 
-The Pi Roam server asks Telegram for new messages by long polling, so it needs no public address. An allowed message enters the linked session marked as coming from the plugin, under its writer's name. When the agent's run is over, its answer goes to every chat linked to that session, including answers to messages written in Pi Roam.
+The Pi Roam server asks Telegram for new messages by long polling, so it needs no public address. An allowed message enters the linked session marked as coming from the plugin, under its writer's name. When the agent's run is over, its answer goes to the chat that asked. When several chats are linked to one session, the others don't see it. The answer to something written in Pi Roam goes to every linked chat.
 
 A question the agent asks is sent to the chat once its run is over. Your reply reaches the agent as a message, and the question stays open in Pi Roam's Inbox until someone answers or closes it there. A question put to certain people, or a request for access, only says that it waits in Pi Roam.
 
@@ -63,7 +65,7 @@ Agent and its files`"]
 
 ## Limits
 
-- Bots can receive files up to 20 MB and send files up to 50 MB. Longer answers are split at 4,096 characters.
+- Bots can receive files up to 20 MB and send files up to 50 MB. Longer answers are split at 4,096 characters. Telegram has no tables in a message, so a table is drawn in fixed-width text.
 - Messages arrive by long polling only: there is no webhook mode, and a bot with a webhook or another program reading it can't be used here.
 - Voice messages, audio, and video reach the agent as files, not transcribed. Edited messages, reactions, and stickers are not passed on. The agent's thinking and tool calls stay in Pi Roam.
 - `PI_ROAM_TELEGRAM_API` in the server's environment points the plugin at a [self-hosted Bot API server](https://github.com/tdlib/telegram-bot-api) instead of `https://api.telegram.org`. The token is sent there, so use only a server you trust.

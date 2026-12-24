@@ -92,13 +92,23 @@ export function isPhoto({ mimeType, bytes }: Outgoing): boolean {
 	return bytes.length <= MAX_PHOTO && /^image\/(png|jpeg|webp)$/.test(mimeType);
 }
 
-/** `name` as a file's name on any machine: no folders, no control or reserved characters, at most 120 units. */
+/**
+ * `name` as a file's name on any machine: no folders, no control or reserved characters, at most 120 units and 200 bytes: a file
+ * system takes 255, and a prefix comes before it.
+ */
 export function safeName(name: string): string {
 	// biome-ignore lint/suspicious/noControlCharactersInRegex: control characters are what it takes out.
 	const plain = name.replace(/[\u0000-\u001f\u007f<>:"/\\|?*]+/g, "_").replace(/^[.\s]+|[.\s]+$/g, "");
 	if (plain === "") return "file";
 	const extension = /\.[^.]{1,15}$/.exec(plain.slice(1))?.[0] ?? "";
-	return `${plain.slice(0, plain.length - extension.length).slice(0, 120 - extension.length)}${extension}`;
+	let stem = "";
+	// By characters, never inside one.
+	for (const character of plain.slice(0, plain.length - extension.length)) {
+		const longer = `${stem}${character}`;
+		if (longer.length + extension.length > 120 || Buffer.byteLength(longer + extension) > 200) break;
+		stem = longer;
+	}
+	return `${stem}${extension}`;
 }
 
 const MIME: Readonly<Record<string, string>> = {

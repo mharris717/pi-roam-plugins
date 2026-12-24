@@ -149,14 +149,26 @@ export class BotApi {
 		return this.#call("getMe", {}, signal);
 	}
 
+	/** Whether this server takes the update that says Stop was pressed: one that knows no such kind may refuse the poll. */
+	#stops = true;
+
 	/** The updates from `offset` on: at once when there are any, else once one comes, with `wait`, or the poll's time is up. */
-	getUpdates(offset: number, wait: boolean, signal?: AbortSignal): Promise<readonly TelegramUpdate[]> {
-		return this.#call(
-			"getUpdates",
-			{ offset, timeout: wait ? POLL_SECONDS : 0, allowed_updates: ["message", "stopped_message_generation"] },
-			signal,
-			REQUEST_MS + POLL_SECONDS * 1000,
-		);
+	async getUpdates(offset: number, wait: boolean, signal?: AbortSignal): Promise<readonly TelegramUpdate[]> {
+		const poll = (kinds: readonly string[]): Promise<readonly TelegramUpdate[]> =>
+			this.#call(
+				"getUpdates",
+				{ offset, timeout: wait ? POLL_SECONDS : 0, allowed_updates: kinds },
+				signal,
+				REQUEST_MS + POLL_SECONDS * 1000,
+			);
+		if (!this.#stops) return poll(["message"]);
+		try {
+			return await poll(["message", "stopped_message_generation"]);
+		} catch (error) {
+			if (!(error instanceof TelegramError) || error.code !== 400) throw error;
+			this.#stops = false;
+			return poll(["message"]);
+		}
 	}
 
 	/** Sends `text`, as Telegram's HTML when `html`. */
@@ -221,6 +233,11 @@ export class BotApi {
 			signal,
 		);
 		return made.message_thread_id;
+	}
+
+	/** Deletes a forum topic with what is in it. */
+	async deleteTopic({ chat, topic }: Place, signal?: AbortSignal): Promise<void> {
+		await this.#call("deleteForumTopic", { chat_id: chat, message_thread_id: topic }, signal);
 	}
 
 	/** A file's bytes; refused past `MAX_DOWNLOAD`. */

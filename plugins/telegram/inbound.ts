@@ -75,34 +75,33 @@ export async function listen(bridge: Bridge, bot: TelegramBotId, api: BotApi, ct
 		failures = 0;
 		wait = true;
 		await tell(null);
-		for (const [at, update] of updates.entries()) {
+		const done = new Set<number>();
+		for (const update of updates) {
+			if (done.has(update.update_id)) continue;
 			const { message, stopped_message_generation: stop } = update;
 			const album = message?.media_group_id;
-			// An album is one message, handled with its last part: until then a restart brings all of it again.
-			if (album !== undefined && updates.slice(at + 1).some((later) => later.message?.media_group_id === album))
-				continue;
-			if (message !== undefined || stop !== undefined) {
-				try {
-					if (stop !== undefined) await draftStopped(bridge, bot, api, update.update_id, stop, ctx);
-					else {
-						const parts =
-							album === undefined ? [update] : updates.filter((one) => one.message?.media_group_id === album);
-						await handled(
-							bridge,
-							bot,
-							api,
-							parts[0]!.update_id,
-							parts.map((part) => part.message!),
-							ctx,
-						);
-					}
-				} catch (error) {
-					signal?.throwIfAborted();
-					// One message that can't be handled never holds up the ones after it.
-					reportError(`telegram: ${bot}: update ${update.update_id}`, error, ctx);
-				}
+			// An album is one message, handled whole with its first part.
+			const parts = album === undefined ? [update] : updates.filter((one) => one.message?.media_group_id === album);
+			try {
+				if (stop !== undefined) await draftStopped(bridge, bot, api, update.update_id, stop, ctx);
+				else if (message !== undefined)
+					await handled(
+						bridge,
+						bot,
+						api,
+						update.update_id,
+						parts.map((part) => part.message!),
+						ctx,
+					);
+			} catch (error) {
+				signal?.throwIfAborted();
+				// One message that can't be handled never holds up the ones after it.
+				reportError(`telegram: ${bot}: update ${update.update_id}`, error, ctx);
 			}
-			await store.setOffset({ bot, offset: update.update_id + 1 }, ctx);
+			for (const part of parts) done.add(part.update_id);
+			// Past what was handled and no further: a restart brings the rest again.
+			const next = updates.find((one) => !done.has(one.update_id))?.update_id ?? updates.at(-1)!.update_id + 1;
+			await store.setOffset({ bot, offset: next }, ctx);
 		}
 	}
 }
@@ -305,7 +304,12 @@ async function toSession(
 			if (quote !== undefined) whole.unshift(quote);
 			await said(
 				session,
-				{ text: whole.join("\n\n"), name: `${name} (Telegram)`, id: `${row.botId}:${update}` },
+				{
+					text: whole.join("\n\n"),
+					name: `${name} (Telegram)`,
+					id: `${row.botId}:${update}`,
+					from: { bot, ...place },
+				},
 				root,
 			);
 			return "placed";

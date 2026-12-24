@@ -54,7 +54,7 @@ export const messages = telegramPlugin.messages({
 
 		linksHeading: "Linked chats",
 		linksNote:
-			"What an allowed person writes in a linked chat or topic goes to its session, and the agent's answers come back there.",
+			"What an allowed person writes in a linked chat or topic goes to its session, and the answer comes back there. What is asked in Pi Roam is answered in every linked chat, and everyone in a linked group reads it until you unlink the group.",
 		linksNone: "No chat is linked yet. Write to the bot from an allowed account, and the chat shows up here.",
 		unlink: "Unlink",
 		unlinkChat: (title: string) => `Unlink ${title}`,

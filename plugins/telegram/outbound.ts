@@ -8,17 +8,15 @@ import {
 	type Context,
 	type Ctx,
 	type PiRoamPrincipal,
-	type Reference,
 	reportError,
 	sleep,
 	withTicks,
 } from "@earendil-works/pi-roam/v1";
-import { type ConversationKey, inputAuthor } from "@earendil-works/pi-roam/v1/harness";
+import type { ConversationKey } from "@earendil-works/pi-roam/v1/harness";
 import {
 	AgentConversation,
 	AgentKind,
 	type ConversationInfo,
-	type EntriesQuery,
 	type ImageReference,
 } from "@earendil-works/pi-roam/v1/sessions";
 import { type BotApi, MAX_TEXT, type Outgoing, type Place, TelegramError } from "./bot-api.ts";
@@ -26,11 +24,22 @@ import type { LinkProblem } from "./contract.ts";
 import { isPhoto, linkedFile } from "./files.ts";
 import { chunksOf, filesIn, htmlOf } from "./format.ts";
 import { type Bridge, linkName } from "./own.ts";
-import { telegramPlugin } from "./plugin.ts";
 import { type Progress, showProgress } from "./progress.ts";
 import { replies } from "./replies.ts";
 import { accessOf, locationOf, newestEntry } from "./session.ts";
-import type { LinkKey, LinkRow } from "./store.ts";
+import { hears, type LinkKey, type LinkRow } from "./store.ts";
+import {
+	type Answer,
+	Askers,
+	answerOf,
+	askersAt,
+	type Call,
+	type Entry,
+	type EntryId,
+	type Message,
+	type Reading,
+	readingOf,
+} from "./transcript.ts";
 
 /** How many entries one read takes, and how many files go with one answer. */
 const PAGE = 100;
@@ -39,33 +48,6 @@ const MAX_FILES = 10;
 /** The waits after a delivery that failed for now, and how often an unreachable session is looked at again. */
 const RETRY_MS = 5_000;
 const RETRY_MAX_MS = 5 * 60_000;
-
-/** A conversation's feed as its readers hold it. */
-type Reading = NonNullable<ReturnType<typeof readingOf>>;
-const readingOf = (feed: Reference<typeof AgentConversation>) => withTicks(feed, "read");
-
-type EntryId = NonNullable<EntriesQuery["minEntry"]>;
-
-/** An entry of a transcript as the feed sends it (Durable's `EntryRecord`, its images as references). */
-type Entry = {
-	readonly id: number;
-	readonly kind: string;
-	readonly data?: unknown;
-	readonly model?: readonly Message[];
-};
-type Call = { readonly type: "toolCall"; readonly id: string; readonly name: string; readonly arguments?: unknown };
-type Part = { readonly type: string; readonly text?: string } | Call | ImageReference;
-type Message = {
-	readonly role: string;
-	readonly stopReason?: string;
-	readonly toolName?: string;
-	readonly toolCallId?: string;
-	/** What a script's result keeps of the calls it made. */
-	readonly details?: {
-		readonly calls?: readonly { readonly id: number; readonly name: string; readonly args?: string }[];
-	};
-	readonly content: string | readonly Part[];
-};
 
 /** Follows link `key` to session `session` until the link is gone; rejects once `ctx` is aborted. */
 export async function follow(
@@ -193,12 +175,13 @@ async function deliver(
 	const feed = await ctx.get(AgentConversation, { session, conversation });
 	try {
 		// The server has every tick there.
-		const read = withTicks(feed, "read")!;
+		const read = readingOf(feed)!;
 		const row = await store.bot({ bot: key.bot }, ctx);
-		// A private chat's person taken off the list: nothing goes to them, now or once they are back.
-		const heard = key.chat < 0 || row?.allowed.some(({ id }) => id === key.chat) === true;
+		// What is said while the chat isn't heard never goes there, not even once it is again.
+		const heard = row !== null && hears(row, key.chat);
+		// An input may have been read already, by a look that came before its run began.
+		let askers = await askersAt(read, link.entry, ctx);
 		let images: ImageReference[] = [];
-		let asked = false;
 		let cursor = link.entry;
 		for (;;) {
 			const { items, more } = await read.entries(
@@ -207,33 +190,41 @@ async function deliver(
 			);
 			for (const entry of items as readonly Entry[]) {
 				cursor = Math.max(cursor, entry.id);
-				const author = inputAuthor(entry);
-				if (author !== undefined) {
-					asked ||= author.kind === "plugin" && author.plugin === telegramPlugin.name;
-					continue;
-				}
-				if (entry.kind === REQUEST && heard) {
+				askers.add(entry);
+				if (entry.kind === REQUEST) {
+					if (!heard || !askers.include(key)) continue;
 					const text = await questionOf(read, entry, ctx);
 					await attempt(() => api.sendMessage(place, text, false, ctx.abortSignal));
 					await moved(entry.id, link.at);
 					continue;
 				}
 				images.push(...madeImages(entry));
-				const answer = finalAnswer(entry);
+				const answer = answerOf(entry);
 				if (answer === undefined) continue;
-				if (heard) {
-					const files = await filesOf({ bridge, session, agentThing, conversation, answer, images }, ctx);
+				if (answer.text === "" && heard && askers.asked(key)) {
+					await attempt(() => api.sendMessage(place, replies.noAnswer, false, ctx.abortSignal));
+					await moved(entry.id, link.at);
+				} else if (answer.text !== "" && heard && askers.include(key)) {
+					const files = await filesOf(
+						{ bridge, session, agentThing, conversation, answer: answer.text, images },
+						ctx,
+					);
 					const sent = await attempt(() => send(api, place, answer, files, ctx));
 					if (sent === "refused") await store.setLinkProblem({ ...key, problem: "chat-refused" }, ctx);
 					// Its time stays the last look's until the whole read went through.
 					await moved(entry.id, link.at, sent === "sent" ? true : undefined);
 				}
-				asked = false;
+				askers = new Askers();
 				images = [];
 			}
 			if (!more || items.length === 0) break;
 		}
-		if (asked && heard && (info.run.kind === "failed" || info.run.kind === "stopped")) {
+		if (
+			cursor > link.entry &&
+			askers.asked(key) &&
+			heard &&
+			(info.run.kind === "failed" || info.run.kind === "stopped")
+		) {
 			const text = info.run.kind === "failed" ? replies.runFailed : replies.runStopped;
 			// Whoever stopped it from this chat was answered there already.
 			if (info.run.kind === "failed" || !bridge.stopped.delete(linkName(key)))
@@ -301,18 +292,6 @@ function parsed(json: string | undefined): unknown {
 	}
 }
 
-/** An answer's words, when `entry` is a final one: it ended its run, with words (thinking alone is no answer). */
-function finalAnswer({ kind, model }: Entry): string | undefined {
-	const message = model?.[0];
-	if (kind !== "pi.assistant" || message?.role !== "assistant" || message.stopReason !== "stop") return undefined;
-	const { content } = message;
-	const text =
-		typeof content === "string"
-			? content
-			: content.map((part) => (part.type === "text" && "text" in part ? (part.text ?? "") : "")).join("");
-	return text.trim() === "" ? undefined : text;
-}
-
 /** The images tools answered in `entry`, but for a file the agent only read. */
 function madeImages({ model }: Entry): ImageReference[] {
 	return (model ?? []).flatMap(({ role, toolName, content }) =>
@@ -376,12 +355,12 @@ async function filesOf(
 async function send(
 	api: BotApi,
 	place: Place,
-	answer: string,
+	{ text, cut }: Answer,
 	files: readonly Leaving[],
 	ctx: Ctx<PiRoamPrincipal>,
 ): Promise<void> {
 	const signal = ctx.abortSignal;
-	for (const chunk of chunksOf(answer)) {
+	for (const chunk of chunksOf(text)) {
 		await patiently(async () => {
 			try {
 				await api.sendMessage(place, htmlOf(chunk), true, signal);
@@ -391,6 +370,7 @@ async function send(
 			}
 		}, ctx);
 	}
+	if (cut) await patiently(() => api.sendMessage(place, replies.cutOff, false, signal), ctx);
 	for (const file of files) {
 		if ("missing" in file) {
 			await patiently(() => api.sendMessage(place, replies.outFileFailed(file.missing), false, signal), ctx);

@@ -16,6 +16,8 @@ import type { ConversationKey, Location } from "@earendil-works/pi-roam/v1/harne
 import { SessionAccess, type Things } from "@earendil-works/pi-roam/v1/server";
 import { AgentConversation, AgentKind, SessionControl } from "@earendil-works/pi-roam/v1/sessions";
 import { telegramPlugin } from "./plugin.ts";
+import type { LinkKey } from "./store.ts";
+import { FromChat } from "./transcript.ts";
 
 /** What a person may do in a session now: its agent thing and their ticks on it, or why none. */
 export type Access =
@@ -43,7 +45,12 @@ export async function accessOf(
 /** Places `text` in `session`'s main conversation as `name`'s words through the bot; `id` is placed once. */
 export async function said(
 	session: SessionId,
-	{ text, name, id }: { readonly text: string; readonly name: string; readonly id: string },
+	{
+		text,
+		name,
+		id,
+		from,
+	}: { readonly text: string; readonly name: string; readonly id: string; readonly from: LinkKey },
 	ctx: Ctx<PiRoamPrincipal>,
 ): Promise<void> {
 	const control = await ctx.get(SessionControl, { session });
@@ -51,6 +58,7 @@ export async function said(
 		{
 			text,
 			author: { kind: "plugin", plugin: telegramPlugin.name, name },
+			entry: { kind: FromChat.kind, data: { bot: from.bot, chat: from.chat, topic: from.topic } },
 			requestId: id,
 			whenBusy: "steer",
 		},

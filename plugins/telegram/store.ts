@@ -85,6 +85,14 @@ const LINK_COLUMNS = {
 export const LinkRow = obj({ ...LINK_COLUMNS, problem: union([LinkProblem, nul()]) });
 export type LinkRow = Static<typeof LinkRow>;
 
+/**
+ * Whether chat `chat` gets what `row`'s bot has to say: a person while they are allowed; a linked group, which its
+ * linker chose, while anyone is.
+ */
+export function hears({ allowed }: BotRow, chat: number): boolean {
+	return chat < 0 ? allowed.length > 0 : allowed.some(({ id }) => id === chat);
+}
+
 const BotKey = { bot: TelegramBotId };
 const LinkKey = { bot: TelegramBotId, chat: int(), topic: int() };
 export type LinkKey = { readonly bot: TelegramBotId; readonly chat: number; readonly topic: number };
@@ -124,6 +132,7 @@ export const TelegramStore = telegramPlugin.local("store", {
 		see: method(obj({ ...BotKey, chat: SeenChat })),
 		/** Links a chat or topic (again: to another session) and takes it off the unlinked ones. */
 		link: method(LinkRow),
+		/** Takes a link away, and puts its chat among the unlinked ones. */
 		unlink: method(obj(LinkKey)),
 		/** Moves a link's cursor, unless the link names another session by now; clears its problem with `ok`. */
 		advance: method(
@@ -332,7 +341,10 @@ export function serveStore(host: FacetHost<PiRoamPrincipal>): void {
 					const same = (one: SeenChat) => one.chat === chat.chat && one.topic === chat.topic;
 					if (
 						row === undefined ||
-						(row.seen[0] !== undefined && same(row.seen[0]) && row.seen[0].title === chat.title)
+						(row.seen[0] !== undefined &&
+							same(row.seen[0]) &&
+							row.seen[0].title === chat.title &&
+							row.seen[0].forum === chat.forum)
 					)
 						return null;
 					tx.update(
@@ -371,7 +383,19 @@ export function serveStore(host: FacetHost<PiRoamPrincipal>): void {
 				}, ctx),
 			unlink: (key, ctx) =>
 				self.tx(async (tx) => {
+					const link = await tx.get(links, key);
+					const owner = await tx.get(bots, { bot: key.bot });
+					if (link === undefined || owner === undefined) return null;
 					tx.delete(links, key);
+					const { chat, topic, title } = link;
+					// It can be linked again at once, unless its person may not write any more. Its next message says whether a
+					// group has topics.
+					if (chat < 0 || owner.allowed.some(({ id }) => id === chat))
+						tx.update(
+							bots,
+							{ bot: key.bot },
+							{ seen: [{ chat, topic, title, forum: topic !== 0 }, ...owner.seen].slice(0, MAX_SEEN) },
+						);
 					return null;
 				}, ctx),
 			advance: ({ bot, chat, topic, session, conversation, entry, at, ok }, ctx) =>

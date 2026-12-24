@@ -37,6 +37,8 @@ import {
 	within,
 } from "@earendil-works/pi-roam/v1/testing";
 import { TelegramBot, type TelegramBotId } from "../contract.ts";
+import type { LinkKey } from "../store.ts";
+import { Askers, answerOf, type Entry, FromChat, type Message } from "../transcript.ts";
 import { type Call, type FakeTelegram, fakeTelegram, TOKEN } from "./fake-telegram.ts";
 
 const ROOT = fileURLToPath(new URL("../", import.meta.url));
@@ -373,7 +375,7 @@ describe("a linked chat", () => {
 
 	it("splits a long answer, and sends one Telegram can't parse as it was written", async () => {
 		const long = `${"A line of the answer.\n".repeat(400)}The end.`;
-		const session = await sessionSaying([long, "**a *b** c*"]);
+		const session = await sessionSaying([long, "**odd**"]);
 		await listening();
 		await linked(session);
 		telegram.write({ chat: PRIVATE, from: ANN, text: "go on" });
@@ -381,8 +383,9 @@ describe("a linked chat", () => {
 		const parts = telegram.sent().filter(({ body }) => /A line/.test(String(body.text)));
 		assert.ok(parts.length >= 3);
 		assert.equal(parts.map(({ body }) => body.text).join("\n"), long);
+		telegram.refuse("sendMessage", { code: 400, description: "Bad Request: can't parse entities" });
 		telegram.write({ chat: PRIVATE, from: ANN, text: "odd" });
-		const plain = await soon("the odd one", textIs("**a *b** c*"));
+		const plain = await soon("the odd one", textIs("**odd**"));
 		assert.equal(plain.body.parse_mode, undefined);
 	});
 
@@ -412,6 +415,122 @@ describe("a linked chat", () => {
 			await until(ref.links!, ([link]) => link?.problem === null, within("no problem", ctx));
 		});
 		assert.equal(telegram.sent().filter(({ body }) => body.text === "Lost.").length, 1);
+	});
+});
+
+describe("a chat unlinked", () => {
+	it("can be linked again at once, unless its person was taken off the list", async () => {
+		const session = await sessionSaying([]);
+		await listening();
+		await linked(session);
+		await withBot(async (ref, ctx) => {
+			await ref.unlink!({ chat: PRIVATE.id, topic: 0 }, ctx);
+			await until(ref.links!, (links) => links.length === 0, within("unlinked", ctx));
+			const [seen] = await until(ref.seen!, (rows) => rows.length > 0, within("to link", ctx));
+			assert.deepEqual(seen, { chat: PRIVATE.id, topic: 0, title: seen!.title, forum: false });
+			await ref.link!({ chat: PRIVATE.id, topic: 0, title: seen!.title, session, newTopic: false }, ctx);
+			await until(ref.links!, (links) => links.length === 1, within("linked again", ctx));
+			await ref.disallow!({ id: ANN.id }, ctx);
+			await ref.unlink!({ chat: PRIVATE.id, topic: 0 }, ctx);
+			await until(ref.links!, (links) => links.length === 0, within("unlinked again", ctx));
+			assert.deepEqual(ref.seen!.value, []);
+		});
+	});
+});
+
+describe("a session linked to two chats", () => {
+	it("answers the chat that asked, and both what was asked in Pi Roam, none once nobody is allowed", async () => {
+		const session = await sessionSaying(["For Ann.", "For the team.", "For all.", "For nobody.", "For Ann again."]);
+		await listening();
+		await linked(session);
+		await linked(session, FORUM, 7);
+		const to = (text: string) =>
+			telegram
+				.sent()
+				.filter(({ body }) => body.text === text)
+				.map(({ body }) => body.chat_id);
+		const chats = [FORUM.id, PRIVATE.id];
+		telegram.write({ chat: PRIVATE, from: ANN, text: "mine" });
+		await soon("Ann's", textIs("For Ann."));
+		await idle(session);
+		telegram.write({ chat: FORUM, from: ANN, message_thread_id: 7, is_topic_message: true, text: "ours" });
+		await soon("the team's", textIs("For the team."));
+		await idle(session);
+		const ask = (id: string) =>
+			asServer(async (ctx) => {
+				const author = { kind: "person", person: owner.person, name: "Owner" } as const;
+				await (await ctx.get(SessionControl, { session })).send({ text: "all", author, requestId: id }, ctx);
+			});
+		await ask("one");
+		await soon("everyone's", () => to("For all.").length === 2);
+		assert.deepEqual(to("For Ann."), [PRIVATE.id]);
+		assert.deepEqual(to("For the team."), [FORUM.id]);
+		assert.deepEqual(to("For all.").toSorted(), chats);
+		await withBot((ref, ctx) => ref.disallow!({ id: ANN.id }, ctx));
+		// Nor does a draft of one chat's answer show in the other.
+		assert.ok(
+			telegram.calls.every(({ method, body }) => method !== "sendMessageDraft" || body.text !== "For the team."),
+		);
+		await ask("two");
+		await soon("said in Pi Roam", async () => (await inputs(session)).length === 4);
+		await idle(session);
+		await withBot((ref, ctx) => ref.allow!({ id: ANN.id, label: "Ann" }, ctx));
+		telegram.write({ chat: PRIVATE, from: ANN, text: "again" });
+		await soon("allowed again", textIs("For Ann again."));
+		assert.deepEqual(to("For nobody."), []);
+	});
+});
+
+describe("an answer with no words", () => {
+	it("is told to the chat that asked", async () => {
+		const session = await sessionSaying([" ", "Words."]);
+		await listening();
+		await linked(session);
+		telegram.write({ chat: PRIVATE, from: ANN, text: "say something" });
+		await soon("told", textIs("The agent finished without an answer."));
+		telegram.write({ chat: PRIVATE, from: ANN, text: "and now" });
+		await soon("words", textIs("Words."));
+		assert.equal(telegram.sent().filter(({ body }) => /without an answer/.test(String(body.text))).length, 1);
+	});
+
+	it("after a run that broke off: a new question is its asker's alone, a new try still the first one's", () => {
+		const key = (chat: number) => ({ bot: "bot" as LinkKey["bot"], chat, topic: 0 });
+		const asked = (chat: number): Entry => ({
+			id: 1,
+			kind: FromChat.kind,
+			data: {
+				harness: "drawn",
+				author: { kind: "plugin", plugin: "rcarmo.telegram", name: "Ann" },
+				drawn: key(chat),
+			},
+		});
+		const failed: Entry = {
+			id: 2,
+			kind: "pi.assistant",
+			model: [{ role: "assistant", stopReason: "error", content: [] }],
+		};
+		const askers = new Askers();
+		assert.ok(askers.include(key(1)));
+		askers.add(asked(1));
+		askers.add(failed);
+		assert.deepEqual([askers.include(key(1)), askers.include(key(2))], [true, false]);
+		askers.add(asked(2));
+		assert.deepEqual([askers.include(key(1)), askers.include(key(2))], [false, true]);
+	});
+
+	it("cut off by the model's limit still counts as one", () => {
+		const said = (stopReason: string, content: Message["content"]): Entry => ({
+			id: 1,
+			kind: "pi.assistant",
+			model: [{ role: "assistant", stopReason, content }],
+		});
+		const text = [{ type: "text", text: "Half" }];
+		assert.deepEqual(answerOf(said("stop", text)), { text: "Half", cut: false });
+		assert.deepEqual(answerOf(said("length", text)), { text: "Half", cut: true });
+		assert.deepEqual(answerOf(said("stop", [{ type: "thinking" }])), { text: "", cut: false });
+		assert.equal(answerOf(said("toolUse", text)), undefined);
+		const call = { type: "toolCall", id: "c", name: "bash" } as const;
+		assert.equal(answerOf(said("length", [...text, call])), undefined);
 	});
 });
 
@@ -479,6 +598,8 @@ describe("files", () => {
 		const part = { chat: PRIVATE, from: ANN, media_group_id: "g1" };
 		telegram.write({ ...part, caption: "compare these", photo: [{ file_id: "one" }] });
 		await new Promise((resolve) => setTimeout(resolve, 200));
+		// Someone else's message may come in between.
+		telegram.write({ chat: FORUM, from: ANN, text: "/id" });
 		await handled(telegram.write({ ...part, photo: [{ file_id: "two" }] }));
 		await soon("answered", textIs("Two of them."));
 		const said = await inputs(session);
@@ -567,6 +688,16 @@ describe("who may", () => {
 			}, context),
 			"forbidden",
 		);
+	});
+});
+
+describe("a Bot API server that knows no Stop", () => {
+	it("is still listened to", async () => {
+		telegram.refuse("getUpdates", { code: 400, description: "Bad Request: can't parse allowed updates" }, 1);
+		await listening();
+		const polls = telegram.calls.filter(({ method }) => method === "getUpdates");
+		assert.deepEqual(polls[0]!.body.allowed_updates, ["message", "stopped_message_generation"]);
+		assert.deepEqual(polls[1]!.body.allowed_updates, ["message"]);
 	});
 });
 
