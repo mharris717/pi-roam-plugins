@@ -138,11 +138,11 @@ const INSTRUCTIONS = [
 	'`quietHours` (`{ from: "22:00", to: "07:00", mode: "defer" }`, in `timezone`) puts a run due then off to their end ' +
 		"(`defer`: one run, however many came due) or passes it over (`skip`).",
 	"`model` runs the prompt on another model: the session's main agent is switched to it once nothing runs there, and " +
-		"back afterwards. Leave it out unless asked.",
+		"back afterwards. It needs the right to change that session's model. Leave it out unless asked.",
 	"`muted` keeps the schedule and logs each occurrence without sending it. pause stops the schedule; resume starts it " +
-		"from now. run-now sends at once, whatever the schedule, and refuses while a run is under way.",
+		"from now. run_now sends at once, whatever the schedule, and refuses while a run is under way.",
 	"A session at work on a scheduled run may not make tasks: it can change the ones there are. A task stops by itself " +
-		"(`stopped`) once its one time has passed, its session or its model is gone, its maker may no longer send there, or " +
+		"(`stopped`) once its one time has passed, its session or its model is gone, its maker may no longer send there or change its model, or " +
 		`${FAILURES_MAX} runs in a row failed; resume it once that is put right.`,
 	"You may schedule prompts for your own session (the default), and for another only where you are Admin; run, " +
 		"pause and resume follow the same rule, but you may pause any task you may edit. The task " +

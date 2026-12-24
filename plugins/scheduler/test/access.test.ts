@@ -14,7 +14,7 @@ import {
 	withTicks,
 } from "@earendil-works/pi-roam/v1";
 import { makeThing, Things } from "@earendil-works/pi-roam/v1/server";
-import { callAnswer, person } from "@earendil-works/pi-roam/v1/testing";
+import { callAnswer, ids, person } from "@earendil-works/pi-roam/v1/testing";
 import { type TaskId, TaskKind } from "../contract.ts";
 import { type Place, place } from "./place.ts";
 
@@ -211,3 +211,45 @@ it("keeps a task from another session's agents, who find its name alone", async 
 	assert.deepEqual(await p.prompts(there), []);
 	assert.equal((await p.state(task, () => true)).enabled, true);
 });
+
+it("sets a session's model only for who may change it themselves, asked again before each run", async () => {
+	p = await place(["Ran."]);
+	const session = await p.session("Bob's");
+	const own = await p.session("Ann's");
+	const model = { ...p.model, model: ids.model("faux-thinking") };
+	const ann = await person(p.server, { name: "Ann", in: [own], role: "editor" }, context);
+	const role = (as: "participant" | "editor") =>
+		p.as(p.owner, async (ctx) => {
+			const at = withTicks(await ctx.get(Workspace, { workspace: session }), "share")!;
+			await at.setRole({ party: { kind: "person", person: ann.person }, role: as }, ctx);
+		});
+	const make = (name: string, more: { model?: typeof model }) =>
+		p.as(ann, async (ctx) => {
+			const at = withTicks(await ctx.get(Workspace, { workspace: own }), "make")!;
+			const schedule = { kind: "every", minutes: 60 } as const;
+			const input = { session, prompt: "Go.", schedule, timezone: "UTC", ...more };
+			return (await at.makeThing({ kind: TaskKind.name, name, input }, ctx)).thing as TaskId;
+		});
+	const held = <T>(task: TaskId, fn: (ref: AnnsTask, ctx: Ctx<PiRoamPrincipal>) => Promise<T>) =>
+		p.as(ann, async (ctx) =>
+			fn(withTicks(await ctx.get(TaskKind.contract, { workspace: own, thing: task }), "edit", "run")!, ctx),
+		);
+	await role("participant");
+	await assert.rejects(make("Refused", { model }), /may not change the model/);
+	const task = await make("Plain", {});
+	await assert.rejects(
+		held(task, (ref, ctx) => ref.update({ model }, ctx)),
+		/may not change the model/,
+	);
+	await role("editor");
+	await held(task, (ref, ctx) => ref.update({ model }, ctx));
+	await role("participant");
+	await held(task, async (ref, ctx) => {
+		await ref.runNow({}, ctx);
+		const [run] = await until(ref.runs, ([newest]) => newest?.status === "failed", ctx);
+		assert.deepEqual([run!.reason, run!.sentAt], ["accessLost", null]);
+	});
+	assert.deepEqual(await p.prompts(session), []);
+});
+
+type AnnsTask = WithTicks<typeof TaskKind.contract, ["edit", "run"]>;

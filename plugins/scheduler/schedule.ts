@@ -97,9 +97,10 @@ function nextOnce(at: number, quiet: Quiet | undefined, timezone: string, after:
 	return time > after ? time : null;
 }
 
-/** Refuses a time zone this server doesn't know. */
+/** Refuses what isn't a region's name (`EST` and `+02:00` never change their clocks) and one unknown here. */
 function checkTimeZone(timezone: string): void {
 	try {
+		if (timezone !== "UTC" && !/^[a-z]+\//i.test(timezone)) throw new RangeError(timezone);
 		formatOf(timezone);
 	} catch {
 		throw new ScheduleError("badTimeZone", `${timezone} is no IANA time zone (say Europe/Lisbon, or UTC)`);
@@ -200,13 +201,14 @@ function fieldOf(field: string, rule: FieldRule): readonly number[] {
 		const [range = "", stepText, ...more] = part.split("/");
 		if (more.length > 0) refuse();
 		const step = stepText === undefined ? 1 : /^\d{1,2}$/.test(stepText) ? Number(stepText) : 0;
-		if (step < 1) refuse();
+		// A `*` weekday ends on Saturday: 7 is Sunday again. A step past the whole field would only ever hit its start.
+		const last = rule.max === 7 ? 6 : rule.max;
+		if (step < 1 || step > last - rule.min + 1) refuse();
 		const [fromText = "", toText, ...rest] = range.split("-");
 		if (rest.length > 0) refuse();
 		const all = range === "*";
 		const from = all ? rule.min : numberOf(fromText);
-		// `5/10` is from 5 on, as cron reads it. A `*` weekday ends on Saturday: 7 is Sunday again.
-		const last = rule.max === 7 ? 6 : rule.max;
+		// `5/10` is from 5 on, as cron reads it.
 		const to = all ? last : toText !== undefined ? numberOf(toText) : stepText === undefined ? from : last;
 		if (to < from) refuse();
 		for (let value = from; value <= to; value += step) values.add(value);

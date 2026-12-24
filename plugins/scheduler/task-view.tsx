@@ -1,7 +1,8 @@
 // A task's screen: when it runs next, what it sends where, its buttons for who holds them, and its run log.
 
 import { Button, Chip, Heading } from "@earendil-works/elanor-react";
-import type { WorkspaceId } from "@earendil-works/pi-roam/v1";
+import type { SessionId, WorkspaceId } from "@earendil-works/pi-roam/v1";
+import type { ModelChoice } from "@earendil-works/pi-roam/v1/harness";
 import {
 	ErrorLine,
 	type Held,
@@ -17,6 +18,7 @@ import {
 	useWorkspace,
 	ValueRow,
 } from "@earendil-works/pi-roam/v1/web";
+import { useSessionModels } from "@earendil-works/pi-roam/v1/web/providers";
 import { useMemo, useState } from "react";
 import type { RunRow, RunStatus, TaskKind, TaskState } from "./contract.ts";
 import { draftOf } from "./draft.ts";
@@ -152,10 +154,23 @@ function TaskDetails({ task }: { readonly task: TaskState }) {
 				<ValueRow label={t("schedule")} value={scheduleText(task, t)} />
 				<ValueRow label={t("timezone")} value={task.timezone} />
 				<ValueRow label={t("quietHours")} value={quietText(task.quietHours, t)} />
-				<ValueRow label={t("model")} value={task.model?.model ?? t("modelDefault")} />
+				{task.model === null ? (
+					<ValueRow label={t("model")} value={t("modelDefault")} />
+				) : (
+					<ModelRow model={task.model} session={task.session} />
+				)}
 			</RowList>
 		</section>
 	);
+}
+
+/** The task's own model, by its name where the session's models are known to the reader, else by its id. */
+function ModelRow({ model, session }: { readonly model: ModelChoice; readonly session: SessionId }) {
+	const { t } = useMessages(messages);
+	const models = useSessionModels(session, "own");
+	const provider = models.kind === "ready" ? models.rows.find((row) => row.provider === model.provider) : undefined;
+	const name = provider?.models.find((row) => row.model === model.model)?.name;
+	return <ValueRow data={{ "data-scheduler-model": model.model }} label={t("model")} value={name ?? model.model} />;
 }
 
 const NAME = ["info"] as const;
@@ -187,12 +202,17 @@ const LOOK = {
 	uncertain: "warning",
 } as const satisfies Record<RunStatus, "neutral" | "positive" | "warning" | "negative">;
 
+/** How many minutes after it was due a run counts as late: the server was down, or its session was busy. */
+const LATE_MIN = 2;
+
 /** One run of the log. */
 function Run({ run, timezone }: { readonly run: RunRow; readonly timezone: string }) {
 	const { t } = useMessages(messages);
 	const { status, reason, at, cause, sentAt, endedAt } = run;
 	const facts = [whenText(at, timezone)];
 	if (cause === "manual") facts.push(t("byHand"));
+	const late = sentAt === null || cause === "manual" ? 0 : Math.floor((sentAt - at) / 60_000);
+	if (late >= LATE_MIN) facts.push(t("sentLate", String(late)));
 	if (status === "done" && sentAt !== null && endedAt !== null) {
 		const seconds = Math.max(1, Math.round((endedAt - sentAt) / 1000));
 		facts.push(

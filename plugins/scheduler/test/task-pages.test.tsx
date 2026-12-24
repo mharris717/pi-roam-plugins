@@ -4,12 +4,25 @@
 import assert from "node:assert/strict";
 import { afterEach, it } from "node:test";
 import { BACKGROUND_CONTEXT as context, type EpochMs, invalid, sessionOf } from "@earendil-works/pi-roam/v1";
-import { ids } from "@earendil-works/pi-roam/v1/testing";
+import { SessionWorkspace } from "@earendil-works/pi-roam/v1/sessions";
+import { ids, ROOT_CONVERSATION } from "@earendil-works/pi-roam/v1/testing";
 import { type PageStandIns, pageStandIns, standIn, standInValue } from "@earendil-works/pi-roam/v1/testing/page";
-import { PageView, usePageView } from "@earendil-works/pi-roam/v1/web";
+import { type MakeState, PageView, usePageView } from "@earendil-works/pi-roam/v1/web";
 import { fireEvent, waitFor } from "@testing-library/dom";
-import { type RunRow, type TaskChange, type TaskId, TaskKind, type TaskState, TaskView } from "../contract.ts";
+import type { ReactNode } from "react";
+import {
+	type RunRow,
+	type TaskChange,
+	type TaskId,
+	type TaskInput,
+	TaskKind,
+	type TaskState,
+	TaskView,
+} from "../contract.ts";
 import { draftOf, newDraft, read } from "../draft.ts";
+import { PromptEntry } from "../prompt-entry.tsx";
+import { SchedulesPane } from "../schedules-pane.tsx";
+import { TaskMake } from "../task-fields.tsx";
 import web from "../web.tsx";
 
 const pi = ids.workspace("pi");
@@ -109,6 +122,7 @@ it("shows the next run, the schedule and each run's outcome in words", async () 
 			run("r3", { status: "uncertain", reason: "sendUnknown", endedAt: at("2027-01-01T09:02:00Z") }),
 			run("r2", { status: "skipped", reason: "muted", sentAt: null }),
 			run("r1", { cause: "manual" }),
+			run("r0", { at: at("2027-01-01T06:30:00Z") }),
 		],
 	);
 	assert.equal(
@@ -119,6 +133,7 @@ it("shows the next run, the schedule and each run's outcome in words", async () 
 	assert.match(rows[0]!, /Unknown.*never sent again by itself/);
 	assert.match(rows[1]!, /Skipped.*muted/);
 	assert.match(rows[2]!, /Done.*by hand.*took 30 s/);
+	assert.match(rows[3]!, /Done.*sent 150 min late.*took 30 s/);
 	assert.deepEqual(page.errors, []);
 });
 
@@ -205,4 +220,111 @@ it("edits a one-time task on its time zone's clock, whatever offset it was writt
 		schedule: { kind: "once", at: "2027-07-01T10:00:00+02:00" },
 	});
 	assert.equal(draft.at, "2027-07-01T09:00");
+});
+
+/** A place with two sessions, `talk` and one the reader only looks at, and tasks above and in them, by session. */
+async function around(node: ReactNode) {
+	const session = SessionWorkspace.name;
+	const other = sessionOf(ids.workspace("s2"));
+	const theirs = ids.thing("t2", TaskKind) as TaskId;
+	const secret = ids.thing("t3", TaskKind) as TaskId;
+	const states: Record<string, TaskState | null> = {
+		[daily]: TASK,
+		[theirs]: { ...TASK, session: other },
+		[secret]: null,
+	};
+	const thing = (id: TaskId, name: string) => ({ thing: id, kind: TaskKind.name, name, ticks: ["read", "run"] });
+	page = await pageStandIns(
+		{
+			tree: {
+				workspace: pi,
+				kind: ids.kind("pi.things.pi"),
+				name: "Root",
+				role: "editor",
+				things: [thing(daily, "Daily digest"), thing(theirs, "Another's"), thing(secret, "Hidden")],
+				children: [
+					{
+						workspace: talk,
+						kind: session,
+						name: "Talk",
+						role: "editor",
+						makes: [TaskKind.name],
+					},
+					{ workspace: other, kind: session, name: "Only looked at", role: "viewer" },
+				],
+			},
+			serve: [
+				standIn(TaskKind, ({ self, thing }) => ({
+					task: () => standInValue(states[thing] ?? null).watch(self),
+					runs: () => standInValue<RunRow[]>([]).watch(self),
+					pause: async () => null,
+					resume: async () => null,
+					runNow: async () => ({ run: "r9" as RunRow["run"] }),
+					update: async () => null,
+				})),
+			],
+			builtIns: ["things", "transcript", "mentions", "preferences"],
+			facets: [{ name: "rcarmo.scheduler", facet: web }],
+			address: `/w/${pi}/${talk}`,
+		},
+		context,
+	);
+	page.render(node);
+	return page;
+}
+
+it("lists beside a session the tasks that send to it, from above too, and no other's", async () => {
+	const page = await around(
+		<SchedulesPane conversation={ROOT_CONVERSATION} route={undefined as never} session={talk} />,
+	);
+	const row = await page.screen.findByRole("link", { name: /Daily digest/ });
+	assert.match(row.textContent ?? "", /0 9 \* \* \*/);
+	assert.match(row.getAttribute("href") ?? "", new RegExp(`${daily}`));
+	assert.ok(page.screen.queryByText("Another's") === null);
+	assert.ok(page.screen.queryByText("Hidden") === null);
+	await page.user.click(await page.screen.findByRole("button", { name: "New scheduled task" }));
+	await page.screen.findByText("Write the prompt to send.");
+	assert.ok(page.screen.getByRole("button", { name: "Create" }).hasAttribute("disabled"));
+	fireEvent.change(page.screen.getByLabelText("Prompt"), { target: { value: "Go." } });
+	await waitFor(() => assert.ok(!page.screen.getByRole("button", { name: "Create" }).hasAttribute("disabled")));
+	assert.deepEqual(page.errors, []);
+});
+
+it("makes a task above sessions for one picked of those the reader may send to", async () => {
+	const states: MakeState<TaskInput>[] = [];
+	const page = await around(<TaskMake blocked={false} onState={(state) => void states.push(state)} workspace={pi} />);
+	const last = () => states.at(-1);
+	await waitFor(() => assert.deepEqual(last(), { kind: "missing", line: "Choose the session to send to." }));
+	await page.user.click(document.querySelector<HTMLElement>("[data-scheduler-session]")!);
+	const pick = await page.screen.findByText("Talk");
+	assert.ok(page.screen.queryByText("Only looked at") === null);
+	await page.user.click(pick);
+	await waitFor(() => assert.deepEqual(last(), { kind: "missing", line: "Write the prompt to send." }));
+	fireEvent.change(page.screen.getByLabelText("Prompt"), { target: { value: "Go." } });
+	await waitFor(() => assert.equal(last()?.kind, "ready"));
+	const made = last();
+	assert.ok(made?.kind === "ready" && made.input.session === talk && made.input.prompt === "Go.");
+	assert.deepEqual(page.errors, []);
+});
+
+it("draws a scheduled prompt as one, a link to its task while that can be found", async () => {
+	const entry = (task: TaskId) => ({
+		kind: "rcarmo.scheduler.prompt",
+		data: { task, run: "r1" as RunRow["run"], name: "Daily digest", prompt: "Sum up the day." },
+	});
+	const drawn = (task: TaskId) => (
+		<PromptEntry committed={undefined} conversation={ROOT_CONVERSATION} entry={entry(task)} session={talk} />
+	);
+	const page = await around(
+		<>
+			{drawn(daily)}
+			{drawn(ids.thing("gone", TaskKind) as TaskId)}
+		</>,
+	);
+	const link = await page.screen.findByRole("link", { name: "Scheduled prompt" });
+	assert.match(link.getAttribute("href") ?? "", new RegExp(`${daily}`));
+	assert.equal(page.screen.getAllByText("Scheduled prompt").length, 2);
+	assert.equal(page.screen.getAllByRole("link").length, 1);
+	assert.equal(page.screen.getAllByText("Sum up the day.").length, 2);
+	assert.deepEqual(page.errors, []);
 });

@@ -23,7 +23,7 @@ import {
 } from "@earendil-works/pi-roam/v1";
 import { ServerRuntime, thingServer } from "@earendil-works/pi-roam/v1/server";
 import { SessionRemoved } from "@earendil-works/pi-roam/v1/server/sessions";
-import { authorOf, checkHand, checkSession, openedSession } from "./access.ts";
+import { authorOf, checkHand, checkSession, maySetModel, openedSession } from "./access.ts";
 import { RUNS_KEPT, type RunId, type RunRow, type TaskChange, TaskKind, type TaskState } from "./contract.ts";
 import { serveEngine } from "./engine.ts";
 import { messages } from "./messages.ts";
@@ -95,7 +95,12 @@ export default defineFacet((host, self) => {
 					return self.derive([rows, seen()], ([{ rows }, task]) => (task === null ? NO_RUNS : rows));
 				},
 				update: (change, ctx) =>
-					write((record) => changed(record, change, caller, runtime.value.host, ctx), false, ctx),
+					write(
+						(record) => changed(record, change, caller, runtime.value.host, ctx),
+						// Paused by an edit as by Pause.
+						change.enabled === false,
+						ctx,
+					),
 				pause: (ctx) =>
 					write(
 						async (record) => {
@@ -158,7 +163,7 @@ export default defineFacet((host, self) => {
 				throw forbidden("scheduler: a scheduled run may not make scheduled tasks; change the ones there are", {
 					message: messages.message("scheduledRun"),
 				});
-			if (model !== undefined) await checkModel(record.state, ctx);
+			if (model !== undefined) await checkModel(author, record.state, ctx);
 			await store.create({ record }, ctx);
 		},
 		/** Its rows go with it; safe to repeat. */
@@ -201,7 +206,7 @@ async function changed(
 	const state: TaskState = { ...record.state, ...given };
 	await host.root(async (root) => {
 		await checkSession(caller, state.session, root);
-		if (state.model !== null) await checkModel(state, root);
+		if (state.model !== null) await checkModel(caller, state, root);
 	}, ctx);
 	const next = { ...record, state, author: caller };
 	// A form sends every field: only what it changed counts.
@@ -243,9 +248,17 @@ function scheduled<T>(read: () => T): T {
 	}
 }
 
-/** Refuses `state`'s model unless its session's agents are offered it, asked in `root` (the server's). */
-async function checkModel({ session, model }: TaskState, root: Ctx<PiRoamPrincipal>): Promise<void> {
-	if (model === null || (await offered(session, model, root))) return;
+/**
+ * Refuses `state`'s model unless `author` may change its session's model and the session's agents are offered it, asked
+ * in `root` (the server's).
+ */
+async function checkModel(author: Caller, { session, model }: TaskState, root: Ctx<PiRoamPrincipal>): Promise<void> {
+	if (model === null) return;
+	if (!(await maySetModel(author, session, root)))
+		throw forbidden(`scheduler: you may not change the model of session ${session}`, {
+			message: messages.message("noConfigure"),
+		});
+	if (await offered(session, model, root)) return;
 	throw invalid("args", `scheduler: model ${model.model} of ${model.provider} is not offered to session ${session}`, {
 		message: messages.message("modelNotOffered"),
 	});

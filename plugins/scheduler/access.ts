@@ -34,18 +34,33 @@ export function authorOf(source: Source): Caller {
  */
 export async function maySend(author: Caller, session: SessionId, root: Ctx<PiRoamPrincipal>): Promise<boolean> {
 	if (author.kind === "server") return true;
-	const callerKey = callerKeyOf(author);
 	if (author.kind === "agent") {
 		if (author.session === session) return true;
+		const callerKey = callerKeyOf(author);
 		const answer = await (await root.get(Things, {})).answerOf(
 			{ workspace: session, thing: session, callerKey },
 			root,
 		);
 		return answer?.ticks.includes("share") === true;
 	}
-	const access = await root.get(SessionAccess, { session, callerKey });
+	return holds(author, session, "send", root);
+}
+
+/** Whether `author` may change session `session`'s model now, as a task with a model of its own does for each run. */
+export async function maySetModel(author: Caller, session: SessionId, root: Ctx<PiRoamPrincipal>): Promise<boolean> {
+	return author.kind === "server" || holds(author, session, "configure", root);
+}
+
+/** Whether `party` holds `tick` on session `session`'s agents now. */
+async function holds(
+	party: Exclude<Caller, { readonly kind: "server" }>,
+	session: SessionId,
+	tick: "send" | "configure",
+	root: Ctx<PiRoamPrincipal>,
+): Promise<boolean> {
+	const access = await root.get(SessionAccess, { session, callerKey: callerKeyOf(party) });
 	try {
-		return (await until(access.answer, () => true, root))?.ticks.includes("send") === true;
+		return (await until(access.answer, () => true, root))?.ticks.includes(tick) === true;
 	} finally {
 		access.release();
 	}

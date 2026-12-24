@@ -17,7 +17,7 @@ import {
 } from "@earendil-works/pi-roam/v1";
 import { Things } from "@earendil-works/pi-roam/v1/server";
 import { SessionControl } from "@earendil-works/pi-roam/v1/sessions";
-import { maySend, placeNow } from "./access.ts";
+import { maySend, maySetModel, placeNow } from "./access.ts";
 import { type PromptData, type RunReason, ScheduledPrompt, type StopReason } from "./contract.ts";
 import { offered, overrideFor, putOn, sameModel, takeOff, working } from "./override.ts";
 import type { Lease, Override, RunMove, SchedulerStore, TaskRecord } from "./own.server.ts";
@@ -100,7 +100,8 @@ async function start(store: Store, lease: Lease, move: Move, root: Ctx<PiRoamPri
 	const place = await placeNow(session, root);
 	if (place === "gone") return end("failed", "sessionRemoved", "sessionRemoved");
 	if (place === "archived") return end("skipped", "sessionArchived");
-	if (!(await maySend(author, session, root))) return end("failed", "accessLost", "accessLost");
+	const may = (await maySend(author, session, root)) && (model === null || (await maySetModel(author, session, root)));
+	if (!may) return end("failed", "accessLost", "accessLost");
 	let override = lease.override;
 	if (override !== null && !sameModel(override.to, model)) {
 		// The task's model was changed while this run waited: the one it put on goes first.

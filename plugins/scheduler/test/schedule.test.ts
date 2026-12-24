@@ -59,6 +59,8 @@ describe("cron", () => {
 			"* * * 13 *",
 			"* * * * 8",
 			"*/0 * * * *",
+			"*/61 * * * *",
+			"0 */25 * * *",
 			"9-5 * * * *",
 			"1-2-3 * * * *",
 			"1/2/3 * * * *",
@@ -231,10 +233,10 @@ describe("quiet hours", () => {
 });
 
 it("refuses a time zone it doesn't know", () => {
-	assert.equal(
-		problem(() => planOf(cron("0 0 * * *"), "Mars/Olympus", null, 0)),
-		"badTimeZone",
-	);
+	const read = (zone: string) => problem(() => planOf(cron("0 0 * * *"), zone, null, 0));
+	for (const zone of ["Mars/Olympus", "EST", "+02:00", "utc", ""]) assert.equal(read(zone), "badTimeZone", zone);
+	for (const zone of ["UTC", "Asia/Kolkata", "America/Argentina/Buenos_Aires"])
+		assert.ok(planOf(cron("0 0 * * *"), zone, null, 0), zone);
 });
 
 it("keeps so long from now as the time it comes to, and any other time as it is written", () => {
