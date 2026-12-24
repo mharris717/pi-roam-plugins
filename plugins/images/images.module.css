@@ -1,0 +1,440 @@
+/*
+ * The Images pane: the gallery (its source, the folder's line, folders and tiles), the comparison (stage, wipe, loupes)
+ * and the mask editor (stage, brush, controls). One column that fits a narrow side pane and a phone; Elanor's tokens
+ * only.
+ */
+
+.pane {
+	container: images-pane / inline-size;
+	display: flex;
+	flex: 1 1 0;
+	flex-direction: column;
+	gap: var(--semantic-dimension-space-gap-small);
+	min-block-size: 0;
+	min-inline-size: 0;
+}
+
+.gallery,
+.view {
+	display: flex;
+	flex: 1 1 0;
+	flex-direction: column;
+	gap: var(--semantic-dimension-space-gap-small);
+	min-block-size: 0;
+	min-inline-size: 0;
+}
+
+.gallery[hidden] {
+	display: none;
+}
+
+.note,
+.hint {
+	color: var(--semantic-color-text-secondary);
+}
+
+.hint {
+	font: var(--semantic-typography-ui-secondary);
+}
+
+.srOnly {
+	position: absolute;
+	inline-size: 1px;
+	block-size: 1px;
+	overflow: hidden;
+	clip-path: inset(50%);
+	white-space: nowrap;
+}
+
+.head {
+	display: flex;
+	flex: none;
+	align-items: center;
+	gap: var(--semantic-dimension-space-gap-small);
+	min-inline-size: 0;
+}
+
+.headEnd {
+	margin-inline-start: auto;
+}
+
+.headName {
+	overflow: hidden;
+	min-inline-size: 0;
+	color: var(--semantic-color-text-primary);
+	font: var(--semantic-typography-ui-primary);
+	text-overflow: ellipsis;
+	white-space: nowrap;
+}
+
+.folderLine {
+	display: flex;
+	flex: none;
+	align-items: center;
+	gap: var(--semantic-dimension-space-gap-x-small);
+}
+
+/* The end of a long path says where this is: the start is cut. */
+.path {
+	flex: 1 1 0;
+	overflow: hidden;
+	min-inline-size: 0;
+	color: var(--semantic-color-text-secondary);
+	direction: rtl;
+	font: var(--semantic-typography-code-secondary);
+	text-align: left;
+	text-overflow: ellipsis;
+	white-space: nowrap;
+}
+
+.toolButton {
+	min-inline-size: var(--semantic-dimension-size-medium);
+	min-block-size: var(--semantic-dimension-size-medium);
+}
+
+.scroller,
+.viewBody {
+	display: flex;
+	flex: 1 1 0;
+	flex-direction: column;
+	gap: var(--semantic-dimension-space-gap-medium);
+	min-block-size: 0;
+	overflow-y: auto;
+	/* Room for the focus rings of what touches the edge. */
+	padding: var(--semantic-dimension-border-width-focus-halo);
+}
+
+.failure {
+	display: flex;
+	flex-direction: column;
+	align-items: start;
+	gap: var(--semantic-dimension-space-gap-small);
+}
+
+.folders {
+	display: flex;
+	flex-wrap: wrap;
+	gap: var(--semantic-dimension-space-gap-x-small);
+	margin: 0;
+	padding: 0;
+	list-style: none;
+}
+
+.folder {
+	max-inline-size: 14rem;
+}
+
+.folderName {
+	overflow: hidden;
+	text-overflow: ellipsis;
+	white-space: nowrap;
+}
+
+.empty {
+	display: flex;
+	flex-direction: column;
+	align-items: center;
+	gap: var(--semantic-dimension-space-gap-x-small);
+	padding-block: var(--semantic-dimension-space-padding-xxx-large);
+	color: var(--semantic-color-text-secondary);
+	text-align: center;
+}
+
+.tiles {
+	display: grid;
+	grid-template-columns: repeat(auto-fill, minmax(8.5rem, 1fr));
+	gap: var(--semantic-dimension-space-gap-small);
+	margin: 0;
+	padding: 0;
+	list-style: none;
+}
+
+.tiles > li {
+	min-inline-size: 0;
+}
+
+.tile {
+	display: flex;
+	flex-direction: column;
+	gap: var(--semantic-dimension-space-gap-xx-small);
+	inline-size: 100%;
+	padding: var(--semantic-dimension-space-padding-x-small);
+	border: var(--semantic-dimension-border-width-medium) solid transparent;
+	border-radius: var(--semantic-dimension-radius-medium);
+	background: none;
+	color: var(--semantic-color-text-primary);
+	cursor: pointer;
+	font: var(--semantic-typography-ui-secondary);
+	text-align: start;
+}
+
+.tile:hover {
+	background: var(--semantic-color-background-fill-ghost-neutral-hover);
+}
+
+.tile:focus-visible,
+.stage:focus-visible,
+.mask:focus-visible,
+.range:focus-visible {
+	outline: var(--semantic-dimension-border-width-focus-ring) solid var(--semantic-color-focus-ring);
+	outline-offset: 0;
+}
+
+.tile[aria-pressed="true"] {
+	border-color: var(--semantic-color-border-information);
+	background: var(--semantic-color-background-fill-secondary-information);
+}
+
+/* A checkerboard behind what is transparent, faint enough for either theme. */
+.thumb,
+.stage,
+.lens {
+	background:
+		repeating-conic-gradient(var(--semantic-color-background-fill-ghost-neutral-active) 0 25%, transparent 0 50%) 0 0
+		/ 1rem 1rem var(--semantic-color-background-surface);
+}
+
+.thumb {
+	position: relative;
+	display: grid;
+	overflow: hidden;
+	inline-size: 100%;
+	aspect-ratio: 4 / 3;
+	border-radius: var(--semantic-dimension-radius-small);
+	place-items: center;
+}
+
+.thumb img {
+	position: absolute;
+	inset: 0;
+	inline-size: 100%;
+	block-size: 100%;
+	object-fit: contain;
+}
+
+.thumbNote {
+	padding: var(--semantic-dimension-space-padding-x-small);
+	color: var(--semantic-color-text-secondary);
+	text-align: center;
+}
+
+.badge {
+	position: absolute;
+	inset-block-start: var(--semantic-dimension-space-padding-x-small);
+	inset-inline-end: var(--semantic-dimension-space-padding-x-small);
+	min-inline-size: 1.5em;
+	border-radius: var(--semantic-dimension-radius-full);
+	background: var(--semantic-color-text-primary);
+	color: var(--semantic-color-background-canvas);
+	line-height: 1.5;
+	text-align: center;
+}
+
+.tileName {
+	overflow: hidden;
+	text-overflow: ellipsis;
+	white-space: nowrap;
+}
+
+.actions {
+	display: flex;
+	flex: none;
+	flex-wrap: wrap;
+	align-items: center;
+	justify-content: space-between;
+	gap: var(--semantic-dimension-space-gap-small);
+	min-block-size: var(--semantic-dimension-size-x-large);
+}
+
+.actions > :first-child {
+	flex: 1 1 10rem;
+	min-inline-size: 0;
+}
+
+.range {
+	flex: none;
+	margin: 0;
+	accent-color: var(--semantic-color-text-primary);
+}
+
+.buttons,
+.controls {
+	display: flex;
+	flex-wrap: wrap;
+	align-items: center;
+	gap: var(--semantic-dimension-space-gap-x-small);
+}
+
+.controls {
+	gap: var(--semantic-dimension-space-gap-small);
+}
+
+.controls > .range {
+	flex: 1 1 6rem;
+	max-inline-size: 12rem;
+}
+
+/* The picture as large as the pane is wide, and never taller than leaves room for what is under it. */
+.stageBox {
+	display: flex;
+	flex: none;
+	justify-content: center;
+}
+
+.stage {
+	position: relative;
+	overflow: hidden;
+	inline-size: min(100%, 55dvh * var(--ratio));
+	aspect-ratio: var(--ratio);
+	border-radius: var(--semantic-dimension-radius-small);
+	cursor: crosshair;
+	touch-action: none;
+	user-select: none;
+}
+
+.layer,
+.mask {
+	position: absolute;
+	inset: 0;
+	inline-size: 100%;
+	block-size: 100%;
+}
+
+.over {
+	clip-path: inset(0 0 0 var(--wipe));
+}
+
+.wipeLine {
+	position: absolute;
+	inset-block: 0;
+	inset-inline-start: var(--wipe);
+	inline-size: 2px;
+	margin-inline-start: -1px;
+	background: var(--semantic-color-background-canvas);
+	box-shadow: 0 0 0 1px var(--semantic-color-text-primary);
+	pointer-events: none;
+}
+
+.loupeFrame,
+.box,
+.brush {
+	position: absolute;
+	border: 1px solid var(--semantic-color-background-canvas);
+	outline: 1px solid var(--semantic-color-text-primary);
+	pointer-events: none;
+}
+
+.brush {
+	aspect-ratio: 1;
+	border-radius: 50%;
+	transform: translate(-50%, -50%);
+}
+
+.mark {
+	position: absolute;
+	inset-block-start: var(--semantic-dimension-space-padding-x-small);
+	min-inline-size: 1.6em;
+	border-radius: var(--semantic-dimension-radius-small);
+	background: var(--semantic-color-text-primary);
+	color: var(--semantic-color-background-canvas);
+	font: var(--semantic-typography-ui-secondary);
+	text-align: center;
+	pointer-events: none;
+}
+
+.markFirst {
+	inset-inline-end: var(--semantic-dimension-space-padding-x-small);
+}
+
+.markSecond {
+	inset-inline-start: var(--semantic-dimension-space-padding-x-small);
+}
+
+.mask {
+	color: var(--semantic-color-text-negative);
+	cursor: crosshair;
+	opacity: 0.55;
+	touch-action: none;
+}
+
+.loupes {
+	display: grid;
+	grid-template-columns: repeat(2, minmax(0, 15rem));
+	justify-content: center;
+	gap: var(--semantic-dimension-space-gap-small);
+}
+
+.loupe {
+	display: flex;
+	flex-direction: column;
+	gap: var(--semantic-dimension-space-gap-xx-small);
+	min-inline-size: 0;
+	margin: 0;
+}
+
+.lens {
+	position: relative;
+	overflow: hidden;
+	aspect-ratio: 1;
+	border-radius: var(--semantic-dimension-radius-small);
+	box-shadow: inset 0 0 0 1px var(--semantic-color-border-primary);
+}
+
+.lens img {
+	position: absolute;
+	inset-block-start: 50%;
+	left: 50%;
+	max-inline-size: none;
+	image-rendering: pixelated;
+}
+
+.caption {
+	display: flex;
+	align-items: baseline;
+	gap: var(--semantic-dimension-space-gap-x-small);
+	color: var(--semantic-color-text-secondary);
+	font: var(--semantic-typography-ui-secondary);
+}
+
+.captionMark {
+	color: var(--semantic-color-text-primary);
+}
+
+.captionName {
+	flex: 1 1 0;
+	overflow: hidden;
+	min-inline-size: 0;
+	text-overflow: ellipsis;
+	white-space: nowrap;
+}
+
+.captionSize {
+	flex: none;
+	font-variant-numeric: tabular-nums;
+}
+
+@container images-pane (width < 24rem) {
+	.tiles {
+		grid-template-columns: repeat(2, minmax(0, 1fr));
+	}
+
+	.captionSize {
+		display: none;
+	}
+}
+
+@media (width < 48rem) {
+	/* A phone's pane reaches the screen's edges. */
+	.pane {
+		padding: var(--semantic-dimension-space-padding-x-small) var(--semantic-dimension-space-padding-small);
+	}
+
+	.toolButton {
+		min-inline-size: var(--semantic-dimension-size-x-large);
+		min-block-size: var(--semantic-dimension-size-x-large);
+	}
+
+	.stage {
+		inline-size: min(100%, 45dvh * var(--ratio));
+	}
+}
