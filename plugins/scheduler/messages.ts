@@ -24,6 +24,7 @@ export const messages = schedulerPlugin.messages({
 		view: "Schedule",
 		loading: "Loading…",
 		noAccess: "You may not see this task.",
+		hiddenTask: "This task sends to a session you can't open. Its prompt and its runs show to who can.",
 		readOnly: "You can see this task. Running or changing it needs a higher role here.",
 
 		nextHeading: "Next run",

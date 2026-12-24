@@ -137,6 +137,12 @@ export const TaskState = obj({
 /** A task as it is now (see `TaskState`). */
 export type TaskState = Static<typeof TaskState>;
 
+/** What a caller reads of a task: `null` for who neither edits it nor may open the session it sends to. */
+export const ShownTask = union([TaskState, nul()]);
+
+/** What a caller reads of a task (see `ShownTask`). */
+export type ShownTask = Static<typeof ShownTask>;
+
 /** A run's id, made with the run. */
 export type RunId = string & { readonly "~scheduler": "run" };
 
@@ -193,14 +199,15 @@ export type RunRow = Static<typeof RunRow>;
 
 /**
  * A scheduled task. Read sees it and its runs. Run (Participant) pauses it, resumes it and runs it now, which sends the
- * prompt as set up. Edit (Editor) changes what it sends, where and when: who edits it answers for it, and must be let
+ * prompt as set up. Both reach everyone below the task's place, so they count only for who may also open its session
+ * (`task` is `null` and `runs` empty otherwise) and send to it (refused otherwise). Edit (Editor) changes what it sends, where and when: who edits it answers for it, and must be let
  * in to send to its session.
  */
 export const TaskKind = schedulerPlugin.thing("task", {
 	version: 1,
 	make: { atLeast: editor },
 	input: TaskInput,
-	state: { task: TaskState, runs: arr(RunRow, { max: RUNS_KEPT * 2 }) },
+	state: { task: ShownTask, runs: arr(RunRow, { max: RUNS_KEPT * 2 }) },
 	methods: {
 		/** Changes the task (see `TaskChange`), by the caller, who answers for it from then on. */
 		update: method(TaskChange),

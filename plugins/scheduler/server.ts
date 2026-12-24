@@ -23,12 +23,12 @@ import {
 } from "@earendil-works/pi-roam/v1";
 import { ServerRuntime, thingServer } from "@earendil-works/pi-roam/v1/server";
 import { SessionRemoved } from "@earendil-works/pi-roam/v1/server/sessions";
-import { authorOf, checkSession } from "./access.ts";
-import { RUNS_KEPT, type RunId, type TaskChange, TaskKind, type TaskState } from "./contract.ts";
+import { authorOf, checkHand, checkSession, openedSession } from "./access.ts";
+import { RUNS_KEPT, type RunId, type RunRow, type TaskChange, TaskKind, type TaskState } from "./contract.ts";
 import { serveEngine } from "./engine.ts";
 import { messages } from "./messages.ts";
 import { offered } from "./override.ts";
-import { SchedulerStore, type TaskRecord } from "./own.server.ts";
+import { SchedulerStore, type TaskRecord, TaskSession } from "./own.server.ts";
 import { RunReports } from "./own.ts";
 import { nextRun, planOf, ScheduleError, settledAt } from "./schedule.ts";
 import { serveStore } from "./store.ts";
@@ -40,8 +40,18 @@ export default defineFacet((host, self) => {
 	self.contribute(SessionRemoved, async (session, ctx) => {
 		await (await ctx.get(SchedulerStore, {})).sessionGone({ session, now: epochNow() }, ctx);
 	});
+	host.serve(TaskSession, ({ task }, self) => {
+		const row = self.liveQuery(self.get(SchedulerStore, {}).tasks.one, { task }, { first: 1 });
+		let session = NO_TASK.session;
+		return {
+			session: self.derive([row], ([{ rows }]) => {
+				session = rows[0]?.session ?? session;
+				return session;
+			}),
+		};
+	});
 	thingServer(host, TaskKind, {
-		implement: ({ thing, caller, self }) => {
+		implement: ({ thing, caller, granted, self }) => {
 			const store = self.get(SchedulerStore, {});
 			const runtime = self.registry(ServerRuntime);
 			/**
@@ -59,32 +69,57 @@ export default defineFacet((host, self) => {
 					if (await store.save({ record: await change(record), drop }, ctx)) return null;
 				}
 			};
+			const edits = granted.has("edit");
+			const asServer = <T>(fn: (root: Ctx<PiRoamPrincipal>) => Promise<T>, ctx: Ctx<PiRoamPrincipal>) =>
+				runtime.value.host.root(fn, ctx);
+			/**
+			 * The task as the caller sees it (`NO_TASK` before its row is read): `null` for who neither edits it nor may
+			 * open its session. Its row goes with the thing, right before its page does: shown as it was.
+			 */
+			const seen = () => {
+				const row = self.liveQuery(store.tasks.one, { task: thing }, { first: 1 });
+				const opened =
+					edits || caller.kind === "server"
+						? constant(null)
+						: openedSession(caller, thing, self, () => runtime.value.host);
+				let shown = NO_TASK;
+				return self.derive([row, opened], ([{ rows }, at]) => {
+					shown = rows[0] ?? shown;
+					return at === null || at === shown.session ? shown : null;
+				});
+			};
 			return {
-				task: () => {
-					const rows = self.liveQuery(store.tasks.one, { task: thing }, { first: 1 });
-					let shown = NO_TASK;
-					return self.derive([rows], ([{ rows }]) => {
-						// Its row goes with the thing, right before its page does: shown as it was.
-						shown = rows[0] ?? shown;
-						return shown;
-					});
-				},
+				task: seen,
 				runs: () => {
 					const rows = self.liveQuery(store.runs.ofTask, { task: thing }, { first: RUNS_KEPT });
-					return self.derive([rows], ([{ rows }]) => rows);
+					return self.derive([rows, seen()], ([{ rows }, task]) => (task === null ? NO_RUNS : rows));
 				},
 				update: (change, ctx) =>
 					write((record) => changed(record, change, caller, runtime.value.host, ctx), false, ctx),
 				pause: (ctx) =>
 					write(
-						// A task that stopped by itself keeps saying why.
-						(record) => ({ ...record, state: { ...record.state, enabled: false, nextAt: null } }),
+						async (record) => {
+							// Its editors may always stop it, wherever it sends.
+							if (!edits) await asServer((root) => checkHand(caller, record.state.session, edits, root), ctx);
+							// A task that stopped by itself keeps saying why.
+							return { ...record, state: { ...record.state, enabled: false, nextAt: null } };
+						},
 						true,
 						ctx,
 					),
 				resume: (ctx) =>
-					write((record) => timed({ ...record, state: { ...record.state, enabled: true } }), false, ctx),
+					write(
+						async (record) => {
+							await asServer((root) => checkHand(caller, record.state.session, edits, root), ctx);
+							return timed({ ...record, state: { ...record.state, enabled: true } });
+						},
+						false,
+						ctx,
+					),
 				runNow: async (_none, ctx) => {
+					const record = await store.read({ task: thing }, ctx);
+					if (record === null) throw gone(thing);
+					await asServer((root) => checkHand(caller, record.state.session, edits, root), ctx);
 					const run = uuidv7() as RunId;
 					const made = await store.runNow({ task: thing, run, now: epochNow() }, ctx);
 					if (made === "gone") throw gone(thing);
@@ -132,6 +167,9 @@ export default defineFacet((host, self) => {
 		},
 	});
 });
+
+/** The run log of a task whose session the caller may not open. */
+const NO_RUNS: RunRow[] = [];
 
 /** What a task's page shows before its row is read. */
 const NO_TASK: TaskState = {

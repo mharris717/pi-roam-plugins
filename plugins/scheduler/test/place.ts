@@ -69,6 +69,8 @@ export type Place = {
 	): Promise<T>;
 	/** Runs task `task` by hand, as the owner; the run. */
 	runNow(task: TaskId): Promise<RunId>;
+	/** What `session`'s main transcript holds, the oldest first. */
+	entries(session: SessionId): Promise<readonly EntryRecord[]>;
 	/** The runs whose prompts `session`'s transcript holds, the oldest first. */
 	prompts(session: SessionId): Promise<readonly RunId[]>;
 	/** Waits until task `task`'s newest run is as `match` says; its runs then. */
@@ -126,24 +128,32 @@ export async function place(script: Parameters<typeof testModelProvider>[1]["scr
 			}),
 		held: (who, task, read) => made.as(who, async (ctx) => read(await hold(ctx, home, task), ctx)),
 		runNow: (task) => made.held(owner, task, async (ref, ctx) => (await ref.runNow!({}, ctx)).run),
-		prompts: (session) =>
+		entries: (session) =>
 			made.as(owner, async (ctx) => {
 				const things = await ctx.get(ThingsList, { workspace: session, kind: AgentKind.name, from: "" });
 				const { rows } = await until(things.list, (list) => list.rows.length > 0, ctx);
 				const agent = await ctx.get(AgentKind.contract, { workspace: session, thing: idOf(AgentKind, rows[0]!)! });
 				const conversation = (await until(agent.main, (key) => key !== null, ctx))!;
 				const read = withTicks(await ctx.get(AgentConversation, { session, conversation }), "read")!;
-				const { items } = await read.entries({ limit: 100, order: "ascending" }, ctx);
-				return (items as EntryRecord[])
-					.filter(({ kind }) => kind === ScheduledPrompt.kind)
-					.map((entry) => (drawnInput(entry)!.data as PromptData).run);
+				return (await read.entries({ limit: 100, order: "ascending" }, ctx)).items as EntryRecord[];
 			}),
+		prompts: async (session) =>
+			(await made.entries(session))
+				.filter(({ kind }) => kind === ScheduledPrompt.kind)
+				.map((entry) => (drawnInput(entry)!.data as PromptData).run),
 		runs: (task, match) =>
 			made.asServer(async (ctx) =>
 				until((await hold(ctx, home, task)).runs!, (rows) => match(rows[0], rows), within("the runs", ctx)),
 			),
 		state: (task, match) =>
-			made.asServer(async (ctx) => until((await hold(ctx, home, task)).task!, match, within("the task", ctx))),
+			made.asServer(async (ctx) => {
+				const shown = await until(
+					(await hold(ctx, home, task)).task!,
+					(state) => state !== null && match(state),
+					within("the task", ctx),
+				);
+				return shown!;
+			}),
 		restart: async () => {
 			made.server = await made.server.restart(context);
 		},

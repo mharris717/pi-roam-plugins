@@ -143,3 +143,71 @@ it("lets a viewer read a task, a participant run it, and only an editor change o
 	assert.deepEqual(await ticksOf("editor"), ["read", "run", "edit", "make"]);
 	assert.equal((await p.state(task, () => true)).enabled, true);
 });
+
+/** A task above two sessions that sends to `there`, and what someone let in to `here` alone gets of it. */
+async function above(script?: Parameters<typeof place>[0]) {
+	p = await place(script);
+	const here = await p.session("Here");
+	const there = await p.session("There");
+	const task = await p.task(p.owner, "Private work", { session: there, prompt: "The secret plan." });
+	return { here, there, task };
+}
+
+it("keeps a task from who is let in to another session only: its prompt, its runs, and a hand on it", async () => {
+	const { here, there, task } = await above(["Ran."]);
+	await p.runNow(task);
+	await p.runs(task, (newest) => newest?.status === "done");
+	const pat = await person(p.server, { name: "Pat", in: [here], role: "participant" }, context);
+	const asPat = <T>(fn: (run: PatsTask, ctx: Ctx<PiRoamPrincipal>) => Promise<T>) =>
+		p.as(pat, async (ctx) =>
+			fn(withTicks(await ctx.get(TaskKind.contract, { workspace: here, thing: task }), "run")!, ctx),
+		);
+	await asPat(async (held, ctx) => {
+		assert.equal(await until(held.task, () => true, ctx), null);
+		assert.deepEqual(await until(held.runs, () => true, ctx), []);
+		await assert.rejects(held.runNow({}, ctx), /may not send/);
+		await assert.rejects(held.pause(ctx), /may not send/);
+		await assert.rejects(held.resume(ctx), /may not send/);
+		// Let in there too: shown while it is open, and theirs to run; hidden again once that is taken back.
+		const role = async (as: "participant" | "none") =>
+			p.as(p.owner, async (own) => {
+				const at = withTicks(await own.get(Workspace, { workspace: there }), "share")!;
+				await at.setRole({ party: { kind: "person", person: pat.person }, role: as }, own);
+			});
+		await role("participant");
+		assert.equal((await until(held.task, (state) => state !== null, ctx))!.prompt, "The secret plan.");
+		assert.equal((await until(held.runs, (runs) => runs.length > 0, ctx)).length, 1);
+		await held.pause(ctx);
+		await held.resume(ctx);
+		await role("none");
+		await until(held.task, (state) => state === null, ctx);
+		await until(held.runs, (runs) => runs.length === 0, ctx);
+	});
+	assert.equal((await p.prompts(there)).length, 1);
+	assert.equal((await p.state(task, () => true)).enabled, true);
+});
+
+type PatsTask = WithTicks<typeof TaskKind.contract, ["run"]>;
+
+it("keeps a task from another session's agents, who find its name alone", async () => {
+	const code = `const tried = {};
+		const listed = await tools.rcarmo__scheduler__task__list({});
+		const { task, state } = listed.tasks.find(({ name }) => name === "Private work");
+		for (const tool of ["run_now", "pause", "resume"])
+			tried[tool] = await tools["rcarmo__scheduler__task__" + tool]({ task }).then(() => "let", (e) => String(e.message ?? e));
+		const { runs } = await tools.rcarmo__scheduler__task__runs({ task });
+		return JSON.stringify({ state, runs: runs.length, tried });`;
+	const { here, there, task } = await above([callAnswer("codemode", { code }), "Tried."]);
+	// A task of its own session's sets the agent to work.
+	const drive = await p.task(p.owner, "Drive", { session: here });
+	await p.runNow(drive);
+	await p.runs(drive, (newest) => newest?.status === "done");
+	const said = JSON.stringify(await p.entries(here)).replaceAll("\\", "");
+	assert.ok(!said.includes("The secret plan."), said);
+	assert.ok(!said.includes(there), said);
+	const refused = "scheduler: you may not send to this task's session";
+	const tried = JSON.stringify({ run_now: refused, pause: refused, resume: refused });
+	assert.ok(said.includes(`{"state":null,"runs":0,"tried":${tried}}`), said);
+	assert.deepEqual(await p.prompts(there), []);
+	assert.equal((await p.state(task, () => true)).enabled, true);
+});

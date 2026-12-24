@@ -137,3 +137,10 @@ export const SchedulerStore = schedulerPlugin.local("store", {
 		sessionGone: method(obj({ session: SessionId, now: EpochMs })),
 	},
 });
+
+/** The session task `task` sends to, live; the last one once the task is gone, `""` for a task never there. */
+export const TaskSession = schedulerPlugin.local("task-session", {
+	version: 1,
+	params: { task: TaskId },
+	members: { session: SessionId },
+});

@@ -49,8 +49,8 @@ export function SchedulesPane({ session }: SidePartProps<undefined>) {
 	const tasks = params.flatMap(({ thing }, index) => {
 		const hold = holds[index];
 		const row = rows.find((candidate) => candidate.thing === thing);
-		if (hold?.kind !== "ready" || row === undefined || hold.held.data.task.session !== session) return [];
-		return [{ thing, name: row.name, task: hold.held.data.task }];
+		const task = hold?.kind === "ready" ? hold.held.data.task : null;
+		return task === null || row === undefined || task.session !== session ? [] : [{ thing, name: row.name, task }];
 	});
 	const mayMake = place.kind === "ready" && place.held.data.makes.includes(TaskKind.name);
 	return (

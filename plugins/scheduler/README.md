@@ -49,9 +49,11 @@ A task is a thing: it lives in a session, a project or at the top, and its place
 
 | Tick | Role | What it allows |
 | --- | --- | --- |
-| Read | Viewer | See the task and its runs |
-| Pause and run | Participant | Pause, resume, and run now |
-| Edit | Editor | Change what it sends, where and when |
+| Read | Viewer | See the task and its runs, if they can open its session |
+| Pause and run | Participant | Pause, resume, and run now, if they can send to its session |
+| Edit | Editor | See it, pause it, and change what it sends, where and when |
+
+A task above a session is listed in every session below it, and people and agents who only have that session count as Participants of the task. So the role alone isn't enough. Someone who can't open the session a task sends to sees its name and nothing else, not the prompt or the runs. Someone who can't send there can't run, pause or resume it. An agent can do so for its own session, and for another only where it is Admin. The Editors of the task's own place always see it and can pause it.
 
 Whoever makes or edits a task answers for it and must be allowed to send to its session. That is checked again before every run, and the task stops once it no longer holds. An agent may schedule for its own session, and for another only where it is Admin.
 

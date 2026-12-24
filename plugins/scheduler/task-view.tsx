@@ -39,10 +39,21 @@ export function TaskScreen({ held, workspace, thing }: ThingViewProps<typeof Tas
 	const narrow = useNarrowViewport();
 	const asked = useMemo(() => ({ things: [thing], at: workspace }), [thing, workspace]);
 	const name = useTargetNames(asked).things.get(thing)?.name;
+	if (task === null)
+		return (
+			<div className={styles.screen} data-scheduler-hidden="">
+				{narrow ? null : (
+					<Heading level={1} size={3}>
+						{name ?? t("kindTitle")}
+					</Heading>
+				)}
+				<RowNote>{t("hiddenTask")}</RowNote>
+			</div>
+		);
 	if (editing && held.can.edit !== undefined)
 		return (
 			<div className={styles.screen}>
-				<TaskEdit held={held} onDone={() => setEditing(false)} workspace={workspace} />
+				<TaskEdit held={held} onDone={() => setEditing(false)} task={task} workspace={workspace} />
 			</div>
 		);
 	return (
@@ -57,7 +68,7 @@ export function TaskScreen({ held, workspace, thing }: ThingViewProps<typeof Tas
 				<p className={styles.nextTime} data-scheduler-next={task.nextAt ?? ""}>
 					{nextText(task, t)}
 				</p>
-				<TaskButtons held={held} onEdit={() => setEditing(true)} />
+				<TaskButtons held={held} onEdit={() => setEditing(true)} task={task} />
 			</section>
 			<TaskDetails task={task} />
 			<section className={styles.section}>
@@ -77,11 +88,19 @@ export function TaskScreen({ held, workspace, thing }: ThingViewProps<typeof Tas
 }
 
 /** Pause or Resume, Run now and Edit, each for who holds it. */
-function TaskButtons({ held, onEdit }: { readonly held: TaskHeld; readonly onEdit: () => void }) {
+function TaskButtons({
+	held,
+	task,
+	onEdit,
+}: {
+	readonly held: TaskHeld;
+	readonly task: TaskState;
+	readonly onEdit: () => void;
+}) {
 	const { t } = useMessages(messages);
 	const action = useAction(held);
 	const { run, edit } = held.can;
-	const { task, runs } = held.data;
+	const { runs } = held.data;
 	if (run === undefined && edit === undefined) return <RowNote>{t("readOnly")}</RowNote>;
 	const on = task.enabled && task.stopped === null;
 	const underWay = runs.some(({ endedAt }) => endedAt === null);
@@ -196,16 +215,18 @@ function Run({ run, timezone }: { readonly run: RunRow; readonly timezone: strin
 /** The task's fields, saved whole. */
 function TaskEdit({
 	held,
+	task,
 	workspace,
 	onDone,
 }: {
 	readonly held: TaskHeld;
+	readonly task: TaskState;
 	readonly workspace: WorkspaceId;
 	readonly onDone: () => void;
 }) {
 	const { t } = useMessages(messages);
 	const action = useAction(held);
-	const [draft, setDraft] = useState(() => draftOf(held.data.task));
+	const [draft, setDraft] = useState(() => draftOf(task));
 	const sessions = useSessions(workspace);
 	const reading = useReading(draft, sessions);
 	const save = async () => {

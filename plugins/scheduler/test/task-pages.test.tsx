@@ -54,12 +54,12 @@ afterEach(async () => {
 
 /** The task's screen for a holder of `ticks`; what was called on it. */
 async function screen(ticks: readonly string[], runs: readonly RunRow[] = [], refuse = false) {
-	const task = standInValue<TaskState>(TASK);
+	const task = standInValue<TaskState | null>(TASK);
 	const calls: string[] = [];
 	const changes: TaskChange[] = [];
 	const enabled = (on: boolean) => {
 		calls.push(on ? "resume" : "pause");
-		task.set({ ...task.value, enabled: on, nextAt: on ? TASK.nextAt : null });
+		task.set({ ...TASK, enabled: on, nextAt: on ? TASK.nextAt : null });
 		return null;
 	};
 	page = await pageStandIns(
@@ -86,7 +86,7 @@ async function screen(ticks: readonly string[], runs: readonly RunRow[] = [], re
 					},
 					update: async (change) => {
 						changes.push(change);
-						task.set({ ...task.value, prompt: change.prompt ?? task.value.prompt });
+						task.set({ ...TASK, prompt: change.prompt ?? TASK.prompt });
 						return null;
 					},
 				})),
@@ -99,7 +99,7 @@ async function screen(ticks: readonly string[], runs: readonly RunRow[] = [], re
 	);
 	page.render(<Page />);
 	await page.screen.findByText("Sum up the day.");
-	return { page, calls, changes };
+	return { page, calls, changes, hide: () => task.set(null) };
 }
 
 it("shows the next run, the schedule and each run's outcome in words", async () => {
@@ -135,6 +135,16 @@ it("gives each role its buttons: none to read, all but Edit to run", async () =>
 	assert.deepEqual(calls, ["runNow", "pause", "resume"]);
 	page.behavior.setTicks(daily, []);
 	await waitFor(() => assert.ok(page.screen.queryByText("Sum up the day.") === null));
+});
+
+it("shows only its name once its session may not be opened", async () => {
+	const { page, hide } = await screen(["read", "run"]);
+	hide();
+	await page.screen.findByText(/sends to a session you can't open/);
+	await page.screen.findByRole("heading", { name: "Daily digest" });
+	assert.ok(page.screen.queryByText("Sum up the day.") === null);
+	assert.ok(page.screen.queryByRole("button", { name: "Run now" }) === null);
+	assert.deepEqual(page.errors, []);
 });
 
 it("waits for a run under way before another, and says why one was refused", async () => {

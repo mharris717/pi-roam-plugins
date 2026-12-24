@@ -55,11 +55,11 @@ import {
 	type RunId,
 	RunRow,
 	ScheduledPrompt,
+	ShownTask,
 	TASK_FIELDS,
 	TaskChange,
 	TaskId,
 	TaskKind,
-	TaskState,
 } from "./contract.ts";
 import { RunReports } from "./own.ts";
 import { schedulerPlugin } from "./plugin.ts";
@@ -144,7 +144,8 @@ const INSTRUCTIONS = [
 	"A session at work on a scheduled run may not make tasks: it can change the ones there are. A task stops by itself " +
 		"(`stopped`) once its one time has passed, its session or its model is gone, its maker may no longer send there, or " +
 		`${FAILURES_MAX} runs in a row failed; resume it once that is put right.`,
-	"You may schedule prompts for your own session (the default), and for another only where you are Admin. The task " +
+	"You may schedule prompts for your own session (the default), and for another only where you are Admin; run, " +
+		"pause and resume follow the same rule, but you may pause any task you may edit. The task " +
 		"itself is a thing: made in your session by default, so it goes when the session is removed.",
 	"A run ends `done` (answered), `failed`, `stopped`, `skipped` (not sent: `reason` says why) or `uncertain`: whether it " +
 		"arrived or finished is unknown (the server or the session's worker stopped meanwhile). An uncertain run is never " +
@@ -152,7 +153,7 @@ const INSTRUCTIONS = [
 ].join("\n");
 
 /** A task as `list` answers it: its id, its name, the place it lives at when that is above, and its state. */
-const ListedTask = obj({ task: TaskId, name: str(), from: opt(WorkspaceId), state: union([TaskState, nul()]) });
+const ListedTask = obj({ task: TaskId, name: str(), from: opt(WorkspaceId), state: ShownTask });
 
 /** `list`: the tasks in the session or at a place, and those from above it. */
 function list() {
@@ -161,7 +162,7 @@ function list() {
 		description:
 			`Lists the scheduled tasks in your session, or in a place (${WORKSPACE_FROM}), and those from above it ` +
 			"(`from`: the place they live at), each with its schedule and its next run (`nextAt`, epoch milliseconds; " +
-			"`state` null: you may not read it).",
+			"`state` null: you may not read it, or not open the session it sends to).",
 		parameters: obj({ workspace: opt(WorkspaceId) }),
 		structuredOutputSchema: obj({ tasks: arr(ListedTask) }),
 		replay: "safe",
@@ -186,7 +187,7 @@ function list() {
 }
 
 /** Task `task`'s state as the agents read it at `at`; `null` without Read. */
-async function stateAt(at: WorkspaceId, task: TaskId, ctx: Ctx<PiRoamPrincipal>): Promise<TaskState | null> {
+async function stateAt(at: WorkspaceId, task: TaskId, ctx: Ctx<PiRoamPrincipal>): Promise<ShownTask> {
 	const read = withTicks(await ctx.get(TaskKind.contract, { workspace: at, thing: task }), "read");
 	if (read === undefined) return null;
 	const state = await read.task.watch(ctx);
@@ -270,7 +271,7 @@ function resume() {
 					await held.resume(ctx);
 					const state = await held.task.watch(ctx);
 					await state.stop();
-					return state.value.nextAt;
+					return state.value?.nextAt ?? null;
 				}, context),
 			}),
 	});
@@ -298,7 +299,8 @@ function runs() {
 		name: "runs",
 		description:
 			`A task's newest runs (${TASK_FROM}), the newest first: when each was due, its status and why, when it was ` +
-			"sent and when it ended (epoch milliseconds). What an agent answered is in the run's session.",
+			"sent and when it ended (epoch milliseconds); none when you may not open its session. What an agent answered is " +
+			"in the run's session.",
 		parameters: obj({ task: TaskId, limit: opt(int({ min: 1, max: 50 })) }),
 		structuredOutputSchema: obj({ runs: arr(RunRow) }),
 		replay: "safe",
