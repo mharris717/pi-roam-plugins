@@ -253,3 +253,29 @@ it("sets a session's model only for who may change it themselves, asked again be
 });
 
 type AnnsTask = WithTicks<typeof TaskKind.contract, ["edit", "run"]>;
+
+it("keeps running while the role of someone watching a task changes", async () => {
+	const { here, there, task } = await above();
+	const pat = await person(p.server, { name: "Pat", in: [here], role: "viewer" }, context);
+	const role = (workspace: typeof here, as: "viewer" | "participant" | "none") =>
+		p.as(p.owner, async (ctx) => {
+			const at = withTicks(await ctx.get(Workspace, { workspace }), "share")!;
+			await at.setRole({ party: { kind: "person", person: pat.person }, role: as }, ctx);
+		});
+	await p.as(pat, async (ctx) => {
+		const ref = await ctx.get(TaskKind.contract, { workspace: here, thing: task });
+		const held = withTicks(ref, "read")!;
+		const seen = await held.task.watch(ctx);
+		seen.start(async () => {});
+		// Each change readmits the object being watched, and with it whatever it follows.
+		for (const as of ["participant", "viewer", "participant"] as const) {
+			await role(here, as);
+			await until(ref.state, () => (withTicks(ref, "run") !== undefined) === (as === "participant"), ctx);
+			await new Promise((resolve) => setTimeout(resolve, 300));
+		}
+		await role(there, "viewer");
+		await until(held.task, (state) => state?.prompt === "The secret plan.", ctx);
+		await seen.stop();
+	});
+	assert.equal((await p.state(task, () => true)).enabled, true);
+});

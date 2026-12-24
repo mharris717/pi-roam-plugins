@@ -6,6 +6,7 @@ import { isDeepStrictEqual } from "node:util";
 import {
 	type Admit,
 	allow,
+	BACKGROUND_CONTEXT,
 	type Caller,
 	type Ctx,
 	constant,
@@ -15,7 +16,6 @@ import {
 	epochNow,
 	type FacetHost,
 	forbidden,
-	type Host,
 	invalid,
 	type PiRoamPrincipal,
 	type SessionId,
@@ -70,8 +70,12 @@ export default defineFacet((host, self) => {
 				}
 			};
 			const edits = granted.has("edit");
-			const asServer = <T>(fn: (root: Ctx<PiRoamPrincipal>) => Promise<T>, ctx: Ctx<PiRoamPrincipal>) =>
-				runtime.value.host.root(fn, ctx);
+			/**
+			 * `fn` as the server, to its end whatever becomes of the call: the host ends a call's context inside a commit
+			 * when the caller's role moves, and what `fn` holds can't be let go there.
+			 */
+			const asServer = <T>(fn: (root: Ctx<PiRoamPrincipal>) => Promise<T>) =>
+				runtime.value.host.root(fn, BACKGROUND_CONTEXT);
 			/**
 			 * The task as the caller sees it (`NO_TASK` before its row is read): `null` for who neither edits it nor may
 			 * open its session. Its row goes with the thing, right before its page does: shown as it was.
@@ -96,7 +100,7 @@ export default defineFacet((host, self) => {
 				},
 				update: (change, ctx) =>
 					write(
-						(record) => changed(record, change, caller, runtime.value.host, ctx),
+						(record) => changed(record, change, caller, asServer),
 						// Paused by an edit as by Pause.
 						change.enabled === false,
 						ctx,
@@ -105,7 +109,7 @@ export default defineFacet((host, self) => {
 					write(
 						async (record) => {
 							// Its editors may always stop it, wherever it sends.
-							if (!edits) await asServer((root) => checkHand(caller, record.state.session, edits, root), ctx);
+							if (!edits) await asServer((root) => checkHand(caller, record.state.session, edits, root));
 							// A task that stopped by itself keeps saying why.
 							return { ...record, state: { ...record.state, enabled: false, nextAt: null } };
 						},
@@ -115,7 +119,7 @@ export default defineFacet((host, self) => {
 				resume: (ctx) =>
 					write(
 						async (record) => {
-							await asServer((root) => checkHand(caller, record.state.session, edits, root), ctx);
+							await asServer((root) => checkHand(caller, record.state.session, edits, root));
 							return timed({ ...record, state: { ...record.state, enabled: true } });
 						},
 						false,
@@ -124,7 +128,7 @@ export default defineFacet((host, self) => {
 				runNow: async (_none, ctx) => {
 					const record = await store.read({ task: thing }, ctx);
 					if (record === null) throw gone(thing);
-					await asServer((root) => checkHand(caller, record.state.session, edits, root), ctx);
+					await asServer((root) => checkHand(caller, record.state.session, edits, root));
 					const run = uuidv7() as RunId;
 					const made = await store.runNow({ task: thing, run, now: epochNow() }, ctx);
 					if (made === "gone") throw gone(thing);
@@ -198,16 +202,15 @@ async function changed(
 	record: TaskRecord,
 	change: TaskChange,
 	caller: Caller,
-	host: Pick<Host<PiRoamPrincipal>, "root">,
-	ctx: Ctx<PiRoamPrincipal>,
+	asServer: (check: (root: Ctx<PiRoamPrincipal>) => Promise<void>) => Promise<void>,
 ): Promise<TaskRecord> {
 	// What is left out stays: a key given as undefined too.
 	const given = Object.fromEntries(Object.entries(change).filter(([, value]) => value !== undefined)) as TaskChange;
 	const state: TaskState = { ...record.state, ...given };
-	await host.root(async (root) => {
+	await asServer(async (root) => {
 		await checkSession(caller, state.session, root);
 		if (state.model !== null) await checkModel(caller, state, root);
-	}, ctx);
+	});
 	const next = { ...record, state, author: caller };
 	// A form sends every field: only what it changed counts.
 	const differs = (...fields: readonly (keyof TaskChange)[]) =>

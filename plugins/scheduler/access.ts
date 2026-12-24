@@ -3,6 +3,7 @@
 // send, as roles change meanwhile.
 
 import {
+	BACKGROUND_CONTEXT,
 	type Caller,
 	type Ctx,
 	callerKeyOf,
@@ -78,11 +79,16 @@ export function openedSession(
 	host: () => Pick<Host<PiRoamPrincipal>, "root">,
 ): Watchable<SessionId | ""> {
 	return self.follow<SessionId | "">(async (observer, context) => {
-		const { context: lifetime, cancel } = withCancel(context);
+		// A lifetime of its own, ended a turn later: the host ends `context` inside a commit when the caller's role
+		// moves, and what the look-up holds can't be let go there (it throws where nothing catches it).
+		const { context: lifetime, cancel } = withCancel(BACKGROUND_CONTEXT);
+		const end = () => void setImmediate(cancel);
+		if (context.abortSignal?.aborted === true) end();
+		else context.abortSignal?.addEventListener("abort", end, { once: true });
 		const first = Promise.withResolvers<SessionId | "">();
 		let last: SessionId | "" | undefined;
 		const say = (value: SessionId | "") => {
-			if (value === last) return;
+			if (value === last || context.abortSignal?.aborted === true) return;
 			if (last === undefined) first.resolve(value);
 			else observer.advance({ kind: "value", value, ops: [["r", value]], retired: false }, context);
 			last = value;
@@ -90,16 +96,16 @@ export function openedSession(
 		host()
 			.root((root) => openings(caller, task, say, root), lifetime)
 			.catch((error: unknown) => {
+				first.reject(error);
 				if (lifetime.abortSignal?.aborted === true) return;
 				// Unknown is not shown.
-				first.reject(error);
 				if (last !== undefined) say("");
 				reportError("scheduler: who may open a task's session was not followed", error, context);
 			});
 		try {
-			return { value: await first.promise, detach: cancel };
+			return { value: await first.promise, detach: end };
 		} catch (error) {
-			cancel();
+			end();
 			throw error;
 		}
 	});
