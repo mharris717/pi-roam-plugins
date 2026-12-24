@@ -13,7 +13,7 @@ Gives a session an objective and keeps its agent working on it, turn after turn,
 
 ## How it works
 
-The Pi Roam server keeps each goal, its limits and its count, and is the only one to change them. The session's worker starts a turn once the session is quiet, so it never talks over you or a subagent, and reports what the turn used. The agent reports its result with a checkpoint.
+The Pi Roam server keeps each goal, its limits and its count, and is the only one to change them. The session's worker starts a turn once the session is quiet, so it never talks over you or a subagent, and reports what the turn used. The agent reports its result with a checkpoint. The agent is told the goal in a message of its own, once and again when you change it, so the model provider's prompt cache stays in use.
 
 ```mermaid
 ---

@@ -9,7 +9,7 @@ import {
 	SessionParts,
 	sidePart,
 } from "@earendil-works/pi-roam/v1/web/transcript";
-import { GoalKind, GoalScreen, GoalTurn } from "./contract.ts";
+import { GoalKind, GoalScreen, GoalTold, GoalTurn } from "./contract.ts";
 import { GoalPane } from "./contract.web.ts";
 import { GOAL_READ, GoalScreenView } from "./goal-card.tsx";
 import { GoalMake } from "./goal-make.tsx";
@@ -47,6 +47,8 @@ export default defineFacet((_host, self) => {
 	]);
 	composerPart(self, { slot: "below", part: goalsPlugin.id("chip"), component: GoalChip });
 	entryRenderer(self, GoalTurn, TurnLine);
+	// The goal as the agent is told it: people have the pane.
+	entryRenderer(self, GoalTold, () => null);
 });
 
 /** A goal's turn in the transcript: which one it is, where the input it gave the agent would stand. */

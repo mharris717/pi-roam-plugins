@@ -1,8 +1,7 @@
-// What the model reads about a goal: the section that stands in its prompt while the goal is active, and the input each
-// turn starts with. The section never changes during a goal, so the provider's cache of the prompt holds; the numbers
-// that do change are in the turns.
+// What the model reads about a goal: what it is, told once and again when people change it (`goal-context.ts`), and the
+// input each turn starts with, which has the numbers that change.
 import { agentTool, epochNow } from "@earendil-works/pi-roam/v1";
-import { activeFor, GoalKind, type GoalView, MAX_STRIKES } from "./contract.ts";
+import { activeFor, GoalKind, type GoalStatus, type GoalView, MAX_STRIKES } from "./contract.ts";
 import { doneIn, openIn } from "./plan-checklist.ts";
 import type { PlanStep } from "./plan-contract.ts";
 
@@ -13,10 +12,10 @@ export const BLOCK = agentTool(GoalKind.name, "block");
 /** How many open plan steps a turn names. */
 const STEPS_SHOWN = 5;
 
-/** The prompt section of goal `goal`. */
-export function goalSection(goal: string, view: GoalView): string {
+/** What the agent is told of the active goal `goal`. The words depend on what people wrote alone. */
+export function goalBrief(goal: string, view: GoalView): string {
 	const lines = [
-		`This session works towards a goal (id \`${goal}\`). You are given turns until it is complete, a limit is used up, or ${MAX_STRIKES} turns in a row make no progress. Its tools take that id as \`goal\`. What people wrote:`,
+		`This session works towards a goal now (id \`${goal}\`). You are given turns until it is complete, a limit is used up, or ${MAX_STRIKES} turns in a row make no progress. Its tools take that id as \`goal\`. What people wrote:`,
 		`<objective>\n${escaped(view.objective)}\n</objective>`,
 	];
 	if (view.rubric !== "") lines.push(`<complete_when>\n${escaped(view.rubric)}\n</complete_when>`);
@@ -30,7 +29,24 @@ export function goalSection(goal: string, view: GoalView): string {
 			"Only people change the goal's limits, or resume or stop it.",
 		].join("\n"),
 	);
-	return lines.join("\n\n");
+	return `<goal>\n${lines.join("\n\n")}\n</goal>`;
+}
+
+/** Why a goal in each status takes no turns. */
+const OVER: Record<Exclude<GoalStatus, "active" | "paused">, string> = {
+	blocked: "is blocked until a person helps",
+	budget_limited: "has used up a limit",
+	complete: "is complete",
+	stopped: "was stopped",
+};
+
+/** What the agent is told once goal `goal` is active no longer (without a status: it was removed). */
+export function goalOver(goal: string, status: GoalStatus | undefined): string {
+	// Pause lets the turn under way end.
+	if (status === "paused")
+		return `<goal>\nPeople paused the goal \`${goal}\`. If you are in a turn of it, bring that to an end and report it with \`${CHECKPOINT}\`. Start nothing new for it.\n</goal>`;
+	const why = status === undefined || status === "active" ? "is gone" : OVER[status];
+	return `<goal>\nThe goal \`${goal}\` ${why}. Don't work on it or call its tools any more, unless a person asks you to.\n</goal>`;
 }
 
 /** The input of the turn `view` has just started. */

@@ -209,6 +209,9 @@ export const GoalId = str<GoalId>();
 /** A turn's input in the transcript: which one it is, and of how many (0: no turn limit). */
 export const GoalTurn = goalsPlugin.entry<{ readonly turn: number; readonly of: number }>("turn");
 
+/** What the agent was told of goal `goal`: what it is while `active`, or that it no longer is. */
+export const GoalTold = goalsPlugin.entry<{ readonly goal: GoalId; readonly active: boolean }>("told");
+
 /** Whether a goal in `status` may still go on (or is waiting to): a session has one at a time. */
 export function unfinished(status: GoalStatus): boolean {
 	return status !== "complete" && status !== "stopped";

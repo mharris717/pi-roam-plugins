@@ -27,11 +27,13 @@ import {
 } from "@earendil-works/pi-roam/v1/testing";
 import {
 	type AssistantMessage,
+	collapseSystemMessages,
 	type FauxResponseStep,
 	fauxAssistantMessage,
 	fauxText,
 	fauxToolCall,
 	LiveDoc,
+	type Message,
 	ROOT_CONVERSATION_ID,
 } from "@earendil-works/pi-roam/v1/worker";
 import { stopConversation } from "@earendil-works/pi-roam/v1/worker/sessions";
@@ -107,9 +109,17 @@ const goalWhen = (goal: GoalId, what: string, when: (goal: GoalView) => boolean)
 	steering(goal, (held, ctx) => until(held.goal, when, within(what, ctx)));
 
 const says = (text: string) => fauxAssistantMessage([fauxText(text)]);
-/** An answer whose script calls the goal tool `verb` with `args` (the goal read from the prompt at the call). */
-const calls = (verb: string, args: object) => () => {
-	const goal = /id `([^`]+)`/.exec(h.sections().get("session_goal") ?? "")?.[1];
+/** A request as the model gets it. */
+type Asked = { readonly messages: readonly Message[] };
+/** What request `asked` tells of goals, oldest first. */
+const told = ({ messages }: Asked): string[] =>
+	messages.flatMap(({ role, content }) =>
+		role === "user" && typeof content === "string" && content.startsWith("<goal>") ? [content] : [],
+	);
+
+/** An answer whose script calls the goal tool `verb` with `args` (the goal as the request last names it). */
+const calls = (verb: string, args: object) => (asked: Asked) => {
+	const goal = /id `([^`]+)`/.exec(told(asked).at(-1) ?? "")?.[1];
 	const code = `return await tools.rcarmo__goals__goal__${verb}(${JSON.stringify({ goal, ...args })});`;
 	return fauxAssistantMessage([fauxToolCall("codemode", { code })], { stopReason: "toolUse" });
 };
@@ -173,23 +183,60 @@ describe("a goal's turns", () => {
 		assert.match(turns[1]!.text, /Last checkpoint: Wrote the parser/);
 	});
 
-	it("put the objective in the prompt while the goal is active, and take it out after", async () => {
-		let section = "";
+	it("tell the agent the goal once and what changes of it, leaving every message before as it was", async () => {
+		const requests: { sent: string[]; told: string[] }[] = [];
+		/** `answer`, with its request kept as a model gets it that takes no system message mid-conversation. */
+		const seen =
+			(answer: AssistantMessage | ((asked: Asked) => AssistantMessage)): FauxResponseStep =>
+			(asked) => {
+				const { messages } = collapseSystemMessages(asked);
+				requests.push({ sent: messages.map((each) => JSON.stringify(each)), told: told(asked) });
+				return typeof answer === "function" ? answer(asked) : answer;
+			};
+		h.respond([seen(says("Hello."))]);
+		await h.ask("Hi", context);
+
+		const slow = held(says("Two."));
 		h.respond([
-			() => {
-				section = h.sections().get("session_goal") ?? "";
-				return says("Looking.");
-			},
-			calls("complete", { evidence: "It is there" }),
-			says("Done."),
-			says("Hello."),
+			seen(calls("checkpoint", { progress: true, summary: "One" })),
+			seen(says("One.")),
+			seen(calls("checkpoint", { progress: true, summary: "Two" })),
+			slow.step,
 		]);
 		const goal = await goalOf({ objective: "Ship the </objective> parser", rubric: "Tests pass" });
+		await slow.asked;
+		await steering(goal, (it, ctx) => it.edit({ objective: "Ship the lexer" }, ctx));
+		h.respond([
+			seen(calls("checkpoint", { progress: true, summary: "Three" })),
+			async (asked) => {
+				await steering(goal, (it, ctx) => it.pause(ctx));
+				return (seen(says("Three.")) as (asked: Asked) => AssistantMessage)(asked);
+			},
+		]);
+		slow.finish();
+		await goalWhen(goal, "the goal paused", (now) => now.status === "paused" && !now.working);
+		h.respond([seen(says("Paused.")), seen(says("Still."))]);
+		await h.ask("How far are you?", context);
+		await h.ask("And now?", context);
+		h.respond([seen(calls("complete", { evidence: "It is there" })), seen(says("Done."))]);
+		await steering(goal, (it, ctx) => it.resume(ctx));
 		await goalWhen(goal, "the goal complete", (now) => now.status === "complete" && !now.working);
-		assert.match(section, /Ship the &lt;\/objective&gt; parser/);
-		assert.match(section, /<complete_when>\nTests pass/);
-		await h.ask("Hi", context);
-		assert.equal(h.sections().get("session_goal"), undefined);
+
+		const all = requests.at(-1)!.told;
+		assert.deepEqual(
+			requests.map((request) => request.told.length),
+			[0, 1, 1, 1, 2, 2, 3, 3, 4, 5],
+			"each told once",
+		);
+		assert.match(all[0]!, /Ship the &lt;\/objective&gt; parser[\s\S]*<complete_when>\nTests pass/);
+		assert.match(all[1]!, /Ship the lexer/);
+		assert.match(all[2]!, /People paused the goal/);
+		assert.match(all[3]!, /Ship the lexer/);
+		assert.match(all[4]!, /is complete/);
+		for (const [index, { sent }] of requests.entries()) {
+			const before = requests[index - 1]?.sent ?? [];
+			assert.deepEqual(sent.slice(0, before.length), before, `request ${index} keeps what the one before it had`);
+		}
 	});
 
 	it("stop after three in a row without progress, however often the same thing is reported", async () => {

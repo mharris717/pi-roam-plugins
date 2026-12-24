@@ -10,10 +10,9 @@ import {
 	withCancel,
 	withTicks,
 } from "@earendil-works/pi-roam/v1";
-import { conversationKey } from "@earendil-works/pi-roam/v1/harness";
-import { WorkerBusy, WorkerRuntime } from "@earendil-works/pi-roam/v1/worker";
+import { defineExtension, WorkerBusy, WorkerRuntime } from "@earendil-works/pi-roam/v1/worker";
 import {
-	type HeldThing,
+	HarnessPlugins,
 	HeldThings,
 	SessionHarness,
 	SessionSettings,
@@ -23,21 +22,15 @@ import {
 import { goalTools } from "./agent-tools.ts";
 import { GoalKind } from "./contract.ts";
 import { GoalDriver, heldGoals } from "./driver.ts";
+import { goalHook } from "./goal-context.ts";
 import { PlanChecklist } from "./plan-checklist.ts";
 import { goalsPlugin } from "./plugin.ts";
-import { goalSection } from "./turn-text.ts";
 
 export default defineFacet((host, self) => {
 	const plan = new PlanChecklist();
 
-	thingHarness(self, GoalKind, (goals) => ({
-		prompt: [
-			{
-				key: "session_goal",
-				render: ({ conversationId }) => sectionFor(goals, conversationKey(conversationId)),
-			},
-		],
-	}));
+	// Gives the agent nothing by itself, but a kind without a part is not held for the driver and the hook.
+	thingHarness(self, GoalKind, () => ({}));
 	thingTools(self, GoalKind, {
 		description: "Goals: an objective this session keeps working towards, turn after turn, within limits.",
 		instructions:
@@ -52,6 +45,17 @@ export default defineFacet((host, self) => {
 		const held = part.registry(HeldThings);
 		const busy = part.writable(0);
 		part.contribute(WorkerBusy, busy);
+		part.contribute(HarnessPlugins, [
+			defineExtension({
+				name: goalsPlugin.id("context"),
+				hooks: [
+					goalHook({
+						harness: () => harness.value?.durable,
+						goals: () => (held.value ? heldGoals(held.value) : undefined),
+					}),
+				],
+			}),
+		]);
 		const driver = new GoalDriver({
 			harness: () => harness.value,
 			settings: () => settings.value,
@@ -114,12 +118,3 @@ export default defineFacet((host, self) => {
 		});
 	});
 });
-
-/** The section on the goal whose turns run in `conversation`, while it is active. */
-function sectionFor(goals: readonly HeldThing<typeof GoalKind>[], conversation: string): string | undefined {
-	for (const { thing, ref } of goals) {
-		const view = withTicks(ref, "read")?.goal.value;
-		if (view?.status === "active" && view.conversation === conversation) return goalSection(thing, view);
-	}
-	return undefined;
-}
