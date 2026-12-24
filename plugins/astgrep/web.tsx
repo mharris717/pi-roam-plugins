@@ -25,8 +25,8 @@ export default defineFacet((_host, self) => {
 		},
 	});
 	toolCard(self, SEARCH_TOOL, {
-		describe: (call) => searchLabel(call, "cardSearched", "cardSearchedNothing"),
-		running: (call) => searchLabel(call, "cardSearching", "cardSearchingNothing"),
+		describe: (call) => label(call, "search", "cardSearched", "cardSearchedNothing"),
+		running: (call) => label(call, "search", "cardSearching", "cardSearchingNothing"),
 		summary: (count, place) => ({ message: messages.message("ranSearches", count, place), count }),
 	});
 	toolCard(self, SCAN_TOOL, {
@@ -37,31 +37,57 @@ export default defineFacet((_host, self) => {
 	toolCard(self, REWRITE_TOOL, {
 		describe: (call) =>
 			applies(call)
-				? { kind: "edit", verb: messages.message("cardRewrote") }
-				: { kind: "search", verb: messages.message("cardPreviewed") },
+				? label(call, "edit", "cardRewroteOf", "cardRewrote")
+				: label(call, "search", "cardPreviewedOf", "cardPreviewed"),
 		running: (call) =>
 			applies(call)
-				? { kind: "edit", verb: messages.message("cardRewriting") }
-				: { kind: "search", verb: messages.message("cardPreviewing") },
+				? label(call, "edit", "cardRewritingOf", "cardRewriting")
+				: label(call, "search", "cardPreviewingOf", "cardPreviewing"),
 		summary: (count, place) => ({ message: messages.message("ranRewrites", count, place), count }),
 	});
 	toolCard(self, INSPECT_TOOL, {
-		describe: () => ({ kind: "search", verb: messages.message("cardInspected") }),
-		running: () => ({ kind: "search", verb: messages.message("cardInspecting") }),
+		describe: (call) =>
+			label(call, "search", "cardInspectedOf", given(call, "rules") ? "cardInspectedRules" : "cardInspected"),
+		running: (call) =>
+			label(call, "search", "cardInspectingOf", given(call, "rules") ? "cardInspectingRules" : "cardInspecting"),
 		summary: (count, place) => ({ message: messages.message("ranInspects", count, place), count }),
 	});
 });
 
-/** A search's words, placing its pattern (the model's argument: a trust boundary); `nothing` for a call without one. */
-function searchLabel(
-	call: CardCall,
-	verb: "cardSearched" | "cardSearching",
-	nothing: "cardSearchedNothing" | "cardSearchingNothing",
-): Label {
-	const pattern = call.args.kind === "object" ? call.args.value.pattern : undefined;
-	return typeof pattern === "string" && pattern !== ""
-		? { kind: "search", verb: messages.message(verb, pattern), object: pattern }
-		: { kind: "search", verb: messages.message(nothing) };
+/** The words that place a pattern, and those for a call without one. */
+type PatternWords =
+	| "cardSearched"
+	| "cardSearching"
+	| "cardPreviewedOf"
+	| "cardPreviewingOf"
+	| "cardRewroteOf"
+	| "cardRewritingOf"
+	| "cardInspectedOf"
+	| "cardInspectingOf";
+type PlainWords =
+	| "cardSearchedNothing"
+	| "cardSearchingNothing"
+	| "cardPreviewed"
+	| "cardPreviewing"
+	| "cardRewrote"
+	| "cardRewriting"
+	| "cardInspected"
+	| "cardInspecting"
+	| "cardInspectedRules"
+	| "cardInspectingRules";
+
+/** A call's words, placing its pattern (the model's argument: a trust boundary); `plain` for a call without one. */
+function label(call: CardCall, kind: "search" | "edit", verb: PatternWords, plain: PlainWords): Label {
+	const pattern = given(call, "pattern");
+	return pattern === undefined
+		? { kind, verb: messages.message(plain) }
+		: { kind, verb: messages.message(verb, pattern), object: pattern };
+}
+
+/** A text argument of a call, when it has one. */
+function given(call: CardCall, name: "pattern" | "rules"): string | undefined {
+	const value = call.args.kind === "object" ? call.args.value[name] : undefined;
+	return typeof value === "string" && value !== "" ? value : undefined;
 }
 
 /** Whether a rewrite call writes files: only an explicit `dryRun: false` does. */

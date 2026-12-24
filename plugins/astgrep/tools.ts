@@ -16,6 +16,7 @@ export const CODE_DESCRIPTION =
 /** What `api("rcarmo__astgrep__code")` adds: ast-grep's pattern syntax. */
 export const CODE_INSTRUCTIONS = `Patterns are code in the target language, matched on the syntax tree, so formatting does not matter.
 - \`$NAME\` (capitals) matches one node, \`$$$NAME\` any number of nodes (arguments, statements), \`$_\` one node without capturing it. The same name twice must match the same code.
+- Use an ordinary text search for plain text, comments and words inside strings.
 - A pattern must parse on its own. For a fragment (a class method, a JSON pair) give enough code around it and name the node kind to match with \`selector\`: pattern \`class A { $M() { $$$BODY } }\`, selector \`method_definition\`.
 - \`rewrite\` text uses the pattern's names: pattern \`$A && $A()\`, rewrite \`$A?.()\`.
 - A name does not work inside a string or as part of a word: \`"$PATH"\` and \`use$HOOK\` match only that text. Capture the whole node and filter it with a rule's \`constraints\` (\`regex\`).
@@ -253,8 +254,8 @@ function rewriteTool() {
 			if (found.total > 0 && found.changes === 0) {
 				throw invalid("args", "astgrep: the matching rules have no `fix`, so there is nothing to rewrite");
 			}
-			if (!dryRun && found.warnings.length > 0) {
-				throw invalid("args", `astgrep: nothing was written, because of: ${found.warnings.join("; ")}`);
+			if (!dryRun && found.doubts.length > 0) {
+				throw invalid("args", `astgrep: nothing was written, because of: ${found.doubts.join("; ")}`);
 			}
 			if (args.expect !== undefined && args.expect !== found.changes) {
 				throw invalid(

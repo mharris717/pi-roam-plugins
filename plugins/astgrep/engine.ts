@@ -62,6 +62,8 @@ export type Found = {
 	/** Whether matches or files were left out of the answer. */
 	readonly truncated: boolean;
 	readonly warnings: readonly string[];
+	/** The warnings about the pattern or the rules, which nothing should be written on. */
+	readonly doubts: readonly string[];
 };
 
 /** The parts of ast-grep's JSON match read here (0-based positions, offsets in UTF-8 bytes). */
@@ -92,42 +94,85 @@ type RawMatch = RawNode & {
 /** The names ast-grep installs under; `sg` is also shadow-utils' group command, so each is asked what it is. */
 const PROGRAMS = ["ast-grep", "sg"] as const;
 
+/** The oldest ast-grep with every option used here (`--inspect` came last). */
+const OLDEST = [0, 30] as const;
+
+/**
+ * Prints where else ast-grep may be, a path per line: the folders its installers use, then what the person's login shell
+ * finds (last: a profile can be slow). Pi's helper on a remote machine has only the plain SSH PATH, without what a
+ * profile adds.
+ */
+const ELSEWHERE = `for file in "$HOME/.cargo/bin/ast-grep" "$HOME/.local/bin/ast-grep" "$HOME/bin/ast-grep" \\
+	/opt/homebrew/bin/ast-grep /usr/local/bin/ast-grep /home/linuxbrew/.linuxbrew/bin/ast-grep \\
+	"$HOME"/.nvm/versions/node/*/bin/ast-grep; do
+	[ -x "$file" ] && echo "$file"
+done
+"\${SHELL:-/bin/sh}" -lc 'command -v ast-grep' </dev/null 2>/dev/null
+exit 0`;
+
 /** The program found per machine (every call has its own environment, whose id is the machine's), so it is asked once. */
 const programs = new Map<string, string>();
 
-/** ast-grep's program on `env`'s machine; refused with how to install it when there is none. */
+/** ast-grep's program on `env`'s machine; refused with how to install or update it when there is none that will do. */
 async function program(env: ExecutionEnv, context: Context): Promise<string> {
 	const known = programs.get(env.id);
 	if (known !== undefined) return known;
+	let old: string | undefined;
+	const usable = async (name: string) => {
+		const version = /^ast-grep ((\d+)\.(\d+)\S*)/.exec(await asked(env, [name, "--version"], context));
+		if (version === null) return false;
+		const [major, minor] = [Number(version[2]), Number(version[3])];
+		if (major > OLDEST[0] || (major === OLDEST[0] && minor >= OLDEST[1])) return true;
+		old ??= version[1];
+		return false;
+	};
 	for (const name of PROGRAMS) {
-		let output = "";
-		const result = await env.exec(
-			[name, "--version"],
-			{
-				timeout: VERSION_TIMEOUT,
-				// Only stdout: `sg` says on stderr first that it is deprecated.
-				onOutput: (text, _context, { stream }) => {
-					if (stream === "stdout" && output.length < 1_000) output += text;
-				},
-			},
-			context,
-		);
-		context.abortSignal?.throwIfAborted();
-		if (result.ok && result.value.exitCode === 0 && /^ast-grep \d/.test(output)) {
-			// `sg` is asked every time: another program of that name may take its place.
-			if (name === "ast-grep") programs.set(env.id, name);
-			return name;
-		}
+		if (!(await usable(name))) continue;
+		// `sg` is asked every time: another program of that name may take its place.
+		if (name === "ast-grep") programs.set(env.id, name);
+		return name;
+	}
+	const elsewhere = (await asked(env, ["sh", "-c", ELSEWHERE], context)).split("\n").map((line) => line.trim());
+	// A profile may print more than the path.
+	for (const path of new Set(elsewhere.filter((line) => /^\/.*\/ast-grep$/.test(line)))) {
+		if (!(await usable(path))) continue;
+		programs.set(env.id, path);
+		return path;
 	}
 	throw invalid(
 		"args",
-		"astgrep: ast-grep is not installed on this machine, or not on its PATH. Install it there with one of " +
-			"`npm install --global @ast-grep/cli`, `brew install ast-grep`, `cargo install ast-grep --locked` or " +
-			"`pip install ast-grep-cli`, then try again",
+		old === undefined
+			? "astgrep: ast-grep is not installed on this machine, or not where Pi looks: its PATH, a login shell's and " +
+					"the usual install folders. Install it there with one of `npm install --global @ast-grep/cli`, " +
+					"`brew install ast-grep`, `cargo install ast-grep --locked` or `pip install ast-grep-cli`, then try again"
+			: `astgrep: this machine's ast-grep is ${old}; update it to ${OLDEST.join(".")} or newer, then try again`,
 	);
 }
 
-type Output = { readonly exitCode: number; readonly stderr: string; readonly stopped: boolean };
+/** What a short command prints on stdout, also when it takes too long; nothing when it isn't there or fails. */
+async function asked(env: ExecutionEnv, command: string[], context: Context): Promise<string> {
+	let output = "";
+	const result = await env.exec(
+		command,
+		{
+			timeout: VERSION_TIMEOUT,
+			// Only stdout: `sg` says on stderr first that it is deprecated.
+			onOutput: (text, _context, { stream }) => {
+				if (stream === "stdout" && output.length < 10_000) output += text;
+			},
+		},
+		context,
+	);
+	context.abortSignal?.throwIfAborted();
+	return (result.ok ? result.value.exitCode === 0 : result.error.code === "timeout") ? output : "";
+}
+
+type Output = {
+	readonly exitCode: number;
+	readonly stderr: string;
+	readonly stopped: boolean;
+	readonly scannedFiles?: number;
+};
 
 /** Runs ast-grep with `args` in the conversation's folder, its stdout given to `onStdout` until that answers false. */
 async function run(
@@ -161,7 +206,17 @@ async function run(
 	);
 	context.abortSignal?.throwIfAborted();
 	if (stopped) return { exitCode: 0, stderr, stopped };
-	if (result.ok) return { exitCode: result.value.exitCode, stderr, stopped };
+	const scanned = /scannedFileCount=(\d+)/.exec(stderr)?.[1];
+	// What `--inspect` adds is read here and is no part of any message.
+	stderr = stderr.replace(/^sg: .*\n?/gm, "");
+	if (result.ok) {
+		return {
+			exitCode: result.value.exitCode,
+			stderr,
+			stopped,
+			...(scanned === undefined ? {} : { scannedFiles: Number(scanned) }),
+		};
+	}
 	// Uninstalled or replaced since it was found: look once more.
 	if (result.error.code === "spawn_error" && programs.get(env.id) === name && !again) {
 		programs.delete(env.id);
@@ -184,11 +239,10 @@ export async function find(env: ExecutionEnv, command: Command, limit: number, c
 		throw invalid("args", `astgrep: more than ${MAX_MATCHES} matches; narrow the pattern, \`paths\` or \`globs\``);
 	}
 	reader.end();
-	const { errors, warnings } = judged(output, command.verb);
+	const { errors, warnings, doubts } = judged(output, command.verb);
 	// ast-grep goes on past a path it can't read: with matches elsewhere that is a warning, alone it is the failure.
 	if (errors.length > 0 && reader.total === 0) throw invalid("args", `astgrep: ${errors.join("; ")}`);
-	const scanned = /scannedFileCount=(\d+)/.exec(output.stderr)?.[1];
-	return reader.answer([...errors, ...warnings], scanned === undefined ? undefined : Number(scanned));
+	return reader.answer([...errors, ...warnings], doubts, output.scannedFiles);
 }
 
 /** The longest syntax tree answered. */
@@ -338,13 +392,14 @@ export type Command = {
 
 /**
  * What a finished command's exit code and stderr say: refused in its own words when it failed (any code past 1: a rule,
- * language or configuration it can't read); else the paths it couldn't read and its warnings. Code 1 is no failure: a
+ * language or configuration it can't read); else the paths it couldn't read, its warnings, and
+ * those of them that put the pattern or the rules in doubt. Code 1 is no failure: a
  * `run` without a match, a `scan` that found an error-level problem.
  */
 function judged(
 	{ exitCode, stderr }: Output,
 	verb: Command["verb"],
-): { readonly errors: string[]; readonly warnings: string[] } {
+): { readonly errors: string[]; readonly warnings: string[]; readonly doubts: string[] } {
 	const text = stderr.trim();
 	const lines = text.split("\n").map((line) => line.trim());
 	const succeeded = verb === "scan" && text.includes("Scan succeeded");
@@ -356,7 +411,13 @@ function judged(
 		// Which of its two names it was called by is no matter of the pattern's.
 		.filter((line) => /^warning: /i.test(line) && !line.includes("`sg` is deprecated"))
 		.map((line) => line.replace(/^warning: /i, ""));
-	return { errors: errors.slice(0, MAX_WARNINGS), warnings: warnings.slice(0, MAX_WARNINGS) };
+	// A project's own parser libraries are left alone (they are native code); its other files are read as ever.
+	const doubts = warnings.filter((line) => !line.startsWith("custom languages are ignored"));
+	return {
+		errors: errors.slice(0, MAX_WARNINGS),
+		warnings: warnings.slice(0, MAX_WARNINGS),
+		doubts: doubts.slice(0, MAX_WARNINGS),
+	};
 }
 
 /** Reads ast-grep's JSON lines as they come: counts every match, keeps the first `limit` within the answer's budget. */
@@ -447,7 +508,7 @@ class MatchReader {
 		this.#shown.push(match);
 	}
 
-	answer(warnings: readonly string[], scannedFiles: number | undefined): Found {
+	answer(warnings: readonly string[], doubts: readonly string[], scannedFiles: number | undefined): Found {
 		const changed = new Map<string, number>();
 		for (const [file, edits] of this.#edits) changed.set(file, written(edits));
 		const files = counted(this.#files);
@@ -465,6 +526,7 @@ class MatchReader {
 			changedFiles: changedFiles.slice(0, MAX_FILES),
 			changedFileCount: changedFiles.length,
 			scannedFiles,
+			doubts,
 			truncated: this.#full || this.#unread > 0 || files.length > MAX_FILES,
 			warnings:
 				this.#unread === 0
@@ -539,10 +601,15 @@ function captures(raw: RawMatch): Capture[] {
 	const origin = raw.range.byteOffset.start;
 	return [
 		...Object.entries(single).map(([name, node]) => ({ name, text: cut(node.text) })),
-		...Object.entries(multi).map(([name, nodes]) => {
+		// A rule's relations add their nodes as `secondary`, outside the match; the pattern's own names are capitals.
+		...Object.entries(multi).flatMap(([name, nodes]) => {
+			if (!/^[A-Z_]/.test(name)) return [];
 			const first = nodes[0];
 			const last = nodes.at(-1);
 			if (first === undefined || last === undefined) return { name, text: "" };
+			if (first.range.byteOffset.start < origin || last.range.byteOffset.end > raw.range.byteOffset.end) {
+				return { name, text: cut(nodes.map((node) => node.text).join("")) };
+			}
 			const list = text.subarray(first.range.byteOffset.start - origin, last.range.byteOffset.end - origin);
 			return { name, text: cut(list.toString()) };
 		}),

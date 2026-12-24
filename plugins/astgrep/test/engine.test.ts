@@ -256,6 +256,78 @@ it("asks a machine for its program once, and again when that is gone", posix, as
 	await search();
 });
 
+it("finds an ast-grep that only a login shell or an install folder has", posix, async () => {
+	const real = await realProgram();
+	const before = { PATH: process.env.PATH, HOME: process.env.HOME, SHELL: process.env.SHELL };
+	const search = async () => {
+		const found = await find(env, run(["--pattern=log($A)"]), 10, context);
+		return found.total;
+	};
+	const link = async (path: string) => {
+		await write(path, `#!/bin/sh\necho "$0" >> "${folder}/calls"\nexec "${real}" "$@"\n`);
+		await chmod(join(folder, path), 0o755);
+	};
+	await write("a.ts", "log(1);\n");
+	await link("odd/ast-grep");
+	await write(".profile", `echo "Welcome to /this/ast-grep"\nPATH="${folder}/odd:$PATH"\n`);
+	Object.assign(process.env, { PATH: "/usr/bin:/bin", HOME: folder, SHELL: "/bin/sh" });
+	try {
+		assert.equal(await search(), 1);
+		assert.match(await read("calls"), /odd\/ast-grep/);
+		await rm(join(folder, "odd"), { recursive: true });
+		await link(".cargo/bin/ast-grep");
+		assert.equal(await search(), 1, "looks again when the one it knew is gone");
+		assert.match(await read("calls"), /\.cargo\/bin\/ast-grep/);
+		await rm(join(folder, ".cargo"), { recursive: true });
+		await assert.rejects(search(), /not installed on this machine/);
+	} finally {
+		Object.assign(process.env, before);
+	}
+});
+
+it("asks for an update of an ast-grep that is too old", posix, async () => {
+	await withProgram(
+		"ast-grep",
+		"echo ast-grep 0.29.0",
+		async () => {
+			// The one known until now answers once more, as the old one: forget it.
+			process.env.PATH = join(folder, "none");
+			await assert.rejects(find(env, run(["--pattern=a"]), 10, context), /not installed/);
+			process.env.PATH = join(folder, "bin");
+			await assert.rejects(find(env, run(["--pattern=a"]), 10, context), /is 0\.29\.0; update it to 0\.30 or newer/);
+		},
+		true,
+	);
+});
+
+it("names a rule's own captures only", async () => {
+	await write("a.ts", "const h = async () => { await g(); };\n");
+	const rules = rule("t", "{pattern: await $E, inside: {kind: arrow_function, stopBy: end}}");
+	const [match] = (await find(env, scan(rules), 10, context)).matches;
+	assert.deepEqual(match!.captures, [{ name: "E", text: "g()" }]);
+});
+
+it("keeps its own bookkeeping out of refusals", async () => {
+	await assert.rejects(find(env, scan("id: x\nrule: {}"), 10, context), (error: Error) => !/sg: /.test(error.message));
+	const project: Command = { verb: "scan", options: [], paths: ["."] };
+	await assert.rejects(find(env, project, 10, context), (error: Error) => !/sg: /.test(error.message));
+});
+
+it("doubts a pattern, not a path it can't read or a project's own parsers", async () => {
+	await write("a.ts", "log(1);\n");
+	await write(
+		"sgconfig.yml",
+		"ruleDirs: []\ncustomLanguages:\n  foo:\n    libraryPath: ./foo.so\n    extensions: [foo]\n",
+	);
+	const command = run(["--pattern=log($A)", "--rewrite=debug($A)"], ["gone", "a.ts"]);
+	const found = await find(env, command, 10, context);
+	assert.match(found.warnings.join(), /gone: No such file.*custom languages are ignored/);
+	assert.deepEqual(found.doubts, []);
+	assert.equal(await applyRewrite(env, command, context), 1);
+	assert.equal(await read("a.ts"), "debug(1);\n");
+	assert.match((await find(env, run(["--pattern=log($A"]), 10, context)).doubts.join(), /ERROR node/);
+});
+
 it("says how to install ast-grep where there is none, and never takes another `sg` for it", posix, async () => {
 	await withProgram(
 		"sg",

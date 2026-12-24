@@ -13,13 +13,13 @@ Lets agents search, check, and rewrite code by its syntax instead of its text, w
 
 ## Requirements
 
-Install ast-grep on every machine whose code agents should work on; the plugin does not bundle it. Until it is there, the tools answer with how to install it, and they work as soon as it is, without a restart.
+Install ast-grep 0.30 or newer on every machine whose code agents should work on; the plugin does not bundle it. Until it is there, the tools answer with how to install it, and they work as soon as it is, without a restart.
 
 ```sh
 npm install --global @ast-grep/cli
 ```
 
-Homebrew (`brew install ast-grep`) and Cargo (`cargo install ast-grep --locked`) work too. Either command name is fine: `ast-grep` or `sg`.
+Homebrew (`brew install ast-grep`) and Cargo (`cargo install ast-grep --locked`) work too. Either command name is fine: `ast-grep` or `sg`. When neither is on the `PATH`, the plugin also looks where a login shell finds `ast-grep` and in the folders these installers use.
 
 ## Tools
 
@@ -38,6 +38,7 @@ Agents call these from code mode, in the namespace `rcarmo__astgrep__code` (so `
 - Hidden files and files that git ignores are skipped.
 - A match inside another match's replacement is left for the next run.
 - Matching knows syntax, not types: run the project's own checks after a rewrite.
+- ast-grep reads a project's `sgconfig.yml` for every command, and that file can name parser libraries. Current versions skip those libraries, but older ones load them, which runs the project's own code. Keep ast-grep up to date before working on code you don't trust.
 - Writes are not undone by the plugin. Work in a git repository to review or revert them.
 
 ## How it works

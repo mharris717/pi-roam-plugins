@@ -22,10 +22,18 @@ export const messages = astgrepPlugin.messages({
 		cardScanned: "Checked code against rules",
 		cardPreviewing: "Previewing a rewrite",
 		cardPreviewed: "Previewed a rewrite",
+		cardPreviewingOf: (pattern: string) => `Previewing a rewrite of ${pattern}`,
+		cardPreviewedOf: (pattern: string) => `Previewed a rewrite of ${pattern}`,
 		cardRewriting: "Rewriting code",
 		cardRewrote: "Rewrote code",
-		cardInspecting: "Trying a pattern on sample code",
-		cardInspected: "Tried a pattern on sample code",
+		cardRewritingOf: (pattern: string) => `Rewriting ${pattern}`,
+		cardRewroteOf: (pattern: string) => `Rewrote ${pattern}`,
+		cardInspecting: "Reading sample code",
+		cardInspected: "Read sample code",
+		cardInspectingOf: (pattern: string) => `Trying ${pattern} on sample code`,
+		cardInspectedOf: (pattern: string) => `Tried ${pattern} on sample code`,
+		cardInspectingRules: "Trying rules on sample code",
+		cardInspectedRules: "Tried rules on sample code",
 		ranSearches: (count: number, place: "first" | "later") =>
 			`${place === "first" ? "Searched" : "searched"} code ${count === 1 ? "once" : `${formatNumber(count)} times`}`,
 		ranScans: (count: number, place: "first" | "later") =>
@@ -33,7 +41,7 @@ export const messages = astgrepPlugin.messages({
 		ranRewrites: (count: number, place: "first" | "later") =>
 			`${place === "first" ? "Ran" : "ran"} ${count === 1 ? "a rewrite" : `${formatNumber(count)} rewrites`}`,
 		ranInspects: (count: number, place: "first" | "later") =>
-			`${place === "first" ? "Tried" : "tried"} ${count === 1 ? "a pattern" : `${formatNumber(count)} patterns`}`,
+			`${place === "first" ? "Read" : "read"} ${count === 1 ? "sample code" : `${formatNumber(count)} code samples`}`,
 	},
 	de: {
 		kindTitle: "AST-Grep",
@@ -54,14 +62,23 @@ export const messages = astgrepPlugin.messages({
 		cardScanned: "Code anhand von Regeln geprüft",
 		cardPreviewing: "Vorschau einer Umschreibung wird erstellt",
 		cardPreviewed: "Vorschau einer Umschreibung erstellt",
+		cardPreviewingOf: (pattern: string) => `Vorschau einer Umschreibung von ${pattern} wird erstellt`,
+		cardPreviewedOf: (pattern: string) => `Vorschau einer Umschreibung von ${pattern} erstellt`,
 		cardRewriting: "Code wird umgeschrieben",
 		cardRewrote: "Code umgeschrieben",
-		cardInspecting: "Muster wird an Beispielcode ausprobiert",
-		cardInspected: "Muster an Beispielcode ausprobiert",
+		cardRewritingOf: (pattern: string) => `${pattern} wird umgeschrieben`,
+		cardRewroteOf: (pattern: string) => `${pattern} umgeschrieben`,
+		cardInspecting: "Beispielcode wird gelesen",
+		cardInspected: "Beispielcode gelesen",
+		cardInspectingOf: (pattern: string) => `${pattern} wird an Beispielcode ausprobiert`,
+		cardInspectedOf: (pattern: string) => `${pattern} an Beispielcode ausprobiert`,
+		cardInspectingRules: "Regeln werden an Beispielcode ausprobiert",
+		cardInspectedRules: "Regeln an Beispielcode ausprobiert",
 		ranSearches: (count: number) => `Code ${count === 1 ? "einmal" : `${formatNumber(count)}-mal`} durchsucht`,
 		ranScans: (count: number) => `Code ${count === 1 ? "einmal" : `${formatNumber(count)}-mal`} geprüft`,
 		ranRewrites: (count: number) =>
 			count === 1 ? "Eine Umschreibung ausgeführt" : `${formatNumber(count)} Umschreibungen ausgeführt`,
-		ranInspects: (count: number) => `${count === 1 ? "Ein" : formatNumber(count)} Muster ausprobiert`,
+		ranInspects: (count: number) =>
+			count === 1 ? "Beispielcode gelesen" : `${formatNumber(count)} Codebeispiele gelesen`,
 	},
 });
