@@ -3,7 +3,7 @@
 ## [0.1.1] - 2026-12-24
 
 - What the agent did with a tool reads as a short line in the session, such as **Searched the mail account**, in place of the tool's full name and an id.
-- The `list` tool's description says that it finds new mail, so an agent with many tools finds it.
+- The descriptions of the `list` and `search` tools say that they find new and unread mail, so an agent with many tools finds them.
 
 ## [0.1.0] - 2026-12-23
 

@@ -3,7 +3,7 @@
 ## [0.1.2] - 2026-12-24
 
 - What the agent did with a tool reads as a short line in the session, such as **Made a scheduled task**, in place of the tool's full name and an id.
-- The `make` tool's description names a reminder and a nightly job, so an agent with many tools finds it.
+- The `make` tool's description says that it can remind someone or run a nightly job, so an agent with many tools finds it.
 
 ## [0.1.1] - 2026-12-24
 

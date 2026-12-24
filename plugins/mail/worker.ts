@@ -253,7 +253,8 @@ function search() {
 	return defineTool({
 		name: "search",
 		description:
-			"Searches one folder of the mailbox's mail account (default: the one new mail is read from), also mail that was " +
+			"Searches one folder of the mailbox's mail account, such as for unread messages in the inbox (default: the " +
+			"folder new mail is read from), also mail that was " +
 			"never copied here, the newest first; every condition given must hold, and days are UTC (`2026-12-23`). Marks " +
 			"nothing. Answers `{ rows, next }`: a row's `ref` is for `fetch`, `flag` and `move`, its `mail` for `read` (null: " +
 			`not fetched yet); \`next\` goes in \`after\` for more (empty: no more). ${UNTRUSTED}`,
