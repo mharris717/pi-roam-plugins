@@ -39,6 +39,8 @@ export type FakePve = {
 	readonly changes: () => string[];
 	/** Refuses every path starting with one of these, as a token without the permission. */
 	readonly forbid: Set<string>;
+	/** Never answers a path starting with one of these, as for a guest that hangs. */
+	readonly hang: Set<string>;
 	close(): Promise<void>;
 };
 
@@ -53,6 +55,7 @@ export async function fakePve(): Promise<FakePve> {
 	]);
 	const requests: string[] = [];
 	const forbid = new Set<string>();
+	const hang = new Set<string>();
 	const tasks = new Map<string, string>();
 
 	let form: Record<string, string> = {};
@@ -177,6 +180,7 @@ export async function fakePve(): Promise<FakePve> {
 			return answer(401, "authentication failure", { data: null });
 		if ([...forbid].some((each) => path.startsWith(each)))
 			return answer(403, "Permission check failed (/, Sys.Audit)", { data: null });
+		if ([...hang].some((each) => path.startsWith(each))) return;
 		if (path === "/nodes/pve/journal") {
 			// Zipped whoever asks, as Proxmox does here.
 			response.writeHead(200, { "Content-Type": "application/json", "Content-Encoding": "gzip" });
@@ -209,6 +213,7 @@ export async function fakePve(): Promise<FakePve> {
 		lastForm: () => form,
 		changes: () => requests.filter((each) => !each.startsWith("GET ")),
 		forbid,
+		hang,
 		close: () =>
 			new Promise((resolve) => {
 				server.close(() => resolve());

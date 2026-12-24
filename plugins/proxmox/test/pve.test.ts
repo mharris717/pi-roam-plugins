@@ -2,6 +2,7 @@
 // token, reaches a server whose certificate isn't the trusted one.
 import assert from "node:assert/strict";
 import { after, before, describe, it } from "node:test";
+import { readOverview } from "../cluster.ts";
 import { isSecret, isTokenId, PveClient, PveError, parseAddress, parseFingerprint, readCertificate } from "../pve.ts";
 import { type FakePve, fakePve, SECRET, TOKEN_ID } from "./fake-pve.ts";
 
@@ -77,6 +78,49 @@ describe("the connection", () => {
 		await assert.rejects(
 			gone.get("/version"),
 			(error: unknown) => problem("unreachable")(error) && !String((error as Error).stack).includes(SECRET),
+		);
+	});
+});
+
+describe("a guest that hangs", () => {
+	let pve: FakePve;
+	before(async () => {
+		pve = await fakePve();
+	});
+	after(() => pve.close());
+	const client = () =>
+		new PveClient({ url: pve.url, tokenId: TOKEN_ID, fingerprint: pve.fingerprint, secret: SECRET }, undefined);
+
+	it("keeps its listed row and number, and hides nothing of the others", async () => {
+		pve.guests.set(103, {
+			type: "qemu",
+			name: "new",
+			unnamed: true,
+			status: "running",
+			listed: "stopped",
+			snapshots: [],
+		});
+		pve.hang.add("/nodes/pve/lxc/201/").add("/nodes/pve/qemu/103/").add("/cluster/status");
+		const silent: number[] = [];
+		const { guests } = await readOverview(client(), new Set([101, 103, 201]), (vmid) => silent.push(vmid));
+		assert.deepEqual(silent.sort(), [103, 201]);
+		assert.deepEqual(
+			guests.map(({ vmid, name, status }) => [vmid, name, status]),
+			[
+				[101, "web", "running"],
+				[102, "db", "stopped"],
+				[103, "103", "stopped"],
+				[201, "dns", "running"],
+				[900, "base", "stopped"],
+			],
+		);
+	});
+
+	it("still fails when the server itself is away", async () => {
+		await pve.close();
+		await assert.rejects(
+			readOverview(client(), new Set([201])),
+			(error) => error instanceof PveError && error.problem === "unreachable",
 		);
 	});
 });

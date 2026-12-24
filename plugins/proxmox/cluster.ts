@@ -32,6 +32,9 @@ const LOG_LINES = 200;
 /** How many lines of a log are asked for at a time. */
 const LOG_PAGE = 5_000;
 
+/** How long a look that the rest can do without may take: a stuck guest's node answers for it late, or never. */
+const GLANCE_MS = 4_000;
+
 /** What a guest's type takes; Proxmox has no reset or pause for containers. */
 export const POWER_ACTIONS: Readonly<Record<GuestRow["type"], readonly PowerAction[]>> = {
 	qemu: ["start", "shutdown", "reboot", "stop", "reset", "pause", "resume"],
@@ -51,22 +54,27 @@ export class ChangeRefused extends Error {
 
 /**
  * The whole overview, in four requests and one more for each guest in `fresh`: Proxmox's list of guests is about ten
- * seconds old, so a guest just changed is asked for its state now.
+ * seconds old, so a guest just changed is asked for its state now. `silent` hears of each one that didn't answer: ask it
+ * no more for a while, for Proxmox has three workers for such questions, and each stays busy with a stuck guest.
  */
-export async function readOverview(pve: PveClient, fresh: ReadonlySet<number>): Promise<Overview> {
+export async function readOverview(
+	pve: PveClient,
+	fresh: ReadonlySet<number>,
+	silent: (vmid: number) => void = () => {},
+): Promise<Overview> {
 	const [version, cluster, resources, tasks] = await Promise.all([
 		pve.get("/version"),
-		// Needs Sys.Audit on `/`, which a token limited to a pool lacks: the rest still reads.
-		optional(pve.get("/cluster/status")),
+		// Needs Sys.Audit on `/`, which a token limited to a pool lacks, and a free worker: the rest still reads.
+		glance(pve, "/cluster/status"),
 		pve.get("/cluster/resources"),
-		optional(pve.get("/cluster/tasks")),
+		glance(pve, "/cluster/tasks"),
 	]);
 	const named = rows(cluster).find((row) => row.type === "cluster");
 	const all = rows(resources);
 	const guests = await Promise.all(
 		all
 			.flatMap(guestRow)
-			.map(async (guest) => withName(pve, fresh.has(guest.vmid) ? await guestNow(pve, guest) : guest)),
+			.map(async (guest) => withName(pve, fresh.has(guest.vmid) ? await guestNow(pve, guest, silent) : guest)),
 	);
 	return {
 		cluster: text(named?.name),
@@ -84,8 +92,8 @@ export async function readOverview(pve: PveClient, fresh: ReadonlySet<number>): 
 }
 
 /** `guest` with its state and load as its node reports them now; as it was listed when the node doesn't answer. */
-async function guestNow(pve: PveClient, guest: GuestRow): Promise<GuestRow> {
-	const now = await optional(pve.get(`${guestPath(guest)}/status/current`));
+async function guestNow(pve: PveClient, guest: GuestRow, silent: (vmid: number) => void): Promise<GuestRow> {
+	const now = await glance(pve, `${guestPath(guest)}/status/current`, () => silent(guest.vmid));
 	if (!isRecord(now)) return guest;
 	// A paused virtual machine is `running` with a paused `qmpstatus`.
 	const status = now.status === "running" && now.qmpstatus === "paused" ? "paused" : now.status;
@@ -106,7 +114,7 @@ async function guestNow(pve: PveClient, guest: GuestRow): Promise<GuestRow> {
 /** `guest` with its name: for some seconds after a guest is made, only its configuration has it. Its number if none has. */
 async function withName(pve: PveClient, guest: GuestRow): Promise<GuestRow> {
 	if (guest.name !== "") return guest;
-	const config = await optional(pve.get(`${guestPath(guest)}/config`));
+	const config = await glance(pve, `${guestPath(guest)}/config`);
 	const kept = isRecord(config) ? text(config[guest.type === "qemu" ? "name" : "hostname"]) : "";
 	return { ...guest, name: kept || String(guest.vmid) };
 }
@@ -294,7 +302,7 @@ export async function settled(pve: PveClient, upid: string, context: Context, wa
 	const node = nodeOf(upid);
 	const until = Date.now() + wait;
 	while (Date.now() < until) {
-		const status = await optional(pve.get(`${taskPath(upid)}/status`));
+		const status = await glance(pve, `${taskPath(upid)}/status`);
 		if (status !== undefined) {
 			const result = taskState(status);
 			if (result.state !== "running") return { node, upid, ...result };
@@ -346,6 +354,17 @@ export async function optional(call: Promise<unknown>): Promise<unknown> {
 	} catch (error) {
 		if (error instanceof PveError && (error.problem === "forbidden" || error.problem === "error")) return undefined;
 		throw error;
+	}
+}
+
+/** What `path` says, or undefined when it can't be read or takes too long (`late`): one stuck guest is not a lost server. */
+async function glance(pve: PveClient, path: string, late: () => void = () => {}): Promise<unknown> {
+	try {
+		return await optional(pve.get(path, {}, GLANCE_MS));
+	} catch (error) {
+		if (!(error instanceof PveError && error.problem === "unreachable")) throw error;
+		late();
+		return undefined;
 	}
 }
 

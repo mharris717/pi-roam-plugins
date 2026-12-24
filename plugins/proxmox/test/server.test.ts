@@ -187,6 +187,22 @@ describe("the overview", () => {
 });
 
 describe("a change", () => {
+	it("to a guest that hangs is still running, and leaves the others as they were", async () => {
+		await hold(editor, async (ref, ctx) => {
+			pve.hang.add("/nodes/pve/tasks/").add("/nodes/pve/qemu/102/status/current");
+			const stuck = await ref.change!({ vmid: 102, guest: "db", change: power("start") }, ctx);
+			assert.equal(stuck.state, "running");
+			assert.equal(statusOf(ref, 102), "stopped");
+			pve.hang.delete("/nodes/pve/tasks/");
+			// A second question would keep another of Proxmox's few workers busy.
+			await ref.refresh!(ctx);
+			assert.equal(pve.requests.filter((each) => each === "GET /nodes/pve/qemu/102/status/current").length, 1);
+			const other = await ref.change!({ vmid: 101, guest: "web", change: power("stop") }, ctx);
+			assert.equal(other.state, "done");
+			assert.equal(statusOf(ref, 101), "stopped");
+		});
+	});
+
 	it("shows a guest's new state at once, though Proxmox's list lags behind", async () => {
 		await hold(editor, async (ref, ctx) => {
 			const result = await ref.change!({ vmid: 102, guest: "db", change: power("start") }, ctx);

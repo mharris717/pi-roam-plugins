@@ -103,14 +103,15 @@ export class PveClient {
 	readonly #target: PveTarget;
 	readonly #signal: AbortSignal | undefined;
 
-	/** Calls end with `signal`, and each by itself after 15 seconds. */
+	/** Calls end with `signal`, and each by itself after 15 seconds, or a shorter limit of its own. */
 	constructor(target: PveTarget, signal: AbortSignal | undefined) {
 		this.#target = target;
 		this.#signal = signal;
 	}
 
-	get(path: string, params: Params = {}): Promise<unknown> {
-		return this.call("GET", path, params);
+	/** A read, given up after `limitMs`. */
+	get(path: string, params: Params = {}, limitMs = TIMEOUT_MS): Promise<unknown> {
+		return this.call("GET", path, params, limitMs);
 	}
 
 	post(path: string, params: Params = {}): Promise<unknown> {
@@ -122,15 +123,20 @@ export class PveClient {
 	}
 
 	/** One call; `params` go in the query of a GET or DELETE, and in the body of the rest. */
-	call(method: "GET" | "POST" | "PUT" | "DELETE", path: string, params: Params = {}): Promise<unknown> {
+	call(
+		method: "GET" | "POST" | "PUT" | "DELETE",
+		path: string,
+		params: Params = {},
+		limitMs = TIMEOUT_MS,
+	): Promise<unknown> {
 		const form = formOf(params);
-		if (method === "POST" || method === "PUT") return this.#call(method, path, form);
-		return this.#call(method, form === "" ? path : `${path}?${form}`, undefined);
+		if (method === "POST" || method === "PUT") return this.#call(method, path, form, limitMs);
+		return this.#call(method, form === "" ? path : `${path}?${form}`, undefined, limitMs);
 	}
 
-	async #call(method: string, path: string, body: string | undefined): Promise<unknown> {
+	async #call(method: string, path: string, body: string | undefined, limitMs: number): Promise<unknown> {
 		const { url, tokenId, fingerprint, secret } = this.#target;
-		const signal = limited(this.#signal);
+		const signal = limited(this.#signal, limitMs);
 		const socket = await openSocket(url, fingerprint === "", signal);
 		try {
 			if (fingerprint !== "") {
@@ -268,15 +274,15 @@ function parseJson(text: string): unknown {
 }
 
 /** `signal` with the time limit of one call. */
-function limited(signal: AbortSignal | undefined): AbortSignal {
-	const timeout = AbortSignal.timeout(TIMEOUT_MS);
+function limited(signal: AbortSignal | undefined, limitMs = TIMEOUT_MS): AbortSignal {
+	const timeout = AbortSignal.timeout(limitMs);
 	return signal === undefined ? timeout : AbortSignal.any([signal, timeout]);
 }
 
 function asPveError(error: unknown): unknown {
 	if (error instanceof PveError) return error;
 	if (error instanceof Error) {
-		if (error.name === "TimeoutError") return new PveError("unreachable", "No answer within 15 seconds");
+		if (error.name === "TimeoutError") return new PveError("unreachable", "The server took too long to answer");
 		// The caller gave up: not a finding about the server.
 		if (error.name === "AbortError") {
 			const cause = error.cause;

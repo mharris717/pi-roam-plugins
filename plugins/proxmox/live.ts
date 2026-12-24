@@ -32,6 +32,8 @@ const POLL_FAILED_MS = 30_000;
 const FIRST_READ_MS = 300;
 /** How long a changed guest is read by itself: Proxmox's own list takes about ten seconds to follow. */
 const FRESH_MS = 30_000;
+/** How long a guest that didn't answer is not asked again, but shown as listed. */
+const SILENT_MS = 120_000;
 
 /** What a cluster keeps: its server and token (`secret` is the vault's handle, never the value), and agents' access. */
 export const Settings = obj({
@@ -79,6 +81,8 @@ export function serveLive(host: FacetHost<PiRoamPrincipal>): void {
 
 		// The guests changed lately, and until when each is read by itself.
 		const fresh = new Map<number, number>();
+		/** Those that didn't answer, and until when they aren't asked. */
+		const silent = new Map<number, number>();
 
 		const read = async (context: Context): Promise<number> => {
 			const now = settings.value.value;
@@ -91,7 +95,12 @@ export function serveLive(host: FacetHost<PiRoamPrincipal>): void {
 			if (now.secret === "") return POLL_FAILED_MS;
 			try {
 				for (const [vmid, until] of fresh) if (until < Date.now()) fresh.delete(vmid);
-				const next = await readOverview(await clientOf(secrets, cluster, now, context), new Set(fresh.keys()));
+				for (const [vmid, until] of silent) if (until < Date.now()) silent.delete(vmid);
+				const next = await readOverview(
+					await clientOf(secrets, cluster, now, context),
+					new Set([...fresh.keys()].filter((vmid) => !silent.has(vmid))),
+					(vmid) => silent.set(vmid, Date.now() + SILENT_MS),
+				);
 				overview.set(next);
 				if (status.value.kind !== "online") status.set({ kind: "online" });
 				return fresh.size > 0 || next.tasks.some((task) => task.endedAt === null) ? POLL_BUSY_MS : POLL_MS;

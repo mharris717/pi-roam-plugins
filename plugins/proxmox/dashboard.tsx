@@ -132,11 +132,14 @@ function Dashboard({
 					<h2 className={styles.title}>{overview.cluster || overview.nodes[0]?.name || t("kindTitle")}</h2>
 					<p className={styles.muted}>{t("version", overview.version)}</p>
 				</div>
-				<Chip.Root variant="soft" semantic={overview.quorate === false ? "negative" : "neutral"}>
-					<Chip.Label>
-						{overview.quorate === null ? t("standalone") : overview.quorate ? t("quorate") : t("notQuorate")}
-					</Chip.Label>
-				</Chip.Root>
+				{/* Unknown for a token that may not ask, or while Proxmox is busy: not to be called a single node then. */}
+				{overview.quorate === null && overview.nodes.length > 1 ? null : (
+					<Chip.Root variant="soft" semantic={overview.quorate === false ? "negative" : "neutral"}>
+						<Chip.Label>
+							{overview.quorate === null ? t("standalone") : overview.quorate ? t("quorate") : t("notQuorate")}
+						</Chip.Label>
+					</Chip.Root>
+				)}
 				{read === undefined ? null : (
 					<Button
 						hierarchy="secondary"
