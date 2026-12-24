@@ -53,7 +53,9 @@ Switch each tool off under **Agent tools** in a place's Settings. Each name has 
 
 ## How the agent follows your changes
 
-When the plan has changed, by your hand or the agent's, the agent's next request adds the new text to the conversation as a message of its own, which the transcript does not show. Earlier messages are never rewritten, so the provider's prompt cache for them stays valid with any model. An unchanged plan is not sent again. Of a plan longer than 8,000 characters, the agent is told the start and reads the rest with `read`.
+When the plan has changed, by your hand or the agent's, the agent's next request adds the new text to the conversation as a message of its own, which the transcript leaves out. Earlier messages are never rewritten, so the provider's prompt cache for them stays valid with any model. An unchanged plan is not sent again. Of a plan longer than 8,000 characters, the agent is told the start and reads the rest with `read`.
+
+Pi Roam cannot yet hide such a message fully. It leaves a small gap in the transcript and splits the steps of a run it falls in. With the plugin turned off, earlier plan messages show up as messages from "Someone".
 
 ```mermaid
 ---
