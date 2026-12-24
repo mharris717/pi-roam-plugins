@@ -31,11 +31,12 @@ key, reveal for one field. Never repeat a secret in a message, a file or a comma
 
 Paths are folders and a title: logins/<domain>/<account>, tokens/<provider>/<env>/<purpose>,
 infra/<provider>/<env>/<service>, keys/<ssh|tls|gpg|age>/<host>/<identity>, agents/<agent>/<env>/<credential>,
-notes/<category>/<topic>. Before you create or annotate entries in a vault, read its guide on "namespacing" and the one
-for the kind of credential; help plans a longer job.
+notes/<category>/<topic>. Before you create entries in a vault, read its guide on "namespacing" and the one for
+the kind of credential; help plans a longer job. The guides name keepass-mcp's own tools and fields: here mcp.scopes is
+create's scopes and mcp.rotation_days its rotationDays, and what no tool here does, a person does in KeePass.
 
 Secrets are generated on the server: never make one up. rotate waits for a person to approve it, and the value before
-stays in the entry's history.`;
+stays in the entry's history. No tool answers a TOTP seed or a private key: use code and inspect_key.`;
 
 export default defineFacet((_host, self) => {
 	thingTools(self, VaultKind, {
@@ -117,7 +118,7 @@ const reveal = defineTool({
 	name: "reveal",
 	description:
 		`Answers one secret value in plain text (${VAULT_FROM}; ${TARGET_FROM}): \`field\` is Password, Notes or a ` +
-		"custom field's name. The value stays in this conversation: reveal only what the task needs, and don't repeat it.",
+		"custom field's name, never a TOTP seed or a private key. The value stays in this conversation: reveal only what the task needs, and don't repeat it.",
 	parameters: obj({ vault: VaultId, target: EntryTarget, field: str({ min: 1, max: 256 }) }),
 	structuredOutputSchema: Revealed,
 	replay: "safe",
@@ -165,7 +166,7 @@ const createKey = defineTool({
 
 const rotate = defineTool({
 	name: "rotate",
-	description: `Replaces one secret field, such as Password, with a generated value (${VAULT_FROM}; ${TARGET_FROM}). Waits for a person to approve it. The value before stays in the entry's history; the new one is never answered.`,
+	description: `Replaces an entry's password with a generated one (${VAULT_FROM}; ${TARGET_FROM}). Waits for a person who may do so themselves to approve it. The one before stays in the entry's history; the new one is never answered.`,
 	parameters: obj({ vault: VaultId, ...ROTATE_ARGS }),
 	structuredOutputSchema: Written,
 
@@ -177,7 +178,7 @@ const rotate = defineTool({
 
 const help = defineTool({
 	name: "help",
-	description: `Plans a vault job (${VAULT_FROM}): \`goal\` in a few words, such as "store a deploy token". Answers keepass-mcp's suggested steps. Its keepass_* tools are this namespace's tools under shorter names.`,
+	description: `Plans a vault job (${VAULT_FROM}): \`goal\` in a few words, such as "store a deploy token". Answers the steps, each with the tool of this namespace to call.`,
 	parameters: obj({ vault: VaultId, goal: str({ max: 500 }) }),
 	structuredOutputSchema: obj({ plan: str() }),
 	replay: "safe",

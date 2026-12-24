@@ -87,12 +87,12 @@ export const EntrySummary = obj({
 });
 export type EntrySummary = Static<typeof EntrySummary>;
 
-/** One entry: its summary, and the names of its custom fields and attachments. */
+/** One entry: its summary, and the names of its attachments and of the custom fields `secret` answers the caller. */
 export const EntryDetail = obj({
 	entry: EntrySummary,
 	fields: arr(str()),
-	/** The secrets `rotate` may replace: the password and the fields that hold a secret, never a TOTP seed. */
-	rotatable: arr(str()),
+	/** Whether `rotate` may replace its password: not where a key would stay locked with the one before. */
+	rotatable: bool(),
 	attachments: arr(str()),
 	modifiedAt: str(),
 });
@@ -176,6 +176,12 @@ export const CREATE_ARGS = {
 	username: opt(str({ max: 1024 })),
 	url: opt(str({ max: 2048 })),
 	tags: opt(arr(str({ min: 1, max: 100 }), { max: 50 })),
+	/** When the credential expires, `YYYY-MM-DD` or RFC 3339. */
+	expiresAt: opt(str({ max: 40 })),
+	/** How often to replace it, for `audit` to say when that is due. */
+	rotationDays: opt(int({ min: 1, max: 3650 })),
+	/** What a token may do, such as "repo, read:org". */
+	scopes: opt(str({ max: 1024 })),
 	generator: Generator,
 };
 
@@ -186,12 +192,11 @@ export type CreateArgs = Static<typeof CreateArgs>;
 /** What `rotate` takes, also for the agents' tool. */
 export const ROTATE_ARGS = {
 	target: EntryTarget,
-	field: str({ min: 1, max: 256 }),
 	generator: Generator,
 	note: opt(str({ max: 1000 })),
 };
 
-/** A generated replacement for one secret field; the value before stays in the entry's KeePass history. */
+/** A generated replacement for an entry's password; the one before stays in the entry's KeePass history. */
 export const RotateArgs = obj(ROTATE_ARGS);
 export type RotateArgs = Static<typeof RotateArgs>;
 
@@ -231,7 +236,7 @@ export const VaultKind = keepassPlugin.thing("vault", {
 		/** One of its guides, as Markdown. */
 		guide: method(obj({ topic: GuideTopic }), str()),
 		code: method(obj({ target: EntryTarget }), OneTimeCode),
-		/** One field's value: `Password`, `Notes` or a custom field's name. */
+		/** One field's value: `Password`, `Notes` or a custom field's name. Agents get no TOTP seed or private key. */
 		secret: method(RevealArgs, Revealed),
 		/** Looks for weak, reused, old and unprotected secrets: says which entries, never the secret or its length. */
 		audit: method(undefined, Audit),
@@ -239,6 +244,8 @@ export const VaultKind = keepassPlugin.thing("vault", {
 		/** Makes an Ed25519 SSH key pair in a new entry; refused where one exists. */
 		createKey: method(obj({ path: NewPath, comment: opt(str({ max: 256 })) }), KeyDetails),
 		rotate: method(RotateArgs, Written),
+		/** Whether `request`, settled, has a yes of someone who may write this vault themselves. */
+		approved: method(obj({ request: str({ max: 200 }) }), bool()),
 		/** Opens the vault with `password`, then saves it; saves nothing when it doesn't open. */
 		connect: method(obj({ password: str({ max: 4096 }) }), VaultOverview),
 		/** Forgets the saved password. */
@@ -250,10 +257,14 @@ export const VaultKind = keepassPlugin.thing("vault", {
 			gives: ["connection", "overview", "health", "search", "entry", "inspectKey", "help", "guide"],
 			atLeast: viewer,
 		},
-		use: { label: messages.message("tickUse"), gives: ["read", "code", "secret", "audit"], atLeast: participant },
+		use: {
+			label: messages.message("tickUse"),
+			gives: ["read", "code", "secret", "audit"],
+			atLeast: { people: participant, agents: editor },
+		},
 		write: {
 			label: messages.message("tickWrite"),
-			gives: ["use", "create", "createKey", "rotate"],
+			gives: ["use", "create", "createKey", "rotate", "approved"],
 			atLeast: editor,
 		},
 		configure: {
@@ -265,11 +276,11 @@ export const VaultKind = keepassPlugin.thing("vault", {
 	},
 });
 
-/** What a person is asked about: the entry's path and the field. */
-export const RotateInput = obj({ path: str(), field: str() });
+/** What a person is asked about: the vault's name and the entry's path. */
+export const RotateInput = obj({ vault: str(), path: str() });
 export type RotateInput = Static<typeof RotateInput>;
 
-/** Rotate a secret an agent asked to? The rotating call waits for the answer. */
+/** Replace a password an agent asked to? The rotating call waits for the answer. */
 export const RotateApproval = keepassPlugin.request("rotate", {
 	version: 1,
 	input: RotateInput,
@@ -280,7 +291,7 @@ export const RotateApproval = keepassPlugin.request("rotate", {
 	// The waiting call learns the answer itself, so no turn of its own.
 	notice: false,
 	title: messages.message("rotateRequest"),
-	describe: ({ path, field }) => `Replace ${field} of ${path}`,
+	describe: ({ vault, path }) => `Replace the password of ${path} in ${vault}`,
 	waiting: "Waiting for a person to approve replacing the secret",
 });
 

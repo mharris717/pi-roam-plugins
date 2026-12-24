@@ -1,7 +1,8 @@
-// The gate on the agents' `rotate`: each call waits for a person's yes to the entry and field it names. The request is
+// The gate on the agents' `rotate`: each call waits for the yes of a person who may replace it
+// themselves. The request is
 // raised from the call and kept in its task, so a call woken again (the answer, a reopened session) asks no second time.
 
-import { agentTool, type Context, type RequestId } from "@earendil-works/pi-roam/v1";
+import { agentTool, type Context, type Ctx, type PiRoamPrincipal, type RequestId } from "@earendil-works/pi-roam/v1";
 import {
 	chord,
 	hook,
@@ -16,29 +17,45 @@ import { keepassPlugin } from "./plugin.ts";
 
 export const ROTATE_TOOL = agentTool(VaultKind.name, "rotate");
 
-const WHY = "The agent wants to replace a secret in a KeePass vault. The current value stays in the entry's history.";
+const WHY = "The agent wants to replace a password in a KeePass vault. The current one stays in the entry's history.";
+
+const NOT_APPROVED = "keepass: nobody who may replace it themselves approved replacing the password";
 
 const ASKED = keepassPlugin.id("asked");
 
-/** What a call asked about: the request, the entry and field a person read in it, and the arguments it stood for. */
+/** What a call asked about: the request, what a person read in it, and the arguments it stood for. */
 type Asked = { readonly request: RequestId; readonly input: RotateInput; readonly about: string };
 
-/** The entry's path and the field for a person to read, whatever the agent named it by; else why there is none. */
-async function named(args: Readonly<Record<string, unknown>>, context: Context): Promise<RotateInput | string> {
+/** Runs `use` on the vault a call names, its failure in words. */
+async function onVault<T>(
+	args: Readonly<Record<string, unknown>>,
+	use: (vault: Writable, target: string, ctx: Ctx<PiRoamPrincipal>) => Promise<T>,
+	context: Context,
+): Promise<T | string> {
+	const { vault, target } = args;
+	if (typeof vault !== "string" || typeof target !== "string") return "keepass: rotate needs `vault` and `target`";
 	try {
-		const { vault, target, field } = args;
-		if (typeof vault !== "string" || typeof target !== "string" || typeof field !== "string") {
-			return "keepass: rotate needs `vault`, `target` and `field`";
-		}
-		const { entry } = await chord(
-			async (ctx) => (await getThingWith(VaultKind, vault as VaultId, "write", ctx)).entry({ target }, ctx),
+		return await chord(
+			async (ctx) => use(await getThingWith(VaultKind, vault as VaultId, "write", ctx), target, ctx),
 			context,
 		);
-		return { path: entry.path, field };
 	} catch (error) {
 		return error instanceof Error ? error.message : String(error);
 	}
 }
+type Writable = Awaited<ReturnType<typeof getThingWith<typeof VaultKind, "write">>>;
+
+/** What to ask a person, whatever the agent named the entry by; else why there is nothing to ask. */
+const question = (args: Readonly<Record<string, unknown>>, context: Context) =>
+	onVault(
+		args,
+		async (vault, target, ctx): Promise<RotateInput | string> => {
+			const { entry, rotatable } = await vault.entry({ target }, ctx);
+			if (!rotatable) return "keepass: the entry has no password that can be replaced here";
+			return { vault: vault.name.value, path: entry.path };
+		},
+		context,
+	);
 
 export const rotateGate = hook(ToolTask, {
 	beforeTool: async (call, api, context) => {
@@ -51,17 +68,19 @@ export const rotateGate = hook(ToolTask, {
 		if (asked !== undefined) {
 			const settled = await api.readSignal(RequestSettled, asked.request, context);
 			if (settled?.kind === "value") {
-				const { status, result } = settled.value;
-				const allowed =
-					status === "resolved" &&
-					typeof result === "object" &&
-					result !== null &&
-					"allow" in result &&
-					result.allow === true;
-				return allowed ? undefined : { block: "keepass: a person did not approve replacing the secret" };
+				if (settled.value.status !== "resolved") return { block: NOT_APPROVED };
+				// The server reads who answered: someone may take part in the session but not write the vault.
+				const { request } = asked;
+				const approved = await onVault(
+					call.arguments,
+					(vault, _, ctx) => vault.approved({ request }, ctx),
+					context,
+				);
+				if (approved === true) return undefined;
+				return { block: approved === false ? NOT_APPROVED : approved };
 			}
 		}
-		const input = asked?.input ?? (await named(call.arguments, context));
+		const input = asked?.input ?? (await question(call.arguments, context));
 		if (typeof input === "string") return { block: input };
 		const invocation = { conversationId: api.conversationId, callId: call.id, taskId: api.taskId };
 		// The same call raises the same request again: its status, should its settlement have been missed.
@@ -72,7 +91,7 @@ export const rotateGate = hook(ToolTask, {
 		);
 		if (asked === undefined) await api.memo<Asked>(ASKED, { request: receipt.request, input, about }, context);
 		if (receipt.status !== "open" && receipt.status !== "resolved") {
-			return { block: "keepass: nobody approved replacing the secret" };
+			return { block: NOT_APPROVED };
 		}
 		return { sleep: { signals: [RequestSettled.key(receipt.request)] } };
 	},

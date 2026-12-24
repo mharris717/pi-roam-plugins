@@ -36,7 +36,7 @@ const KEY_SUMMARY = {
 	path: "keys/bastion",
 	title: "Bastion",
 	kind: "ssh_key",
-	has_password: false,
+	has_password: true,
 	has_otp: false,
 	has_notes: false,
 	expires: true,
@@ -50,6 +50,14 @@ const INSPECTION = {
 	public_key: "ssh-ed25519 AAAA bastion",
 	fingerprint_sha256: "SHA256:abc",
 	comment: "bastion",
+};
+
+/** The entry's fields: `odd` holds a private key under a name that doesn't say so. */
+const VALUES = {
+	Password: "pw-SECRET",
+	otp: "otpauth://totp/x?secret=seed-SECRET",
+	private_key: "key-SECRET",
+	odd: "-----BEGIN OPENSSH PRIVATE KEY-----\nkey-SECRET",
 };
 
 type Args = Readonly<Record<string, unknown>>;
@@ -97,10 +105,13 @@ function answer(tool: string, args: Args, bulk: number): object | string {
 					attachments: args.target === KEY ? [{ name: "id_ed25519", size_bytes: 400 }] : [],
 				},
 			};
-		case "keepass_get_secret":
-			return args.field === "Password"
-				? { uuid: ENTRY, path: SUMMARY.path, field: "Password", value: "pw-SECRET", protected: true }
-				: `item not found: field ${String(args.field)}`;
+		case "keepass_get_secret": {
+			// Trims and ignores case, as the real one does.
+			const asked = String(args.field).trim().toLowerCase();
+			const found = Object.entries(VALUES).find(([name]) => name.toLowerCase() === asked);
+			if (found === undefined) return `item not found: field ${String(args.field)}`;
+			return { uuid: ENTRY, path: SUMMARY.path, field: found[0], value: found[1], protected: true };
+		}
 		case "keepass_get_otp":
 			return args.target === ENTRY
 				? { code: "123456", digits: 6, period: 30, remaining_seconds: 12, issuer: "GitHub", account: "octocat" }
@@ -128,13 +139,23 @@ function answer(tool: string, args: Args, bulk: number): object | string {
 			};
 		}
 		case "keepass_help":
-			return { task: args.task, steps: [{ tool: "keepass_upsert_entry" }] };
+			return {
+				goal: args.task,
+				summary: "Store it.",
+				recommended: [
+					{ tool: "keepass_search", why: "Checks whether it exists." },
+					{ tool: "keepass_annotate_entry", why: "Adds notes." },
+					{ tool: "keepass_upsert_entry", why: "Creates it; set expires_at." },
+					{ tool: "keepass_get_entry", why: "Verifies it before keepass_move_entry." },
+				],
+				notes: ["Keep titles short.", "Pass generate_password=true.", "Set fields['mcp.rotation_days']."],
+			};
 		case "keepass_upsert_entry":
 			if (args.path === SUMMARY.path) return "item already exists: entry already exists";
 			return {
 				created: true,
 				entry: { ...SUMMARY, uuid: "new", path: args.path, password: "new-SECRET" },
-				warnings: ["no expiry"],
+				warnings: ["Set expires_at or custom field 'mcp.rotation_days'."],
 			};
 		case "keepass_store_key":
 			return {
@@ -185,17 +206,19 @@ export async function standInKeepassMcp({
 	password,
 	bulk = 0,
 	redirect,
+	healthAt = "/healthz",
 }: {
 	readonly password: string;
 	readonly bulk?: number;
 	readonly redirect?: string;
+	readonly healthAt?: string;
 }): Promise<StandIn> {
 	const tokens: (string | undefined)[] = [];
 	const calls: StandIn["calls"] = [];
 	const health = { asked: 0, withPassword: false };
 	const server = createServer(async (request, response) => {
 		const token = tokenOf(request);
-		if (request.url === "/healthz") {
+		if (request.url === healthAt) {
 			health.asked++;
 			health.withPassword ||= token !== undefined;
 			response.writeHead(200, { "Content-Type": "application/json" });

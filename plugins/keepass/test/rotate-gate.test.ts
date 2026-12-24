@@ -1,5 +1,6 @@
-// The gate on the agents' `rotate`, in a real session worker: the call waits until a person answers, a no refuses it, and
-// a yes given after a server restart still lets it through.
+// A real session's agent and a vault above its session: it gets no secret of it without a role a person gave it, and its
+// `rotate` waits for a person: a no refuses it, so does a yes of someone who couldn't do it themselves, and a yes given
+// after a server restart still lets it through.
 
 import assert from "node:assert/strict";
 import { after, before, it } from "node:test";
@@ -27,6 +28,7 @@ import {
 	ids,
 	owner as machineOwner,
 	type PagePerson,
+	person,
 	TEST_MODEL_PROVIDER,
 	type TestServer,
 	testModelProvider,
@@ -78,17 +80,38 @@ after(async () => {
 	}
 });
 
+it("gives an agent no secret of a vault above its session", async () => {
+	const session = await running(`const out = {};
+		for (const [name, args] of [["entry", {}], ["reveal", { field: "Password" }], ["code", {}], ["audit"]]) {
+			const call = args === undefined ? { vault } : { vault, target: "${ENTRY}", ...args };
+			out[name] = await tools["rcarmo__keepass__vault__" + name](call).then(() => "answered", () => "refused");
+		}
+		return out;`);
+	const text = (await settled(session)).replaceAll("\\", "");
+	for (const name of ["reveal", "code", "audit"]) assert.match(text, new RegExp(`"${name}": ?"refused"`));
+	assert.match(text, /"entry": ?"answered"/);
+});
+
+it("replaces nothing on the yes of someone who may not replace it themselves", async () => {
+	const session = await running(ROTATE, "editor");
+	const ann = await person(t, { name: "Ann", in: [session], role: "editor" }, context);
+	const request = await asked();
+	await answer(request, true, ann);
+	assert.match(await settled(session), /approved replacing/);
+	assert.equal(rotated(), 0);
+});
+
 it("replaces nothing when a person says no", async () => {
-	const session = await rotating();
+	const session = await running(ROTATE, "editor");
 	const request = await asked();
 	assert.equal(rotated(), 0, "parked until answered");
 	await answer(request, false);
-	assert.match(await settled(session), /did not approve/);
+	assert.match(await settled(session), /approved replacing/);
 	assert.equal(rotated(), 0);
 });
 
 it("replaces the secret once a person says yes, also after a restart", async () => {
-	const session = await rotating();
+	const session = await running(ROTATE, "editor");
 	const request = await asked();
 	t = await t.restart(context);
 	await answer(request, true);
@@ -100,17 +123,15 @@ it("replaces the secret once a person says yes, also after a restart", async () 
 
 const rotated = () => keepass.calls.filter(({ tool }) => tool === "keepass_rotate_secret").length;
 
-/** A session whose agent has been asked to replace the entry's password, by its UUID. */
-async function rotating(): Promise<SessionId> {
-	const code = `return await tools.rcarmo__keepass__vault__rotate({
-		vault: ${JSON.stringify(vault)}, target: "${ENTRY}", field: "Password", generator: { kind: "passphrase" },
-	});`;
+const ROTATE = `return await tools.rcarmo__keepass__vault__rotate({
+	vault, target: "${ENTRY}", generator: { kind: "passphrase" },
+});`;
+
+/** A session whose agent, with `role` on the vault if any, was sent an input and runs `code` for it. */
+async function running(code: string, role?: "editor"): Promise<SessionId> {
 	const pi = await asServer(async (ctx) => (await ctx.get(Things, {})).pi({}, ctx));
-	const provider = await testModelProvider(
-		t,
-		{ workspace: pi, by: owner, script: [callAnswer("codemode", { code }), "Done."] },
-		context,
-	);
+	const script = [callAnswer("codemode", { code: `const vault = ${JSON.stringify(vault)};\n${code}` }), "Done."];
+	const provider = await testModelProvider(t, { workspace: pi, by: owner, script }, context);
 	const model = { provider, model: ids.model("faux-1"), thinking: "off" } as const;
 	const session = await asServer(async (ctx) => {
 		const things = await ctx.get(Things, {});
@@ -123,12 +144,13 @@ async function rotating(): Promise<SessionId> {
 		return sessionOf(made.workspace);
 	});
 	await as(owner, async (ctx) => {
-		// Agents are Viewers of what is above their session.
-		const here = await ctx.get(Workspace, { workspace: pi });
-		await until(here.state, () => here.setRole !== undefined, within("Share", ctx));
-		await here.setRole!({ party: { kind: "agent", session }, role: "editor", thing: vault }, ctx);
+		if (role !== undefined) {
+			const here = await ctx.get(Workspace, { workspace: pi });
+			await until(here.state, () => here.setRole !== undefined, within("Share", ctx));
+			await here.setRole!({ party: { kind: "agent", session }, role, thing: vault }, ctx);
+		}
 		const feed = withTicks(await mainOf(session, ctx), "send")!;
-		await feed.submit({ parts: ["Replace it."], whenBusy: "steer", requestId: uuidv7() }, ctx);
+		await feed.submit({ parts: ["Go."], whenBusy: "steer", requestId: uuidv7() }, ctx);
 	});
 	return session;
 }
@@ -163,7 +185,7 @@ function asked() {
 				const revision = inbox.revision.value;
 				const [row] = (await inbox.actionablePage({ limit: 10 }, ctx)).rows;
 				if (row !== undefined) {
-					assert.match(JSON.stringify(row), /Replace Password of logins\/github\.com/);
+					assert.match(JSON.stringify(row), /Replace the password of logins\/github\.com in Lab/);
 					return row.request;
 				}
 				await until(inbox.revision, (now) => now !== revision, within("the request", ctx));
@@ -174,8 +196,8 @@ function asked() {
 	});
 }
 
-function answer(request: Awaited<ReturnType<typeof asked>>, allow: boolean) {
-	return as(owner, async (ctx) => (await ctx.get(Request, { request })).answer!({ answer: { allow } }, ctx));
+function answer(request: Awaited<ReturnType<typeof asked>>, allow: boolean, who: PagePerson = owner) {
+	return as(who, async (ctx) => (await ctx.get(Request, { request })).answer!({ answer: { allow } }, ctx));
 }
 
 const by = () => ({ kind: "person", person: owner.person }) as const;

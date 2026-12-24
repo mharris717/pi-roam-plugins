@@ -77,22 +77,27 @@ function foldersOf(counts: Fields): VaultOverview["folders"] {
 	return [...known, ...others.sort()].map((name) => ({ name, entries: count(counts[name]) }));
 }
 
-/** Whether a server answers `healthz` beside its endpoint; asked without the password. */
+/** Whether a server answers `healthz`, beside its endpoint or at its root; asked without the password. */
 export async function health(source: VaultSource, signal?: AbortSignal): Promise<VaultHealth> {
 	if (source.kind === "process") return "local";
 	const timeout = AbortSignal.timeout(HEALTH_TIMEOUT_MS);
-	try {
-		const response = await fetch(new URL("healthz", source.url), {
-			redirect: "error",
-			signal: signal === undefined ? timeout : AbortSignal.any([signal, timeout]),
-		});
-		await response.body?.cancel();
-		return response.ok ? "answering" : "down";
-	} catch (error) {
-		if (signal?.aborted === true) throw error;
-		return "down";
+	const either = signal === undefined ? timeout : AbortSignal.any([signal, timeout]);
+	const places = new Set(["healthz", "/healthz"].map((path) => new URL(path, source.url).href));
+	for (const place of places) {
+		try {
+			const response = await fetch(place, { redirect: "error", signal: either });
+			await response.body?.cancel();
+			if (response.ok) return "answering";
+		} catch (error) {
+			if (signal?.aborted === true) throw error;
+			return "down";
+		}
 	}
+	return "down";
 }
+
+/** keepass-mcp's own most. */
+const MOST_FOUND = 500;
 
 export async function search(access: VaultAccess, args: SearchArgs, signal?: AbortSignal): Promise<SearchResult> {
 	const answer = await callTool(
@@ -100,32 +105,56 @@ export async function search(access: VaultAccess, args: SearchArgs, signal?: Abo
 		"keepass_search",
 		{
 			query: args.query,
-			// One more than shown, to know whether there are more.
-			limit: SEARCH_LIMIT + 1,
+			limit: MOST_FOUND,
 			...(args.path === undefined ? {} : { path_prefix: args.path }),
 			...(args.hasCode === undefined ? {} : { has_otp: args.hasCode }),
 		},
 		signal,
 	);
-	const entries = list(answer.entries).map((entry) => summaryOf(fields(entry)));
+	const found = list(answer.entries).map((entry) => summaryOf(fields(entry)));
+	// An empty query lists by place: the conventional folders first. Any other keeps keepass-mcp's best match first.
+	const entries = args.query.trim() === "" ? found.sort((a, b) => folderRank(a.path) - folderRank(b.path)) : found;
 	return { entries: entries.slice(0, SEARCH_LIMIT), more: entries.length > SEARCH_LIMIT };
 }
 
-export async function entry(access: VaultAccess, target: string, signal?: AbortSignal): Promise<EntryDetail> {
-	const found = fields((await callTool(access, "keepass_get_entry", { target }, signal)).entry);
-	const custom = list(found.custom_fields).map(fields);
-	// keepass-mcp's own notes on an entry, such as when it was last rotated, are no field of a person's.
-	const names = custom.map((field) => text(field.key)).filter((name) => !name.startsWith("mcp."));
+function folderRank(path: string): number {
+	const at = FOLDERS.findIndex((name) => path.startsWith(`${name}/`));
+	return at === -1 ? FOLDERS.length : at;
+}
+
+/** One entry; `all` also names the fields that `secret` answers a person alone. */
+export async function entry(
+	access: VaultAccess,
+	target: string,
+	{ all }: { readonly all: boolean },
+	signal?: AbortSignal,
+): Promise<EntryDetail> {
+	const detail = detailOf(fields((await callTool(access, "keepass_get_entry", { target }, signal)).entry));
+	return all ? detail : { ...detail, fields: detail.fields.filter((name) => !WITHHELD_NAME.test(name)) };
+}
+
+/** Names of fields that hold a TOTP seed or a private key. Agents never get those: `code` and `inspectKey` use them. */
+const WITHHELD_NAME = /^(?:otp$|totp|hotp|timeotp|hmacotp|private[ _-]?key)/i;
+/** The same by what a value looks like, whatever its field is called. */
+const WITHHELD_VALUE =
+	/otpauth(?:-migration)?:\/\/|-----BEGIN [A-Z0-9 ]*PRIVATE KEY|AGE-SECRET-KEY-|PuTTY-User-Key-File/i;
+/** Attachments that are a private key, which the entry's password may unlock. */
+const KEY_FILE = /^id_[a-z0-9]+$|\.(?:pem|key|ppk|p12|pfx|gpg|asc)$/i;
+
+function detailOf(found: Fields): EntryDetail {
+	const custom = list(found.custom_fields).map((field) => text(fields(field).key));
+	const attachments = list(found.attachments).map((attachment) => text(fields(attachment).name));
+	const summary = summaryOf(found);
+	const isKey =
+		/^(?:ssh_key|tls_cert|gpg_key|age_key)$/.test(summary.kind) ||
+		custom.some((name) => /^private[ _-]?key/i.test(name)) ||
+		attachments.some((name) => KEY_FILE.test(name));
 	return {
-		entry: { ...summaryOf(found), hasNotes: text(found.notes).trim() !== "" },
-		fields: names,
-		rotatable: [
-			...(found.has_password === true ? ["Password"] : []),
-			...custom
-				.filter((field) => field.protected === true || SECRET_NAME.test(text(field.key)))
-				.map((field) => text(field.key)),
-		].filter((name) => !KEPT_FIELD.test(name)),
-		attachments: list(found.attachments).map((attachment) => text(fields(attachment).name)),
+		entry: { ...summary, hasNotes: text(found.notes).trim() !== "" },
+		// keepass-mcp's own notes on an entry, such as when it was last rotated, are no field of a person's.
+		fields: custom.filter((name) => !name.startsWith("mcp.")),
+		rotatable: summary.hasPassword && !isKey,
+		attachments,
 		modifiedAt: text(found.modified_at),
 	};
 }
@@ -172,15 +201,22 @@ function keyOf(path: string, found: Fields): KeyDetails {
 	};
 }
 
+/** One field's value; a TOTP seed or a private key only with `all`. */
 export async function secret(
 	access: VaultAccess,
 	target: string,
 	field: string,
+	{ all }: { readonly all: boolean },
 	signal?: AbortSignal,
 ): Promise<{ readonly field: string; readonly value: string }> {
 	const found = await callTool(access, "keepass_get_secret", { target, field }, signal);
 	if (typeof found.value !== "string") throw notKeepass("a secret without a value");
-	return { field: text(found.field), value: found.value };
+	// Judged by the field keepass-mcp found, not the name asked for, which it trims and resolves.
+	const name = text(found.field);
+	if (!all && (WITHHELD_NAME.test(name) || WITHHELD_VALUE.test(found.value))) {
+		throw refusal("withheld", `${name} holds a TOTP seed or a private key`, messages.message("withheld"));
+	}
+	return { field: name, value: found.value };
 }
 
 /** keepass-mcp's findings that say something of a secret; the rest are about naming. */
@@ -214,8 +250,17 @@ export async function audit(access: VaultAccess, signal?: AbortSignal): Promise<
 	};
 }
 
+/** Refuses a new entry's path that isn't folders and a title. */
+function checkPath(path: string): void {
+	const parts = path.split("/").map((part) => part.trim());
+	if (parts.length < 2 || parts.some((part) => part === "" || part === "." || part === "..")) {
+		throw refusal("bad-entry-path", "a path is a folder and a title", messages.message("badEntryPath"));
+	}
+}
+
 /** Makes an entry with a generated secret. */
 export async function create(access: VaultAccess, args: CreateArgs, signal?: AbortSignal): Promise<Written> {
+	checkPath(args.path);
 	const answer = await callTool(
 		access,
 		"keepass_upsert_entry",
@@ -225,6 +270,11 @@ export async function create(access: VaultAccess, args: CreateArgs, signal?: Abo
 			...(args.username === undefined ? {} : { username: args.username }),
 			...(args.url === undefined ? {} : { url: args.url }),
 			...(args.tags === undefined ? {} : { tags: args.tags }),
+			...(args.expiresAt === undefined ? {} : { expires_at: args.expiresAt }),
+			fields: {
+				...(args.rotationDays === undefined ? {} : { "mcp.rotation_days": String(args.rotationDays) }),
+				...(args.scopes === undefined ? {} : { "mcp.scopes": args.scopes }),
+			},
 			generate_password: true,
 			generator: args.generator,
 			mode: "create_only",
@@ -240,6 +290,7 @@ export async function createKey(
 	{ path, comment }: { readonly path: string; readonly comment?: string },
 	signal?: AbortSignal,
 ): Promise<KeyDetails> {
+	checkPath(path);
 	const args = {
 		path,
 		key_type: "ssh",
@@ -256,23 +307,17 @@ export async function createKey(
 	return keyOf(text(fields(answer.entry).path), fields(answer.inspection));
 }
 
-/** Fields named like a secret, protected or not. */
-const SECRET_NAME = /pass|secret|token|key/i;
-/** What a generated value would break: a TOTP seed, and the entry's own facts. */
-const KEPT_FIELD =
-	/^(?:otp|totp|hotp|timeotp|hmacotp|mcp\.|private_key$|public_key$|certificate$|fingerprint$|title$|username$|url$|notes$)/i;
-
-/** Replaces one secret field with a generated one; the value before goes to the entry's history. */
+/** Replaces an entry's password with a generated one; the one before goes to the entry's history. */
 export async function rotate(access: VaultAccess, args: RotateArgs, signal?: AbortSignal): Promise<Written> {
-	if (KEPT_FIELD.test(args.field)) {
-		throw refusal("not-rotatable", `${args.field} holds no secret to generate`, messages.message("notRotatable"));
+	if (!(await entry(access, args.target, { all: false }, signal)).rotatable) {
+		throw refusal("not-rotatable", "the entry has no password to replace", messages.message("notRotatable"));
 	}
 	const answer = await callTool(
 		access,
 		"keepass_rotate_secret",
 		{
 			target: args.target,
-			field: args.field,
+			field: "Password",
 			generate: true,
 			generator: args.generator,
 			...(args.note === undefined ? {} : { rotation_note: args.note }),
@@ -283,9 +328,47 @@ export async function rotate(access: VaultAccess, args: RotateArgs, signal?: Abo
 	return writtenOf(result, result.warnings);
 }
 
-/** keepass-mcp's plan for a goal, as text. */
+/** keepass-mcp's tools by the names the agents have them under here. The rest have none. */
+const TOOLS: Readonly<Record<string, string>> = {
+	keepass_search: "search",
+	keepass_get_entry: "entry",
+	keepass_get_secret: "reveal",
+	keepass_get_otp: "code",
+	keepass_inspect_key: "inspect_key",
+	keepass_upsert_entry: "create",
+	keepass_store_key: "create_key",
+	keepass_rotate_secret: "rotate",
+	keepass_audit: "audit",
+	keepass_help: "help",
+};
+
+/** keepass-mcp's words with the names of the tools and arguments the agents have here. */
+function ownWords(words: string): string {
+	return words
+		.replace(/keepass_\w+/g, (name) => TOOLS[name] ?? name)
+		.replace(/(?:custom field |fields\[)?'mcp\.rotation_days'\]?/g, "rotationDays")
+		.replace(/(?:custom field |fields\[)?'mcp\.scopes'\]?/g, "scopes")
+		.replaceAll("expires_at", "expiresAt");
+}
+
+/** Whether `words` tell to call a tool or give an argument that isn't here. */
+const isForeign = (words: string) => /keepass_|mcp\.|\w=/.test(ownWords(words));
+
+/** keepass-mcp's plan for a goal, as text: only the steps and notes that can be followed here. */
 export async function help(access: VaultAccess, goal: string, signal?: AbortSignal): Promise<string> {
-	return JSON.stringify(await callTool(access, "keepass_help", { task: goal }, signal), null, 2);
+	const plan = await callTool(access, "keepass_help", { task: goal }, signal);
+	const steps = list(plan.recommended)
+		.map(fields)
+		.filter((step) => text(step.tool) in TOOLS)
+		.map((step, at) => {
+			const why = text(step.why);
+			return `${at + 1}. ${ownWords(text(step.tool))}${isForeign(why) ? "" : `: ${ownWords(why)}`}`;
+		});
+	const notes = list(plan.notes)
+		.map(text)
+		.filter((note) => !isForeign(note))
+		.map((note) => `- ${ownWords(note)}`);
+	return [text(plan.summary), ...steps, ...notes].join("\n");
 }
 
 /** One of keepass-mcp's guides, as Markdown. */
@@ -304,7 +387,11 @@ export async function guide(access: VaultAccess, topic: GuideTopic, signal?: Abo
 }
 
 function writtenOf(found: Fields, warnings: unknown): Written {
-	return { uuid: text(found.uuid), path: text(found.path), warnings: list(warnings).map(text) };
+	return {
+		uuid: text(found.uuid),
+		path: text(found.path),
+		warnings: list(warnings).map((warning) => ownWords(text(warning))),
+	};
 }
 
 function summaryOf(found: Fields): EntrySummary {

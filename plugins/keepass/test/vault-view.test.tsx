@@ -52,12 +52,14 @@ async function opened({
 	ticks = ALL,
 	connected = true,
 	readOnly = false,
+	rotatable = true,
 	Shown = View,
 	search = async () => ({ entries: [GITHUB], more: false }),
 }: {
 	readonly ticks?: string[];
 	readonly connected?: boolean;
 	readonly readOnly?: boolean;
+	readonly rotatable?: boolean;
 	readonly Shown?: () => ReactNode;
 	readonly search?: (query: string, path?: string) => Promise<SearchResult>;
 } = {}): Promise<PageStandIns> {
@@ -80,7 +82,7 @@ async function opened({
 					entry: async () => ({
 						entry: GITHUB,
 						fields: ["API token"],
-						rotatable: ["Password"],
+						rotatable,
 						attachments: [],
 						modifiedAt: "",
 					}),
@@ -114,6 +116,7 @@ async function opened({
 					createKey: async () => {
 						throw new Error("not asked for");
 					},
+					approved: async () => false,
 					rotate: async (args) => {
 						writes.push(args);
 						return { uuid: "e1", path: GITHUB.path, warnings: [] };
@@ -222,6 +225,14 @@ describe("the password check", () => {
 });
 
 describe("writing", () => {
+	it("offers to replace the password alone, and nothing on a key's entry", async () => {
+		const on = await opened({ rotatable: false });
+		await waitFor(() => assert.ok(find("[data-keepass-entry]")));
+		await on.user.click(find("[data-keepass-entry]")!);
+		await on.screen.findByRole("button", { name: "Reveal: API token" });
+		assert.equal(on.screen.queryByRole("button", { name: /Replace/ }), null);
+	});
+
 	it("creates an entry with a generated secret and opens it", async () => {
 		const on = await opened();
 		await waitFor(() => assert.ok(find("[data-keepass-add]")));
@@ -233,15 +244,16 @@ describe("writing", () => {
 		]);
 	});
 
-	it("replaces a secret only after a second click", async () => {
+	it("replaces a password only after a second click", async () => {
 		const on = await opened();
 		await waitFor(() => assert.ok(find("[data-keepass-entry]")));
 		await on.user.click(find("[data-keepass-entry]")!);
 		await on.user.click(await on.screen.findByRole("button", { name: "Replace: Password" }));
+		assert.equal(on.screen.queryByRole("button", { name: "Replace: API token" }), null);
 		assert.deepEqual(writes, []);
 		await on.user.click(await on.screen.findByRole("button", { name: "Replace" }));
 		await waitFor(() => assert.ok(find('[data-keepass-rotated="Password"]')));
-		assert.deepEqual(writes, [{ target: "e1", field: "Password", generator: { kind: "password", length: 24 } }]);
+		assert.deepEqual(writes, [{ target: "e1", generator: { kind: "password", length: 24 } }]);
 	});
 
 	it("offers neither on a read-only vault", async () => {
