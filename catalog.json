@@ -509,7 +509,7 @@
       "pluginName": "rcarmo.plan",
       "packageName": "@rcarmo/pi-roam-plugin-plan",
       "title": "Plan",
-      "version": "0.1.0",
+      "version": "0.1.1",
       "description": "A live session checklist with a side-pane editor that people and the agent keep together.",
       "icon": "view_agenda",
       "iconSvg": "plugins/plan/icon.svg",
